@@ -1,0 +1,100 @@
+/* Ilustrasi interaktif (docs/javascripts/viz.js). Warna ikut tema terang/gelap lewat variabel tema. */
+.viz {
+  /* Text on the accent fill: white on teal accent is too faint, so a dark teal is used in both themes. */
+  --viz-on-accent: #002b26;
+  margin: 1.6em 0;
+  padding: 1em 1.1em 0.9em;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 14px;
+  background: var(--md-default-bg-color);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+}
+.viz__title { font-weight: 700; margin-bottom: 0.4em; }
+.viz__stage { overflow-x: auto; }
+.viz__svg { width: 100%; height: auto; display: block; font-family: var(--md-text-font-family, inherit); font-size: 15px; }
+.viz__svg text { fill: var(--md-default-fg-color); }
+.viz__controls { display: flex; flex-wrap: wrap; gap: 0.5em 0.8em; align-items: center; margin-top: 0.6em; }
+.viz__group { display: inline-flex; flex-wrap: wrap; gap: 0.3em; }
+.viz__btn {
+  font: inherit; font-size: 0.78rem; cursor: pointer;
+  padding: 0.35em 0.9em; border-radius: 999px;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  background: transparent; color: var(--md-default-fg-color);
+}
+.viz__btn:hover, .viz__btn:focus-visible { border-color: var(--md-accent-fg-color); color: var(--md-accent-fg-color); }
+.viz__btn[aria-pressed="true"], .viz__btn--primary {
+  background: var(--md-primary-fg-color); border-color: var(--md-primary-fg-color);
+  color: var(--md-primary-bg-color, #fff);
+}
+.viz__slider { display: inline-flex; align-items: center; gap: 0.5em; font-size: 0.78rem; }
+.viz__slider input { accent-color: var(--md-primary-fg-color); min-width: 0; }
+.viz__slider input:disabled { opacity: 0.4; }
+.viz__slider output { min-width: 3.2em; font-variant-numeric: tabular-nums; }
+.viz__info { min-height: 1.4em; margin-top: 0.5em; font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--md-default-fg-color--light); }
+.viz__caption { margin-top: 0.4em; font-size: 0.76rem; line-height: 1.55; color: var(--md-default-fg-color--light); }
+
+.viz__label { font-weight: 600; font-size: 14px; }
+.viz__small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.viz__mono { font-family: var(--md-code-font-family, monospace); font-size: 14px; white-space: pre; }
+.viz__svg.is-narrow .viz__small { font-size: 13px; }
+.viz__svg .viz__oncell { fill: var(--md-primary-bg-color, #fff); }
+.viz__svg .viz__onaccent { fill: var(--viz-on-accent); }
+.viz__svg .is-good { fill: var(--md-primary-fg-color); font-weight: 700; }
+
+.viz__cell { fill: var(--md-default-fg-color--lightest); }
+.viz__cell.is-on { fill: var(--md-primary-fg-color); }
+.viz__cell.is-hot, .viz__cell.is-now { fill: var(--md-accent-fg-color); }
+.viz__block { fill: none; stroke: var(--md-default-fg-color--lighter); stroke-width: 1.5; }
+.viz__block.is-skip { stroke-dasharray: 5 4; opacity: 0.6; }
+.viz__block.is-done { stroke: var(--md-primary-fg-color); }
+.viz__block.is-now { stroke: var(--md-accent-fg-color); stroke-width: 3.5; }
+.viz__panel { fill: var(--md-code-bg-color); stroke: var(--md-default-fg-color--lightest); }
+.viz__track { fill: var(--md-default-fg-color--lightest); }
+.viz__fill { fill: var(--md-primary-fg-color); }
+.viz__fill.is-accent { fill: var(--md-accent-fg-color); }
+.viz__bar { fill: var(--md-primary-fg-color); transition: height 0.35s ease, y 0.35s ease; }
+.viz__arc { fill: none; stroke: var(--md-accent-fg-color); stroke-linecap: round; transition: stroke-width 0.35s ease, opacity 0.35s ease; }
+.viz__node { fill: var(--md-default-bg-color); stroke: var(--md-primary-fg-color); stroke-width: 2; }
+.viz__node.is-accent { fill: var(--md-accent-fg-color); stroke: var(--md-accent-fg-color); }
+.viz__token rect { fill: var(--md-default-bg-color); stroke: var(--md-default-fg-color--lighter); stroke-width: 1.5; }
+.viz__token { cursor: pointer; outline: none; }
+.viz__token:focus-visible rect { stroke: var(--md-accent-fg-color); stroke-width: 3; }
+.viz__token.is-query rect { fill: var(--md-accent-fg-color); stroke: var(--md-accent-fg-color); }
+.viz__token.is-query text { fill: var(--viz-on-accent); font-weight: 700; }
+.viz__token.is-masked { opacity: 0.35; }
+.viz__ring { fill: none; stroke: var(--md-default-fg-color--lightest); stroke-width: 1.5; }
+.viz__axis, .viz__grid { stroke: var(--md-default-fg-color--lightest); stroke-width: 1; }
+.viz__vec line { stroke: var(--md-primary-fg-color); }
+.viz__vec.is-accent line { stroke: var(--md-accent-fg-color); }
+.viz__headfill { fill: context-stroke; }
+.viz__roof { fill: none; stroke: var(--md-primary-fg-color); stroke-width: 3.5; }
+.viz__dot { fill: var(--md-primary-fg-color); }
+.viz__dot.is-accent { fill: var(--md-accent-fg-color); }
+.viz__playhead { stroke: var(--md-accent-fg-color); stroke-width: 2.5; stroke-dasharray: 4 3; }
+.viz__blockline { fill: none; stroke: var(--md-default-fg-color--lighter); stroke-width: 1; stroke-dasharray: 3 3; }
+.viz__cell.is-reserved { fill-opacity: 0.25; }
+.viz__cell.req-A { fill: #0f9d8f; } .viz__cell.req-B { fill: #e0902b; }
+.viz__cell.req-C { fill: #6d5bd0; } .viz__cell.req-D { fill: #d4507a; }
+
+.viz__bpe { display: flex; flex-wrap: wrap; gap: 0.8em 1.4em; padding: 0.4em 0; }
+.viz__word { display: inline-flex; gap: 3px; }
+.viz__chip {
+  padding: 0.25em 0.5em; border-radius: 6px; font-family: var(--md-code-font-family, monospace); font-size: 0.85rem;
+  background: var(--md-default-fg-color--lightest); transition: background 0.3s;
+}
+.viz__chip.is-hot { background: var(--md-accent-fg-color); color: var(--viz-on-accent); }
+.viz__merges { font-size: 0.78rem; margin-top: 0.4em; color: var(--md-default-fg-color--light); }
+
+@media (max-width: 600px) {
+  .viz { padding: 0.8em 0.7em 0.7em; }
+}
+
+@keyframes viz-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes viz-draw { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
+.viz__pop { transform-box: fill-box; transform-origin: center; animation: viz-pop 0.35s ease both; }
+.viz__draw { stroke-dasharray: 400; animation: viz-draw 0.6s ease both; }
+.viz__move { transition: cx 0.5s ease, cy 0.5s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .viz *, .viz *::before { animation: none !important; transition: none !important; }
+}

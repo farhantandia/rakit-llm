@@ -1,0 +1,4 @@
+# One regex per line, case-insensitive. Prefix "case:" for a case-sensitive pattern.
+# Private names go in forbidden_terms.local.txt (same format, not in git); check_site reads both.
+farhantandia@
+/home/

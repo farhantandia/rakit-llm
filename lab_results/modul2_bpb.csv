@@ -1,0 +1,6 @@
+nama,val_loss,bpb
+untrained,8.345,3.632
+unigram,6.901,3.003
+gzip,,2.673
+xz,,2.031
+learned,2.993,1.303

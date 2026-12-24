@@ -1,0 +1,17 @@
+waktu,eksperimen,metode,ukuran_kamus,jumlah_token,token_per_kata,byte_per_token,persen_unk,waktu_encode_ms
+2026-12-01T15:58:34,banding_tokenizer,char-level,450,200865,7.22,1.0,0.0,4.4
+2026-12-01T15:58:34,banding_tokenizer,word-level (1.000),1001,37483,1.35,5.38,36.1,10.4
+2026-12-01T15:58:34,banding_tokenizer,word-level (semua),25740,37483,1.35,5.38,14.9,11.7
+2026-12-01T15:58:36,banding_tokenizer,BPE kita (1.000),1000,82845,2.98,2.43,0.0,262.2
+2026-12-01T15:58:36,banding_tokenizer,GPT-2,50257,74749,2.69,2.7,0.0,13.5
+2026-12-01T15:58:36,banding_tokenizer,Qwen3,151669,64361,2.31,3.13,0.0,61.6
+2026-12-01T15:58:36,banding_tokenizer,o200k (GPT-4o),200019,53004,1.91,3.8,0.0,10.1
+2026-12-01T15:58:37,banding_tokenizer,Qwen3.5,248077,51641,1.86,3.9,0.0,63.9
+2026-12-01T16:18:09,ukuran_kamus,BPE kita (500),500,102270,3.68,1.97,0.0,
+2026-12-01T16:18:10,ukuran_kamus,BPE kita (1000),1000,82845,2.98,2.43,0.0,
+2026-12-01T16:18:10,ukuran_kamus,BPE kita (2000),2000,70487,2.54,2.86,0.0,
+2026-12-01T16:18:10,ukuran_kamus,BPE kita (4000),4000,61645,2.22,3.27,0.0,
+2026-12-01T16:19:23,ukuran_kamus,BPE kita (500),500,102270,3.68,1.97,0.0,
+2026-12-01T16:19:23,ukuran_kamus,BPE kita (1000),1000,82845,2.98,2.43,0.0,
+2026-12-01T16:19:24,ukuran_kamus,BPE kita (2000),2000,70487,2.54,2.86,0.0,
+2026-12-01T16:19:24,ukuran_kamus,BPE kita (4000),4000,61645,2.22,3.27,0.0,

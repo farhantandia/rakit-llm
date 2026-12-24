@@ -1,0 +1,38 @@
+"""Which lab notebooks become downloads, and their public titles.
+
+Wording edits that turn the private lab notebooks into public downloads live in
+scripts/download_replacements.local.json (not in git: the keys quote the private text).
+Regenerate all after the lab notebooks change: python -m scripts.make_download --all
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+LOCAL_REPLACEMENTS = Path(__file__).with_name("download_replacements.local.json")
+
+
+@dataclass(frozen=True)
+class Download:
+    name: str                      # docs/downloads/<name>.ipynb, also the page slug
+    notebook: str                  # file in the lab folder
+    title: str
+    replacements: dict[str, str] = field(default_factory=dict)
+
+
+def _local() -> dict[str, dict[str, str]]:
+    if LOCAL_REPLACEMENTS.exists():
+        return json.loads(LOCAL_REPLACEMENTS.read_text(encoding="utf-8"))
+    return {}
+
+
+_R = _local()
+_SPECS = [
+    ("modul0", "modul0_gpu_set.ipynb", "Modul 0 · GPU dan alat ukur"),
+    ("modul1", "modul1_tokenizer.ipynb", "Modul 1 · Tokenizer"),
+    ("modul2a", "modul2_gpt_posisi.ipynb", "Modul 2A · GPT mini pertama"),
+    ("modul2b", "modul2b_posisi.ipynb", "Modul 2B · Positional encoding"),
+    ("modul3", "modul3_attention.ipynb", "Modul 3 · Attention"),
+]
+DOWNLOADS: list[Download] = [Download(n, nb, t, _R.get(n, {})) for n, nb, t in _SPECS]

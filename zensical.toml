@@ -1,0 +1,98 @@
+# docs_dir disiapkan oleh `python -m scripts.build_site`; jangan jalankan `zensical build` langsung.
+# Situs bahasa Indonesia. Pasangannya zensical.en.toml: nav kedua file harus menunjuk halaman yang sama.
+[project]
+site_name = "Belajar LLM"
+site_url = "https://farhantandia.github.io/belajar-llm/"
+site_description = "Memahami attention dan transformer lewat teori dan eksperimen kecil."
+site_author = "M Farhan Tandia"
+copyright = "Penulis: M Farhan Tandia · Konten CC BY 4.0 · Kode MIT"
+docs_dir = "build/id"
+site_dir = "site"
+extra_css = ["stylesheets/viz.css"]
+extra_javascript = [
+  "javascripts/mathjax.js",
+  "javascripts/viz.js",
+  "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js",
+]
+nav = [
+  { "Beranda" = "index.md" },
+  { "Teori" = [
+    "teori/index.md",
+    { "Fondasi transformer & LLM" = "teori/fondasi.md" },
+    { "Attention saat inference" = "teori/sistem.md" },
+  ] },
+  { "Lab" = [
+    "lab/index.md",
+    { "Modul 0 · GPU dan alat ukur" = "lab/modul0.md" },
+    { "Modul 1 · Tokenizer" = "lab/modul1.md" },
+    { "Modul 2A · GPT mini pertama" = "lab/modul2a.md" },
+    { "Modul 2B · Positional encoding" = "lab/modul2b.md" },
+    { "Modul 3 · Attention" = "lab/modul3.md" },
+  ] },
+  { "News" = ["news/index.md"] },
+]
+
+[project.theme]
+variant = "modern"
+language = "id"
+custom_dir = "overrides"
+features = [
+  "content.code.copy",
+  "content.tooltips",
+  "navigation.expand",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "toc.follow",
+]
+
+[project.theme.font]
+text = "Inter"
+code = "JetBrains Mono"
+
+# Tombol tema untuk pengunjung: ikut sistem, terang, gelap.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Ganti ke mode terang"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/sun"
+toggle.name = "Ganti ke mode gelap"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "teal"
+accent = "teal"
+toggle.icon = "lucide/moon"
+toggle.name = "Ikuti tema perangkat"
+
+# Tombol bahasa. `link` = folder bahasa itu, dihitung dari akar situs ini; overrides/partials/alternate.html
+# menambahkan alamat halaman yang sedang dibuka, jadi pembaca tetap di halaman yang sama.
+[project.extra]
+alternate = [
+  { name = "Indonesia", link = "", lang = "id" },
+  { name = "English", link = "en/", lang = "en" },
+]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.arithmatex.generic = true
+pymdownx.highlight = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

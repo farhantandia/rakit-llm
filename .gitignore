@@ -1,0 +1,15 @@
+site/
+build/
+.cache/
+data/
+ckpt/
+*.pt
+*.bin
+__pycache__/
+.pytest_cache/
+.superpowers/
+
+# private: office wording and planning notes stay local
+docs/superpowers/
+scripts/*.local.txt
+scripts/*.local.json

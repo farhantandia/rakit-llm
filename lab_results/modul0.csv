@@ -1,0 +1,3 @@
+waktu,eksperimen,dtype,N,ms,tflops,peak_mb
+2026-12-01T14:16:27,matmul,fp32,4096,27.29,5.0,272.3
+2026-12-01T14:16:27,matmul,bf16,4096,6.82,20.2,208.3
