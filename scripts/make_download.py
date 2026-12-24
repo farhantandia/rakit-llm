@@ -24,7 +24,7 @@ HEADER = {
         "wajib mencantumkan nama penulis)\n\n"
         "Notebook ini sengaja tanpa output. Jalankan cell satu per satu, lalu bandingkan hasilmu dengan "
         "halaman modul di situs.\n\n"
-        "**Cara mengutip:** {author}, \"{title}\", Belajar LLM, 2026. {site}"
+        "**Cara mengutip:** {author}, \"{title}\", Rakit LLM, 2026. {site}"
     ),
     "en": (
         "# {title}\n\n"
@@ -32,7 +32,7 @@ HEADER = {
         "credit the author)\n\n"
         "This notebook ships without outputs. Run the cells one by one and compare your results with the "
         "module page on the site.\n\n"
-        "**How to cite:** {author}, \"{title}\", Belajar LLM, 2026. {site}"
+        "**How to cite:** {author}, \"{title}\", Rakit LLM, 2026. {site}"
     ),
 }
 
@@ -68,9 +68,9 @@ def make_download(src: Path, dst: Path, title: str, lang: str = "id", site_url: 
         raise ValueError(f"replacement text not found in {src}: {missing}")
     nb.metadata.pop("widgets", None)
     nb.metadata["authors"] = [{"name": AUTHOR}]
-    head = HEADER[lang].format(title=title, author=AUTHOR, site=site_url or "Belajar LLM")
+    head = HEADER[lang].format(title=title, author=AUTHOR, site=site_url or "Rakit LLM")
     header = nbformat.v4.new_markdown_cell(head)
-    header.id = "belajar-llm-header"      # fixed id: regenerating gives identical bytes
+    header.id = "rakit-llm-header"      # fixed id: regenerating gives identical bytes
     nb.cells.insert(0, header)
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
     nbformat.write(nb, dst)

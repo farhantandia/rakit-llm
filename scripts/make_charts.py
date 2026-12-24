@@ -16,7 +16,7 @@ from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 
 from scripts.chart_specs import CHARTS, ChartSpec  # noqa: E402
 
-plt.rcParams.update({"svg.fonttype": "none", "svg.hashsalt": "belajar-llm", "font.size": 11})
+plt.rcParams.update({"svg.fonttype": "none", "svg.hashsalt": "rakit-llm", "font.size": 11})
 
 
 def fmt(v: float, lang: str, decimals: int | None = None) -> str:

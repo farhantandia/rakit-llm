@@ -1,4 +1,4 @@
-# Belajar LLM
+# Rakit LLM
 
 Memahami attention dan transformer lewat teori dan eksperimen kecil. Tiap modul punya tiga bagian berurutan: teori dengan ilustrasi interaktif, hasil lab yang diukur sungguhan, dan notebook yang bisa diunduh gratis.
 

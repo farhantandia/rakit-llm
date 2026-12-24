@@ -154,7 +154,7 @@ def test_home_learning_map(site):
     """Home maps Modul 0 → 3, links both theory pages, the lab map and Modul 0, in both languages."""
     for rel, m3 in [("index.html", "Modul 3"), ("en/index.html", "Module 3")]:
         html = read(site, rel)
-        assert m3 in html and "Belajar LLM" in html
+        assert m3 in html and "Rakit LLM" in html
         assert "Modul 4" not in html and "Module 4" not in html and "Pipeline" not in html
         assert 'href="lab/modul0/"' in html and 'href="lab/"' in html
         assert AUTHOR in html
@@ -242,4 +242,4 @@ def test_illustrations_exist_and_load(site):
 
 def test_site_name(site):
     for rel in ["index.html", "en/index.html"]:
-        assert "<title>Belajar LLM" in read(site, rel) or "Belajar LLM</title>" in read(site, rel), rel
+        assert "<title>Rakit LLM" in read(site, rel) or "Rakit LLM</title>" in read(site, rel), rel

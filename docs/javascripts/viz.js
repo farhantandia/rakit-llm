@@ -1,5 +1,5 @@
 /*
- * Ilustrasi interaktif Belajar LLM.
+ * Ilustrasi interaktif Rakit LLM.
  *
  * Satu ilustrasi = satu elemen <div class="viz" data-viz="NAMA"></div> di halaman Markdown.
  * Teks ilustrasi diambil dari bahasa halaman (<html lang="id|en">), jadi halaman ID dan EN
@@ -935,7 +935,7 @@
       }
     });
   }
-  window.BelajarViz = { names: () => Object.keys(VIZ), boot };
+  window.RakitViz = { names: () => Object.keys(VIZ), boot };
   if (typeof window.document$ !== "undefined" && window.document$.subscribe) window.document$.subscribe(boot);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

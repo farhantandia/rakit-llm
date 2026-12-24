@@ -1,8 +1,8 @@
 # docs_dir disiapkan oleh `python -m scripts.build_site`; jangan jalankan `zensical build` langsung.
 # Situs bahasa Inggris, dibangun ke site/en. Pasangannya zensical.toml.
 [project]
-site_name = "Belajar LLM"
-site_url = "https://farhantandia.github.io/belajar-llm/en/"
+site_name = "Rakit LLM"
+site_url = "https://farhantandia.github.io/rakit-llm/en/"
 site_description = "Understand attention and the transformer through theory and small experiments."
 site_author = "M Farhan Tandia"
 copyright = "Author: M Farhan Tandia · Content CC BY 4.0 · Code MIT"

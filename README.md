@@ -1,10 +1,10 @@
-# Belajar LLM
+# Rakit LLM
 
 [English](README.en.md)
 
 Situs belajar dua bahasa (Indonesia/Inggris) untuk memahami attention dan transformer lewat teori dan eksperimen kecil. Tiap modul lab berisi teori, hasil lab yang diukur di RTX 4050 6 GB, dan notebook yang bisa diunduh. Ada juga ringkasan paper bulanan di menu News.
 
-Situs: https://farhantandia.github.io/belajar-llm/
+Situs: https://farhantandia.github.io/rakit-llm/
 
 Penulis: M Farhan Tandia.
 

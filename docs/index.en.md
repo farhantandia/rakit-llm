@@ -1,4 +1,4 @@
-# Belajar LLM
+# Rakit LLM
 
 Understand attention and the transformer through theory and small experiments. Every module has three parts, in order: theory with interactive illustrations, lab results from real runs, and a notebook you can download for free.
 
