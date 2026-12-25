@@ -76,6 +76,15 @@
 .viz__cell.req-A { fill: #0f9d8f; } .viz__cell.req-B { fill: #e0902b; }
 .viz__cell.req-C { fill: #6d5bd0; } .viz__cell.req-D { fill: #d4507a; }
 
+.viz__link { fill: none; stroke: var(--md-default-fg-color--light); stroke-width: 2; }
+.viz__link.is-accent { stroke: var(--md-accent-fg-color); }
+.viz__link.is-faint { stroke: var(--md-default-fg-color--lighter); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.viz__guide { stroke: var(--md-default-fg-color--light); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.viz__line { fill: none; stroke: var(--md-primary-fg-color); stroke-width: 3; stroke-linejoin: round; }
+.viz__line.is-alt { stroke: #e0902b; }
+.viz__line.is-dash { stroke-width: 2.5; stroke-dasharray: 7 5; }
+.viz__dot.is-alt, .viz__fill.is-alt { fill: #e0902b; }
+
 .viz__bpe { display: flex; flex-wrap: wrap; gap: 0.8em 1.4em; padding: 0.4em 0; }
 .viz__word { display: inline-flex; gap: 3px; }
 .viz__chip {

@@ -909,6 +909,335 @@
     draw();
   };
 
+  // ---------- 13. norm: letak norm di Block + LayerNorm vs RMSNorm ----------
+  VIZ.norm = (root) => {
+    const T = {
+      id: {
+        title: "Normalisasi: letak norm di Block, dan apa yang dihitungnya",
+        caption: "Atas: satu Block dengan residual connection; f = attention atau MLP. Post-LN menormalkan hasil penjumlahan, pre-LN menormalkan input f, reordered (OLMo 2) menormalkan output f sebelum ditambahkan. Bawah: LayerNorm mengurangi mean lalu membagi dengan standar deviasi; RMSNorm hanya membagi dengan RMS. Pilih x + 10 atau x × 2 untuk melihat perubahan apa yang diabaikan masing-masing. Vektornya contoh, dengan gamma = 1, beta = 0, dan eps diabaikan. Terukur di lab Modul 4 (val loss, 3.000 step): pre-LN 2,9034, post-LN 2,8815, pre-RMSNorm 2,9006, reordered 3,2492.",
+        post: "post-LN", pre: "pre-LN", reo: "reordered (OLMo 2)", next: "x (Block berikut)",
+        notes: {
+          post: "Norm setelah penjumlahan (Transformer asli 2017). Residual stream ikut dinormalkan di setiap Block, jadi tidak ada norm akhir sebelum lm_head.",
+          pre: "Norm sebelum f (GPT-2, Llama). Residual stream tidak pernah dinormalkan di dalam Block, jadi perlu satu norm akhir sebelum lm_head.",
+          reo: "Norm di output f, sebelum ditambahkan (OLMo 2). Input f tidak dinormalkan; norm akhir sebelum lm_head tetap dipakai.",
+        },
+        vec: "vektor x", mean: "mean", rmsOf: "mean(x²)",
+        cmp: { base: "", shift: "x + 10: LayerNorm tetap sama, RMSNorm berubah", scale: "x × 2: LayerNorm dan RMSNorm sama-sama tidak berubah" },
+        lab: { post: "post-LN 2,8815", pre: "pre-LN 2,9034 · pre-RMSNorm 2,9006", reo: "reordered 3,2492" },
+        info: (r) => `Terukur di lab Modul 4 (val loss, 3.000 step): ${r}`,
+      },
+      en: {
+        title: "Normalization: where the norm sits in a Block, and what it computes",
+        caption: "Top: one Block with a residual connection; f = attention or MLP. Post-LN normalizes the sum, pre-LN normalizes the input of f, reordered (OLMo 2) normalizes the output of f before it is added. Bottom: LayerNorm subtracts the mean and divides by the standard deviation; RMSNorm only divides by the RMS. Pick x + 10 or x × 2 to see which change each one ignores. The vector is an example, with gamma = 1, beta = 0 and eps left out. Measured in the Module 4 lab (val loss, 3,000 steps): pre-LN 2.9034, post-LN 2.8815, pre-RMSNorm 2.9006, reordered 3.2492.",
+        post: "post-LN", pre: "pre-LN", reo: "reordered (OLMo 2)", next: "x (next Block)",
+        notes: {
+          post: "Norm after the sum (original 2017 Transformer). The residual stream is normalized in every Block, so there is no final norm before lm_head.",
+          pre: "Norm before f (GPT-2, Llama). The residual stream is never normalized inside a Block, so one final norm is needed before lm_head.",
+          reo: "Norm on the output of f, before it is added (OLMo 2). The input of f is not normalized; the final norm before lm_head stays.",
+        },
+        vec: "vector x", mean: "mean", rmsOf: "mean(x²)",
+        cmp: { base: "", shift: "x + 10: LayerNorm stays the same, RMSNorm changes", scale: "x × 2: neither LayerNorm nor RMSNorm changes" },
+        lab: { post: "post-LN 2.8815", pre: "pre-LN 2.9034 · pre-RMSNorm 2.9006", reo: "reordered 3.2492" },
+        info: (r) => `Measured in the Module 4 lab (val loss, 3,000 steps): ${r}`,
+      },
+    }[lang()];
+    const en = lang() === "en";
+    const VECS = { base: [1, 2, 3, 4], shift: [11, 12, 13, 14], scale: [2, 4, 6, 8] };
+    // Block order per placement; the residual branch leaves after "x" and joins at "+".
+    const ORDER = { post: ["x", "f", "+", "norm", "out"], pre: ["x", "norm", "f", "+", "out"], reo: ["x", "f", "norm", "+", "out"] };
+    const FORMULA = { post: "x = norm(x + f(x))", pre: "x = x + f(norm(x))", reo: "x = x + norm(f(x))" };
+    const vecStr = (v, d) => "[" + v.map((x) => fmt(x, d).replace("-", "−")).join(en ? ", " : "; ") + "]";
+    // Splits a sentence into lines of at most n characters.
+    const wrap = (text, n) => text.split(" ").reduce((ls, w) => {
+      if (ls.length && (ls[ls.length - 1] + " " + w).length <= n) ls[ls.length - 1] += " " + w; else ls.push(w);
+      return ls;
+    }, []);
+    let place = "pre", vk = "base";
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    // Wide: the Block runs left to right, the two norm panels sit side by side below it.
+    // Narrow: the Block runs top to bottom, the panels are stacked.
+    const W = narrow ? 380 : 760;
+    const dg = narrow ? 420 : 235;                 // top of the panels
+    const ph = 250, H = narrow ? dg + 2 * ph + 20 : dg + ph + 10;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+    const headId = "viz-head-" + (++uid);
+
+    function block() {
+      const seq = ORDER[place];
+      const P = (i) => (narrow ? [150, 26 + i * 62] : [70 + i * 155, 110]);
+      const size = { x: [50, 32], f: [narrow ? 150 : 140, 36], norm: [narrow ? 110 : 90, 36], out: [narrow ? 150 : 130, 32] };
+      const half = (k) => (k === "+" ? [18, 18] : size[k].map((v) => v / 2));
+      // main path arrows
+      for (let i = 0; i < seq.length - 1; i++) {
+        const [xa, ya] = P(i), [xb, yb] = P(i + 1);
+        const a = half(seq[i]), b = half(seq[i + 1]);
+        svg.append(narrow
+          ? s("line", { x1: xa, y1: ya + a[1], x2: xb, y2: yb - b[1] - 3, class: "viz__link", "marker-end": `url(#${headId})` })
+          : s("line", { x1: xa + a[0], y1: ya, x2: xb - b[0] - 3, y2: yb, class: "viz__link", "marker-end": `url(#${headId})` }));
+      }
+      // residual branch
+      const [x0, y0] = P(0), pi = seq.indexOf("+"), [xp, yp] = P(pi);
+      const d = narrow
+        ? `M ${x0 + 25} ${y0} L ${x0 + 140} ${y0} L ${x0 + 140} ${yp} L ${xp + 21} ${yp}`
+        : `M ${x0} ${y0 - 16} L ${x0} ${y0 - 70} L ${xp} ${y0 - 70} L ${xp} ${yp - 21}`;
+      svg.append(s("path", { d, class: "viz__link is-accent", "marker-end": `url(#${headId})` }),
+        s("text", narrow ? { x: x0 + 146, y: (y0 + yp) / 2 + 4, class: "viz__small" } : { x: (x0 + xp) / 2, y: y0 - 78, "text-anchor": "middle", class: "viz__small" }, "residual"));
+      seq.forEach((k, i) => {
+        const [cx, cy] = P(i);
+        if (k === "+") {
+          svg.append(s("circle", { cx, cy, r: 18, class: "viz__node" }), s("text", { x: cx, y: cy + 6, "text-anchor": "middle", class: "viz__label" }, "+"));
+          return;
+        }
+        const [w, hh] = size[k];
+        const cls = k === "norm" ? "viz__node is-accent viz__pop" : k === "f" ? "viz__node" : "viz__cell";
+        const label = k === "f" ? "f: attention / MLP" : k === "norm" ? "norm" : k === "x" ? "x" : T.next;
+        svg.append(s("rect", { x: cx - w / 2, y: cy - hh / 2, width: w, height: hh, rx: 8, class: cls }),
+          s("text", { x: cx, y: cy + 5, "text-anchor": "middle", class: k === "norm" ? "viz__onaccent" : k === "f" ? "" : "viz__small" }, label));
+      });
+      // formula and note
+      const fy = narrow ? 26 + 4 * 62 + 50 : 172;
+      svg.append(s("text", { x: narrow ? 16 : 20, y: fy, class: "viz__mono is-good" }, FORMULA[place]));
+      wrap(T.notes[place], narrow ? 46 : 96).forEach((t, i) => svg.append(s("text", { x: narrow ? 16 : 20, y: fy + 24 + i * 18, class: "viz__small" }, t)));
+    }
+
+    function panel(px, py, pw, title, lines, out) {
+      svg.append(s("rect", { x: px, y: py, width: pw, height: ph - 14, rx: 10, class: "viz__panel" }),
+        s("text", { x: px + 14, y: py + 24, class: "viz__label" }, title));
+      lines.forEach((t, i) => svg.append(s("text", { x: px + 14, y: py + 50 + i * 22, class: i === lines.length - 1 ? "viz__mono is-good" : "viz__mono" }, t)));
+      // output values as bars around a zero line
+      const zy = py + 50 + lines.length * 22 + 30, bw = 46, gap = (pw - 28 - 4 * bw) / 3;
+      svg.append(s("line", { x1: px + 14, y1: zy, x2: px + pw - 14, y2: zy, class: "viz__axis" }));
+      out.forEach((v, i) => {
+        const bx = px + 14 + i * (bw + gap), hgt = Math.max(1, Math.abs(v) * 22);
+        svg.append(s("rect", { x: bx, y: v >= 0 ? zy - hgt : zy, width: bw, height: hgt, rx: 3, class: "viz__bar" }));
+      });
+    }
+
+    function draw() {
+      clear(svg);
+      svg.append(s("defs", {}, s("marker", { id: headId, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 11, markerHeight: 11, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" },
+        s("path", { d: "M 0 0 L 10 5 L 0 10 z", class: "viz__headfill" }))));
+      block();
+      const x = VECS[vk], n = x.length;
+      const mu = x.reduce((p, c) => p + c, 0) / n;
+      const vr = x.reduce((p, c) => p + (c - mu) ** 2, 0) / n, sd = Math.sqrt(vr);
+      const ms = x.reduce((p, c) => p + c * c, 0) / n, rms = Math.sqrt(ms);
+      const ln = x.map((v) => (v - mu) / sd), rn = x.map((v) => v / rms);
+      const pw = narrow ? 360 : 360;
+      const [ax, ay, bx, by] = narrow ? [10, dg, 10, dg + ph] : [10, dg, 390, dg];
+      panel(ax, ay, pw, "LayerNorm", [
+        `x = ${vecStr(x, 0)}`, `μ = ${T.mean}(x) = ${fmt(mu, 2)}`,
+        `σ = √var(x) = √${fmt(vr, 2)} = ${fmt(sd, 3)}`, "(x − μ) / σ =", vecStr(ln, 3),
+      ], ln);
+      panel(bx, by, pw, "RMSNorm", [
+        `x = ${vecStr(x, 0)}`, `${T.rmsOf} = ${fmt(ms, 2)}`,
+        `RMS = √${fmt(ms, 2)} = ${fmt(rms, 3)}`, "x / RMS =", vecStr(rn, 3),
+      ], rn);
+      if (T.cmp[vk]) svg.append(s("text", { x: 14, y: H - 6, class: "viz__small" }, T.cmp[vk]));
+      info.textContent = T.info(T.lab[place]);
+    }
+    controls.append(
+      choice([["post", T.post], ["pre", T.pre], ["reo", T.reo]], place, (v) => { place = v; draw(); }),
+      choice([["base", vecStr(VECS.base, 0)], ["shift", "x + 10"], ["scale", "x × 2"]], vk, (v) => { vk = v; draw(); }),
+    );
+    draw();
+  };
+
+  // ---------- 14. moe: router memilih 2 dari 4 expert per token ----------
+  VIZ.moe = (root) => {
+    const T = {
+      id: {
+        title: "Mixture of Experts: router memilih 2 dari 4 expert per token",
+        caption: "Router memberi tiap token satu skor untuk setiap expert. Softmax mengubah skor menjadi peluang, dua expert dengan peluang terbesar dipilih (top-2), lalu bobot keduanya dinormalkan ulang supaya jumlahnya 1. Output token = jumlah output dua expert itu dikali bobotnya. Bar di bawah menghitung bagian tiap expert dari semua penugasan. Tanpa load-balancing loss, router mudah condong ke satu expert sementara expert lain jarang dilatih. Token dan skor di sini contoh. Terukur di lab Modul 5: dengan aux loss, expert tersibuk per layer rata-rata menerima 30,4% penugasan; tanpa aux loss 40,7%, dan expert paling sepi hanya 3,9% (layer 5, tanpa aux loss).",
+        tokens: ["Model", "ini", "belajar", "dari", "teks", "dan", "kode", "Python"],
+        on: "dengan load-balancing loss", off: "tanpa load-balancing loss",
+        expert: "expert", score: "skor", usage: "bagian penugasan (garis putus = 25%, rata)",
+        info: (t, a, wa, b, wb, top) => `token "${t}": expert ${a} (bobot ${wa}) + expert ${b} (bobot ${wb}) · expert tersibuk sejauh ini ${top}`,
+      },
+      en: {
+        title: "Mixture of Experts: the router picks 2 of 4 experts per token",
+        caption: "The router gives every token one score for each expert. Softmax turns the scores into probabilities, the two experts with the largest probabilities are picked (top-2), and their weights are renormalized to sum to 1. The token's output is the sum of those two experts' outputs times their weights. The bars below count each expert's share of all assignments. Without a load-balancing loss, the router easily leans toward one expert while other experts are rarely trained. Tokens and scores here are made up. Measured in the Module 5 lab: with the aux loss, the busiest expert per layer received 30.4% of assignments on average; without it 40.7%, and the quietest expert only 3.9% (layer 5, no aux loss).",
+        tokens: ["The", "model", "learns", "from", "text", "and", "Python", "code"],
+        on: "with load-balancing loss", off: "without load-balancing loss",
+        expert: "expert", score: "score", usage: "share of assignments (dashed line = 25%, even)",
+        info: (t, a, wa, b, wb, top) => `token "${t}": expert ${a} (weight ${wa}) + expert ${b} (weight ${wb}) · busiest expert so far ${top}`,
+      },
+    }[lang()];
+    // Example router scores, one row per token, one column per expert.
+    const SCORES = {
+      on: [[1.8, 0.2, 1.1, -0.5], [0.1, 1.5, -0.3, 1.0], [1.2, -0.4, 0.3, 1.6], [-0.2, 1.3, 1.7, 0.0],
+        [1.4, 0.9, -0.6, 0.2], [0.0, -0.3, 1.2, 1.5], [1.0, 0.3, 1.6, -0.2], [-0.4, 0.2, 1.4, 1.1]],
+      off: [[2.2, 0.4, 1.0, -0.8], [1.9, 1.2, -0.2, 0.3], [2.4, -0.1, 0.9, 0.5], [0.4, 1.5, 1.3, -0.6],
+        [2.0, 1.1, -0.4, 0.2], [1.7, -0.2, 0.6, 1.0], [2.3, 0.2, 1.4, -0.3], [1.8, 1.0, 0.7, -0.5]],
+    };
+    const n = T.tokens.length, E = 4;
+    let mode = "on", p = 0;
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    // Wide: tokens in one row. Narrow: two rows of 4, narrower expert columns.
+    const W = narrow ? 380 : 760;
+    const tokY = (i) => (narrow ? 14 + Math.floor(i / 4) * 44 : 16);
+    const tokX = (i) => (narrow ? 54 + (i % 4) * 90 : 70 + i * 88);
+    const ry = narrow ? 112 : 78, ey = narrow ? 196 : 168, ew = narrow ? 84 : 140, eh = 70;
+    const ex = (j) => (narrow ? 49 + j * 94 : 100 + j * 187);
+    const H = ey + eh + 92;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+    const headId = "viz-head-" + (++uid);
+    const route = (i) => {
+      const pr = softmax(SCORES[mode][i]);
+      const top = [0, 1, 2, 3].sort((a, b) => pr[b] - pr[a]).slice(0, 2);
+      const z = pr[top[0]] + pr[top[1]];
+      return { pr, top, w: top.map((j) => pr[j] / z) };
+    };
+    function draw() {
+      clear(svg);
+      svg.append(s("defs", {}, s("marker", { id: headId, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 11, markerHeight: 11, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" },
+        s("path", { d: "M 0 0 L 10 5 L 0 10 z", class: "viz__headfill" }))));
+      const { pr, top, w } = route(p);
+      // token → router → experts; the token arrow is drawn first so the chips cover it
+      const rx = W / 2;
+      svg.append(s("path", { d: `M ${tokX(p)} ${tokY(p) + 34} C ${tokX(p)} ${ry - 6}, ${rx} ${tokY(p) + 40}, ${rx} ${ry - 3}`, class: "viz__link is-accent", "marker-end": `url(#${headId})` }));
+      T.tokens.forEach((t, i) => {
+        const cls = i < p ? " is-on" : i === p ? " is-hot" : "";
+        svg.append(s("rect", { x: tokX(i) - 40, y: tokY(i), width: 80, height: 34, rx: 8, class: "viz__cell" + cls }),
+          s("text", { x: tokX(i), y: tokY(i) + 22, "text-anchor": "middle", class: i < p ? "viz__oncell" : i === p ? "viz__onaccent" : "" }, t));
+      });
+      svg.append(s("rect", { x: rx - 60, y: ry, width: 120, height: 32, rx: 8, class: "viz__node" }),
+        s("text", { x: rx, y: ry + 21, "text-anchor": "middle" }, "router"));
+      for (let j = 0; j < E; j++) {
+        const k = top.indexOf(j), mid = (ry + 32 + ey) / 2;
+        const d = `M ${rx} ${ry + 32} C ${rx} ${mid}, ${ex(j)} ${mid}, ${ex(j)} ${ey - 3}`;
+        if (k < 0) svg.append(s("path", { d, class: "viz__link is-faint" }));
+        else {
+          svg.append(s("path", { d, class: "viz__arc viz__draw", "stroke-width": (2 + 4 * w[k]).toFixed(1), "marker-end": `url(#${headId})` }));
+          const right = ex(j) >= rx;
+          svg.append(s("text", { x: ex(j) + (right ? 8 : -8), y: ey - 10, "text-anchor": right ? "start" : "end", class: "viz__small is-good" }, `× ${fmt(w[k], 2)}`));
+        }
+      }
+      // experts with score and probability, then the usage bars
+      const counts = new Array(E).fill(0);
+      for (let i = 0; i <= p; i++) route(i).top.forEach((j) => counts[j]++);
+      const total = 2 * (p + 1), share = counts.map((c) => c / total);
+      const by = ey + eh + 16, bmax = ew;              // full bar = 50%, the most top-2 allows
+      for (let j = 0; j < E; j++) {
+        const on = top.includes(j), x = ex(j) - ew / 2;
+        svg.append(s("rect", { x, y: ey, width: ew, height: eh, rx: 8, class: "viz__node" + (on ? " is-accent" : "") }),
+          s("text", { x: ex(j), y: ey + 21, "text-anchor": "middle", class: "viz__label" + (on ? " viz__onaccent" : "") }, narrow ? `E${j + 1}` : `${T.expert} ${j + 1}`),
+          s("text", { x: ex(j), y: ey + 41, "text-anchor": "middle", class: "viz__small" + (on ? " viz__onaccent" : "") }, `${T.score} ${fmt(SCORES[mode][p][j], 1).replace("-", "−")}`),
+          s("text", { x: ex(j), y: ey + 59, "text-anchor": "middle", class: "viz__small" + (on ? " viz__onaccent" : "") }, `p ${pct(pr[j])}`),
+          s("rect", { x, y: by, width: bmax, height: 16, rx: 4, class: "viz__track" }),
+          s("rect", { x, y: by, width: Math.max(0, bmax * share[j] / 0.5), height: 16, rx: 4, class: "viz__fill" + (share[j] >= 0.375 ? " is-alt" : "") }),
+          s("line", { x1: x + bmax / 2, y1: by - 3, x2: x + bmax / 2, y2: by + 19, class: "viz__guide" }),
+          s("text", { x: ex(j), y: by + 36, "text-anchor": "middle", class: "viz__small" }, `${pct(share[j])} (${counts[j]})`));
+      }
+      svg.append(s("text", { x: narrow ? 8 : 30, y: by + 62, class: "viz__small" }, T.usage));
+      const best = share.indexOf(Math.max(...share));
+      info.textContent = T.info(T.tokens[p], top[0] + 1, fmt(w[0], 2), top[1] + 1, fmt(w[1], 2), `${best + 1} (${pct(share[best])})`);
+    }
+    controls.append(choice([["on", T.on], ["off", T.off]], mode, (v) => { mode = v; p = 0; draw(); }));
+    player(root, controls, { step: () => { if (p >= n - 1) return false; p++; draw(); }, reset: () => { p = 0; draw(); }, interval: 1500 });
+    draw();
+  };
+
+  // ---------- 15. lrschedule: cosine vs WSD, dan cabang decay dari checkpoint stable ----------
+  VIZ.lrschedule = (root) => {
+    const T = {
+      id: {
+        title: "Jadwal learning rate: cosine vs WSD",
+        caption: "Learning rate per step untuk training 3.000 step. Cosine: warmup 200 step, lalu turun mengikuti kurva cosinus dari 1e-3 ke 1e-4. WSD (warmup, stable, decay): warmup 200 step, konstan di 1e-3, lalu turun linear ke 1e-4 di 20% step terakhir. Geser S untuk berhenti lebih awal. WSD cukup mengambil checkpoint fase stable di step 0,8·S dan menjalankan decay singkat (garis putus oranye). Cosine tidak bisa begitu: di step S learning rate-nya masih tinggi, jadi perlu run baru dari awal dengan jadwal sepanjang S (garis putus teal). Terukur di lab Modul 6 (val loss): cosine 2,9034 dan WSD 2,8639 setelah 3.000 step; cabang decay 300 step dari step 1.200 memberi 3,1352, sedangkan run cosine 1.500 step memberi 3,2668.",
+        stop: "berhenti di step S", cos: "cosine 3.000 step", wsd: "WSD 3.000 step",
+        branch: "cabang decay WSD (0,8·S → S)", fresh: "cosine run baru, S step",
+        phases: ["warmup", "stable", "decay"],
+        info: (S, c, w, b0) => `step ${S}: cosine 3.000 step ${c} · WSD ${w} · cabang WSD mulai di step ${b0} dan turun ke 1e-4 di step ${S}`,
+        lab: { 1500: "Terukur: cabang 3,1352 vs cosine 1.500 step 3,2668", 3000: "Terukur: cosine 2,9034 · WSD 2,8639" },
+      },
+      en: {
+        title: "Learning rate schedules: cosine vs WSD",
+        caption: "Learning rate per step for a 3,000-step training run. Cosine: 200 warmup steps, then down along a cosine curve from 1e-3 to 1e-4. WSD (warmup, stable, decay): 200 warmup steps, constant at 1e-3, then a linear decay to 1e-4 over the last 20% of steps. Move S to stop earlier. WSD only needs a checkpoint from the stable phase at step 0.8·S and a short decay (dashed orange line). Cosine cannot do that: at step S its learning rate is still high, so it needs a new run from scratch with a schedule of length S (dashed teal line). Measured in the Module 6 lab (val loss): cosine 2.9034 and WSD 2.8639 after 3,000 steps; a 300-step decay branch from step 1,200 gave 3.1352, while a 1,500-step cosine run gave 3.2668.",
+        stop: "stop at step S", cos: "cosine 3,000 steps", wsd: "WSD 3,000 steps",
+        branch: "WSD decay branch (0.8·S → S)", fresh: "new cosine run, S steps",
+        phases: ["warmup", "stable", "decay"],
+        info: (S, c, w, b0) => `step ${S}: cosine 3,000 steps ${c} · WSD ${w} · WSD branch starts at step ${b0} and reaches 1e-4 at step ${S}`,
+        lab: { 1500: "Measured: branch 3.1352 vs 1,500-step cosine 3.2668", 3000: "Measured: cosine 2.9034 · WSD 2.8639" },
+      },
+    }[lang()];
+    const MAX = 1e-3, MIN = 1e-4, WU = 200, TOTAL = 3000;
+    const cosine = (t, len) => (t < WU ? MAX * t / WU : MIN + 0.5 * (MAX - MIN) * (1 + Math.cos(Math.PI * Math.min(1, (t - WU) / (len - WU)))));
+    const wsd = (t, len) => {
+      const d0 = 0.8 * len;
+      if (t < WU) return MAX * t / WU;
+      if (t < d0) return MAX;
+      return MAX - (MAX - MIN) * Math.min(1, (t - d0) / (len - d0));
+    };
+    // 6.93e-4 style, with the page's decimal mark
+    const sci = (x) => { const e = Math.floor(Math.log10(x)); return `${fmt(x / 10 ** e, 2)}e${e}`; };
+    let S = 1500;
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, x0 = narrow ? 46 : 64, x1 = W - 16, y1 = 24, y0 = narrow ? 230 : 250;
+    const legendY = y0 + 44, H = legendY + (narrow ? 4 : 2) * 22;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+    const X = (t) => x0 + (t / TOTAL) * (x1 - x0);
+    const Y = (lr) => y0 - (lr / 1.1e-3) * (y0 - y1);
+    const curve = (f, a, b) => {
+      let d = "";
+      for (let t = a; t <= b; t += 10) d += `${d ? " L" : "M"} ${X(t).toFixed(1)} ${Y(f(t)).toFixed(1)}`;
+      return d;
+    };
+    function draw() {
+      clear(svg);
+      for (let t = 0; t <= TOTAL; t += narrow ? 1000 : 500) {
+        svg.append(s("line", { x1: X(t), y1: y0, x2: X(t), y2: y1, class: "viz__grid" }),
+          s("text", { x: X(t), y: y0 + 18, "text-anchor": "middle", class: "viz__small" }, fmt(t, 0)));
+      }
+      for (let k = 0; k <= 10; k += 2) {
+        const lr = k * 1e-4;
+        svg.append(s("line", { x1: x0, y1: Y(lr), x2: x1, y2: Y(lr), class: "viz__grid" }),
+          s("text", { x: x0 - 6, y: Y(lr) + 4, "text-anchor": "end", class: "viz__small" }, k === 0 ? "0" : k === 10 ? "1e-3" : `${k}e-4`));
+      }
+      svg.append(s("text", { x: x1, y: y0 + 34, "text-anchor": "end", class: "viz__small" }, "step"));
+      // phase names of the 3,000-step WSD run
+      const ph = [[WU / 2, T.phases[0]], [(WU + 2400) / 2, T.phases[1]], [2700, T.phases[2]]];
+      // narrow: "warmup" starts at the axis so it does not touch the "1e-3" tick label
+      ph.forEach(([t, name], i) => svg.append(s("text", { x: narrow && i === 0 ? x0 + 2 : X(t), y: Y(MAX) - 8, "text-anchor": narrow && i === 0 ? "start" : "middle", class: "viz__small" }, name)));
+      const b0 = Math.round(0.8 * S);
+      svg.append(
+        s("path", { d: curve((t) => cosine(t, TOTAL), 0, TOTAL), class: "viz__line" }),
+        s("path", { d: curve((t) => wsd(t, TOTAL), 0, TOTAL), class: "viz__line is-alt" }),
+      );
+      if (S < TOTAL) {
+        svg.append(
+          s("path", { d: curve((t) => cosine(t, S), 0, S), class: "viz__line is-dash" }),
+          s("path", { d: curve((t) => wsd(t, S), b0, S), class: "viz__line is-alt is-dash" }),
+          s("circle", { cx: X(b0), cy: Y(MAX), r: 5, class: "viz__dot is-alt" }),
+        );
+      }
+      // cursor at S
+      const c = cosine(S, TOTAL), w = wsd(S, TOTAL);
+      svg.append(s("line", { x1: X(S), y1: Y(MAX) - 4, x2: X(S), y2: y0, class: "viz__playhead" }),
+        s("circle", { cx: X(S), cy: Y(c), r: 5, class: "viz__dot" }),
+        s("circle", { cx: X(S), cy: Y(w), r: 5, class: "viz__dot is-alt" }),
+        s("circle", { cx: X(S), cy: Y(MIN), r: 5, class: "viz__dot is-alt" }));
+      const nearEnd = X(S) > x1 - 90;
+      svg.append(s("text", { x: X(S) + (nearEnd ? -8 : 8), y: Y(c) + (c > 0.9e-3 ? 18 : -8), "text-anchor": nearEnd ? "end" : "start", class: "viz__small" }, sci(c)));
+      // legend
+      const items = [[T.cos, "viz__line"], [T.wsd, "viz__line is-alt"], [T.fresh, "viz__line is-dash"], [T.branch, "viz__line is-alt is-dash"]];
+      items.forEach(([label, cls], i) => {
+        const lx = narrow ? x0 - 30 : (i % 2 ? 400 : x0), ly = legendY + (narrow ? i : Math.floor(i / 2)) * 22;
+        svg.append(s("line", { x1: lx, y1: ly - 4, x2: lx + 30, y2: ly - 4, class: cls }), s("text", { x: lx + 38, y: ly, class: "viz__small" }, label));
+      });
+      const lab = T.lab[S] ? ` · ${T.lab[S]}` : "";
+      info.textContent = T.info(fmt(S, 0), sci(c), sci(w), fmt(b0, 0)) + lab;
+    }
+    const sl = slider(T.stop, 500, 3000, 100, S, (v) => { S = v; draw(); }, (v) => fmt(v, 0));
+    controls.append(sl.el);
+    draw();
+  };
+
   // ---------- boot ----------
   function mount(el) {
     (el._vizCleanup || []).forEach((fn) => fn());

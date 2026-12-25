@@ -116,6 +116,10 @@ def test_downloadable_prepare_data_matches_script():
     ("modul2a", "Modul 2A · GPT mini pertama", "Module 2A · A first mini GPT"),
     ("modul2b", "Modul 2B · Positional encoding", "Module 2B · Positional encoding"),
     ("modul3", "Modul 3 · Attention", "Module 3 · Attention"),
+    ("modul4", "Modul 4 · Normalisasi", "Module 4 · Normalization"),
+    ("modul5", "Modul 5 · Feed-forward network", "Module 5 · Feed-forward network"),
+    ("modul6", "Modul 6 · Resep training", "Module 6 · Training recipe"),
+    ("modul7", "Modul 7 · Penutup", "Module 7 · Wrap-up"),
 ])
 def test_lab_page_in_nav_both_languages(site, page, id_title, en_title):
     assert id_title in read(site, "lab/index.html")
@@ -147,27 +151,26 @@ def test_news_issue_listed(tmp_path):
     assert (out / "news/2099-01/index.html").exists() and (out / "en/news/2099-01/index.html").exists()
 
 
-LIVE = ["modul0", "modul1", "modul2a", "modul2b", "modul3"]
+LIVE = ["modul0", "modul1", "modul2a", "modul2b", "modul3", "modul4", "modul5", "modul6", "modul7"]
 
 
 def test_home_learning_map(site):
-    """Home maps Modul 0 → 3, links both theory pages, the lab map and Modul 0, in both languages."""
-    for rel, m3 in [("index.html", "Modul 3"), ("en/index.html", "Module 3")]:
+    """Home maps Modul 0 → 7, links both theory pages, the lab map and Modul 0, in both languages."""
+    for rel, m in [("index.html", "Modul"), ("en/index.html", "Module")]:
         html = read(site, rel)
-        assert m3 in html and "Rakit LLM" in html
-        assert "Modul 4" not in html and "Module 4" not in html and "Pipeline" not in html
+        assert f"{m} 3" in html and f"{m} 7" in html and "Rakit LLM" in html
+        assert f"{m} 8" not in html and "Pipeline" not in html
         assert 'href="lab/modul0/"' in html and 'href="lab/"' in html
         assert AUTHOR in html
 
 
 def test_lab_index_lists_every_module(site):
-    """Lab map links every published module and nothing past Modul 3."""
+    """Lab map links every published module and nothing past Modul 7."""
     for rel, m in [("lab/index.html", "Modul"), ("en/lab/index.html", "Module")]:
         html = read(site, rel)
         for page in LIVE:
             assert f'href="{page}/"' in html, (rel, page)
-        for n in range(4, 8):
-            assert f"{m} {n}" not in html, (rel, n)
+        assert f"{m} 8" not in html, rel
 
 
 def test_readme_both_languages():

@@ -1,0 +1,4 @@
+waktu,nama,n_embd,n_layer,jadwal,lr_max,steps,presisi,compile,val_loss,bpb,tok_per_s,tok_per_s_ukur,detik_step0,peak_mb,menit,seed
+2026-12-25T11:55:04,presisi_fp32,384,6,cosine,0.001,300,fp32,False,4.318,1.8792,48038,49005,0.31,1987,0.9,42
+2026-12-25T11:55:46,presisi_tf32,384,6,cosine,0.001,300,tf32,False,4.318,1.8792,65823,69192,0.19,1987,0.6,42
+2026-12-25T11:56:15,presisi_bf16,384,6,cosine,0.001,300,bf16,False,4.3185,1.8795,101770,108099,0.13,1341,0.4,42

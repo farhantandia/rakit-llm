@@ -16,12 +16,12 @@ The idea behind the whole site: every token "looks at" the other tokens and take
 
 ```mermaid
 flowchart LR
-  M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention]
+  M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention] --> M4[Module 4<br>Normalization] --> M5[Module 5<br>FFN] --> M6[Module 6<br>Training] --> M7[Module 7<br>Wrap-up]
   T1[Theory<br>Foundations] -.-> M2A
   T2[Theory<br>Attention at inference] -.-> M3
 ```
 
-Modules 0 to 2B set up the measuring tools, the tokenizer and the mini GPT that the rest shares. Module 3 is the main goal: measure what attention costs, then test FlashAttention, the KV cache, GQA, sliding windows and QK-norm. The [lab map](lab/index.md) lists the question each module answers. Start with [Module 0](lab/modul0.md).
+Modules 0 to 2B set up the measuring tools, the tokenizer and the mini GPT that the rest shares. Module 3 is the main goal: measure what attention costs, then test FlashAttention, the KV cache, GQA, sliding windows and QK-norm. Modules 4 and 5 cover the two other parts of a transformer block, normalization and the feed-forward network. Module 6 covers the training recipe, and Module 7 combines every finding into one model. The [lab map](lab/index.md) lists the question each module answers. Start with [Module 0](lab/modul0.md).
 
 ## How to use the labs
 

@@ -34,5 +34,9 @@ _SPECS = [
     ("modul2a", "modul2_gpt_posisi.ipynb", "Modul 2A · GPT mini pertama"),
     ("modul2b", "modul2b_posisi.ipynb", "Modul 2B · Positional encoding"),
     ("modul3", "modul3_attention.ipynb", "Modul 3 · Attention"),
+    ("modul4", "modul4_norm.ipynb", "Modul 4 · Normalisasi"),
+    ("modul5", "modul5_ffn.ipynb", "Modul 5 · Feed-forward network"),
+    ("modul6", "modul6_training.ipynb", "Modul 6 · Resep training"),
+    ("modul7", "modul7_penutup.ipynb", "Modul 7 · Penutup"),
 ]
 DOWNLOADS: list[Download] = [Download(n, nb, t, _R.get(n, {})) for n, nb, t in _SPECS]

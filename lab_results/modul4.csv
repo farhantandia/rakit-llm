@@ -1,0 +1,5 @@
+waktu,nama,norm_type,norm_pos,steps,val_loss,bpb,tok_per_s,peak_mb,menit,params,seed
+2026-12-25T10:56:15,pre_ln,layer,pre,3000,2.9034,1.2636,104959,1399,3.9,12158208,42
+2026-12-25T11:00:33,post_ln,layer,post,3000,2.8815,1.254,99598,1388,4.1,12157824,42
+2026-12-25T11:05:20,pre_rms,rms,pre,3000,2.9006,1.2624,89481,1400,4.6,12158208,42
+2026-12-25T11:09:49,reordered_rms,rms,reordered,3000,3.2492,1.4141,95167,1399,4.3,12158208,42

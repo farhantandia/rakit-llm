@@ -1,0 +1,7 @@
+waktu,nama,norm_type,norm_pos,steps,val_loss,bpb,tok_per_s,peak_mb,menit,params,seed,varian,lr,n_spike,spike_steps,nan_step,max_grad_norm,median_grad_norm
+2026-12-25T11:11:13,post_ln_lr0.003,layer,post,1000,6.9057,3.0054,104911,1386,1.3,12157824,42,post_ln,0.003,0,,,0.47,0.204
+2026-12-25T11:12:41,pre_ln_lr0.003,layer,pre,1000,3.3917,1.4761,101032,1399,1.4,12158208,42,pre_ln,0.003,3,134 211 521,,2.75,0.422
+2026-12-25T11:14:10,reordered_rms_lr0.003,rms,reordered,1000,5.2274,2.275,98869,1397,1.4,12158208,42,reordered_rms,0.003,1,962,,183.34,1.528
+2026-12-25T11:15:34,post_ln_lr0.01,layer,post,1000,6.9049,3.0051,104260,1386,1.3,12157824,42,post_ln,0.01,0,,,0.33,0.103
+2026-12-25T11:16:57,pre_ln_lr0.01,layer,pre,1000,4.9864,2.1701,105539,1399,1.3,12158208,42,pre_ln,0.01,3,211 521 962,,89.14,1.14
+2026-12-25T11:18:24,reordered_rms_lr0.01,rms,reordered,1000,5.6075,2.4405,99863,1397,1.4,12158208,42,reordered_rms,0.01,0,,,434.99,1.001

@@ -1,0 +1,3 @@
+waktu,resep,beda_logits,token_sama,tok_s_no_cache_b1,tok_s_cache_b1,tok_s_no_cache_b16,tok_s_cache_b16,kv_cache_b16_mb_fp32
+2026-12-25T12:29:41,gpt2,0.0,True,467.6,451.3,1092,6131,72.0
+2026-12-25T12:29:41,modern,0.0,True,239.8,254.4,1022,3665,24.0

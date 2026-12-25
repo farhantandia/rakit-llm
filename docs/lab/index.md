@@ -9,7 +9,11 @@ Tiap modul menjawab satu pertanyaan lewat eksperimen kecil di satu GPU. Mulai Mo
 | [Modul 2A · GPT mini pertama](modul2a.md) | Bagaimana GPT kecil dirakit dan dilatih dari nol? | terbit |
 | [Modul 2B · Positional encoding](modul2b.md) | Cara mana yang paling baik memberi tahu posisi token, termasuk di konteks yang lebih panjang dari saat training? | terbit |
 | [Modul 3 · Attention](modul3.md) | Seberapa mahal attention, dan seberapa banyak FlashAttention, KV cache, dan GQA menghemat? | terbit |
+| [Modul 4 · Normalisasi](modul4.md) | LayerNorm atau RMSNorm, dan di mana sebaiknya normalisasi dipasang di dalam block? | terbit |
+| [Modul 5 · Feed-forward network](modul5.md) | Apakah SwiGLU dan Mixture of Experts lebih baik daripada MLP GELU biasa, dan berapa biayanya? | terbit |
+| [Modul 6 · Resep training](modul6.md) | Berapa biaya training, dan bagaimana presisi, learning rate, schedule, dan ukuran model memengaruhi hasil? | terbit |
+| [Modul 7 · Penutup](modul7.md) | Kalau semua temuan digabung, seberapa jauh resep modern mengalahkan resep GPT-2? | terbit |
 
 Modul 3 adalah tujuan utama situs ini. Penjelasan lebih dalam tentang KV cache, FlashAttention, dan PagedAttention di server ada di [Teori: Attention saat inference](../teori/sistem.md).
 
-Setiap halaman modul berurutan sama: tujuan dan posisi, teori, hasil lab, kesimpulan, lalu unduhan notebook.
+Setiap halaman modul berurutan sama: pengertian, tujuan, prasyarat, glosarium, langkah-langkah dengan hasil lab, ringkasan, latihan, bacaan lanjutan, lalu unduhan notebook.

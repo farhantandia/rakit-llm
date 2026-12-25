@@ -28,6 +28,10 @@ nav = [
     { "Modul 2A · GPT mini pertama" = "lab/modul2a.md" },
     { "Modul 2B · Positional encoding" = "lab/modul2b.md" },
     { "Modul 3 · Attention" = "lab/modul3.md" },
+    { "Modul 4 · Normalisasi" = "lab/modul4.md" },
+    { "Modul 5 · Feed-forward network" = "lab/modul5.md" },
+    { "Modul 6 · Resep training" = "lab/modul6.md" },
+    { "Modul 7 · Penutup" = "lab/modul7.md" },
   ] },
   { "News" = ["news/index.md"] },
 ]
