@@ -30,15 +30,15 @@ Tiga konsep dasar berikut merangkum alur kerja sebuah LLM:
   4. **Probabilitas:** vektor terakhir diubah menjadi daftar peluang bagi seluruh kata di kamus model.
   5. **Pilih 1 token, lalu ulangi:** model memilih 1 token berikutnya dan menambahkannya di akhir teks. Seluruh langkah kemudian diulang hingga jawaban selesai.
 
-Di dalam Blok Transformer itulah inti situs ini bekerja. Setiap token merujuk token lain untuk mengambil konteks yang paling relevan. Klik salah satu kata di bawah untuk melihat distribusi bobot attention-nya.
+Di dalam Blok Transformer itulah mekanisme inti LLM bekerja. Setiap token merujuk token lain untuk mengambil konteks yang paling relevan. Klik salah satu kata di bawah untuk melihat distribusi bobot attention-nya.
 
 <div class="viz" data-viz="attention"></div>
 
-## Untuk siapa situs ini
+## Untuk siapa panduan ini
 
 - **Bagian Teori:** dapat dibaca oleh siapa saja, termasuk pemula yang baru mengenal AI. Setiap istilah dijelaskan dari dasar.
 - **Bagian Lab:** ditujukan bagi pembaca yang terbiasa dengan Python dan dasar machine learning (tensor, loss, training loop). Pengalaman membangun transformer tidak diperlukan karena GPT mini dirakit dari nol di Modul 2A.
-- **Perangkat:** tidak memerlukan server besar. Seluruh hasil lab di situs ini diukur menggunakan satu GPU laptop, RTX 4050 6 GB.
+- **Perangkat:** tidak memerlukan server besar. Seluruh hasil lab di sini diukur menggunakan satu GPU laptop, RTX 4050 6 GB.
 
 ## Peta belajar
 
@@ -92,7 +92,7 @@ Untuk memahami gambaran utuh sebelum menjalankan kode, baca bagian [Teori](teori
 
 ## Cara membaca label angka
 
-Setiap angka di situs ini diberi label agar asal-usulnya transparan:
+Setiap angka di panduan ini diberi label agar asal-usulnya transparan:
 
 | Label | Artinya |
 |---|---|

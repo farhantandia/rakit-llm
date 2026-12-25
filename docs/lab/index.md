@@ -16,6 +16,6 @@ Tiap modul menjawab satu pertanyaan lewat eksperimen kecil di satu GPU. Mulai Mo
 | [Modul 8 · Evaluasi LLM dan agent](modul8.md) | Bagaimana mengukur kualitas keluaran, bias juri, performa mini-agent, dan Pareto frontier secara lokal? | terbit |
 | [Modul 9 · Diffusion LLM](modul9.md) | Bagaimana Masked Diffusion LM dibandingkan langsung dengan AR Modern GPT pada data dan budget yang sama? | terbit |
 
-Modul 3 adalah inti arsitektur attention di situs ini. Penjelasan lebih dalam tentang KV cache, FlashAttention, PagedAttention, speculative decoding, dan distributed training ada di [Teori: Sistem training dan inference LLM](../teori/sistem.md).
+Modul 3 adalah inti pembahasan arsitektur attention di panduan ini. Penjelasan lebih dalam tentang KV cache, FlashAttention, PagedAttention, speculative decoding, dan distributed training ada di [Teori: Sistem training dan inference LLM](../teori/sistem.md).
 
 Setiap halaman modul berurutan sama: pengertian, tujuan, prasyarat, glosarium, langkah-langkah dengan hasil lab, ringkasan, latihan, bacaan lanjutan, lalu unduhan notebook.

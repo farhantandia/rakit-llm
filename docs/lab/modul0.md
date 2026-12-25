@@ -474,7 +474,7 @@ Output sel hilang saat notebook dijalankan ulang, sedangkan file tetap tersimpan
 3. Kalau `results/modul0.csv` belum ada, fungsi membuat folder `results/` dan menulis baris judul kolom lebih dulu.
 4. Baris baru ditulis dengan mode `"a"` (append), yaitu ditambahkan di bawah tanpa menghapus isi lama.
 
-Semua baris dalam satu file CSV harus punya kolom yang sama. Eksperimen dengan kolom berbeda ditulis ke file lain, misalnya `results/modul1.csv` untuk Modul 1. Semua grafik di situs ini digambar dari CSV lab seperti ini.
+Semua baris dalam satu file CSV harus punya kolom yang sama. Eksperimen dengan kolom berbeda ditulis ke file lain, misalnya `results/modul1.csv` untuk Modul 1. Semua grafik di panduan ini digambar dari CSV lab seperti ini.
 
 ??? example "Kode Langkah 7: fungsi log_result"
 

@@ -36,7 +36,7 @@ Sembilan istilah berikut sering digunakan di seluruh halaman ini:
 
 ## 0. Mulai dari nol: token, vektor, dan alur LLM
 
-Sebelum membahas sejarah dan rumus, kita pahami dulu tiga konsep dasar. Ketiga ide ini digunakan di seluruh situs: **token**, **vektor**, dan **alur kerja LLM**.
+Sebelum membahas sejarah dan rumus, kita pahami dulu tiga konsep dasar. Ketiga konsep ini menjadi dasar bagi seluruh materi di panduan ini: **token**, **vektor**, dan **alur kerja LLM**.
 
 ### Apa itu token?
 
@@ -256,7 +256,7 @@ GPT menggunakan pendekatan lebih ringkas: cukup memakai decoder. Semua tugas dir
 | Perlakuan input | melalui encoder terpisah | satu urutan bersama output |
 | Cocok untuk | pasangan sumber → target | semua tugas, termasuk percakapan |
 
-Decoder-only mendominasi LLM modern karena strukturnya paling sederhana. Cukup satu urutan teks, satu fungsi loss, dan mudah diskalakan. Seluruh lab di situs ini menggunakan arsitektur decoder-only sejak [Modul 2A](../lab/modul2a.md).
+Decoder-only mendominasi LLM modern karena strukturnya paling sederhana. Cukup satu urutan teks, satu fungsi loss, dan mudah diskalakan. Seluruh praktikum di panduan ini menggunakan arsitektur decoder-only sejak [Modul 2A](../lab/modul2a.md).
 
 ## 5. Scaling: kapan memperbesar model sepadan?
 
