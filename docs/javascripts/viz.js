@@ -2164,6 +2164,146 @@
     draw();
   };
 
+  // ---------- 22. decoding: Greedy vs Top-k vs Top-p (Nucleus) + Temperature ----------
+  VIZ.decoding = (root) => {
+    const T = {
+      id: {
+        title: "Strategi decoding: Greedy vs Top-k vs Top-p (Nucleus)",
+        caption: "Bandingkan 3 cara memilih token berikutnya dari 6 kandidat dengan logit tetap [2,4; 1,7; 1,2; 0,7; 0,2; −0,4] (contoh ilustrasi). Temperature T mengubah ketajaman softmax (T rendah makin tajam, T tinggi makin rata). Greedy selalu memilih token teratas (100%); Top-k menyisakan tepat k kandidat teratas; Top-p (Nucleus) menyisakan kandidat teratas paling sedikit yang jumlah peluang kumulatifnya mencapai p, lalu menormalisasi ulang peluang samplingnya.",
+        prompt: "Konteks: \"Ibu kota Indonesia adalah ...\"",
+        tokens: ["Jakarta", "Nusantara", "kota", "sebuah", "negara", "pulau"],
+        greedy: "Greedy", topk: "Top-k", topp: "Top-p (Nucleus)",
+        tempLbl: "temperature T", kLbl: "top-k", pLbl: "top-p",
+        kept: "dipilih", filtered: "dibuang", cum: "Σ",
+        rawHint: "peluang awal → setelah filter",
+        info: (m, temp, nKept, top1, ent) => `${m} (T=${temp}): ${nKept}/6 kandidat aktif · peluang teratas ${top1} · entropi H = ${ent} bit`,
+      },
+      en: {
+        title: "Decoding strategies: Greedy vs Top-k vs Top-p (Nucleus)",
+        caption: "Compare 3 ways to sample the next token from 6 candidates with fixed logits [2.4, 1.7, 1.2, 0.7, 0.2, −0.4] (illustrative example). Temperature T reshapes softmax sharpness (low T sharpens, high T flattens). Greedy always picks the top token (100%); Top-k keeps the top k candidates; Top-p (Nucleus) keeps the smallest prefix whose cumulative probability reaches p, then renormalizes the sampling probabilities.",
+        prompt: "Context: \"The capital of Indonesia is ...\"",
+        tokens: ["Jakarta", "Nusantara", "a", "located", "the", "known"],
+        greedy: "Greedy", topk: "Top-k", topp: "Top-p (Nucleus)",
+        tempLbl: "temperature T", kLbl: "top-k", pLbl: "top-p",
+        kept: "kept", filtered: "filtered", cum: "Σ",
+        rawHint: "raw prob → sampling prob",
+        info: (m, temp, nKept, top1, ent) => `${m} (T=${temp}): ${nKept}/6 active candidates · top prob ${top1} · entropy H = ${ent} bits`,
+      },
+    }[lang()];
+
+    const LOGITS = [2.4, 1.7, 1.2, 0.7, 0.2, -0.4];
+    const N = LOGITS.length;
+    let mode = "topp", temp = 1.0, kVal = 3, pVal = 0.80;
+
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 292 : 262;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    const slTemp = slider(T.tempLbl, 0.2, 2.0, 0.1, temp, (v) => { temp = v; draw(); }, (v) => fmt(v, 1));
+    const slK = slider(T.kLbl, 1, N, 1, kVal, (v) => { kVal = v; draw(); }, (v) => `k = ${v}`);
+    const slP = slider(T.pLbl, 0.50, 0.95, 0.05, pVal, (v) => { pVal = v; draw(); }, (v) => pct(v, 0));
+
+    function syncSliders() {
+      slK.el.style.display = mode === "topk" ? "" : "none";
+      slP.el.style.display = mode === "topp" ? "" : "none";
+    }
+
+    function draw() {
+      clear(svg);
+      const raw = softmax(LOGITS.map((z) => z / temp));
+      const kept = new Array(N).fill(false);
+      let cum = 0;
+      const cumArr = [];
+      for (let i = 0; i < N; i++) {
+        cum += raw[i];
+        cumArr.push(cum);
+      }
+      if (mode === "greedy") {
+        kept[0] = true;
+      } else if (mode === "topk") {
+        for (let i = 0; i < kVal; i++) kept[i] = true;
+      } else {
+        let acc = 0;
+        for (let i = 0; i < N; i++) {
+          kept[i] = true;
+          acc += raw[i];
+          if (acc >= pVal) break;
+        }
+      }
+      const sumKept = raw.reduce((a, v, i) => a + (kept[i] ? v : 0), 0);
+      const renorm = raw.map((v, i) => (kept[i] ? (mode === "greedy" ? 1 : v / sumKept) : 0));
+      const nKept = kept.filter(Boolean).length;
+      const ent = renorm.reduce((a, q) => (q > 1e-12 ? a - q * Math.log2(q) : a), 0);
+
+      // Header
+      svg.append(
+        s("text", { x: 12, y: 20, class: "viz__label" }, T.prompt),
+        s("text", { x: W - 12, y: 20, "text-anchor": "end", class: "viz__small" }, T.rawHint),
+      );
+
+      const xLbl = narrow ? 96 : 148;
+      const barX = xLbl + 8;
+      const rightPad = narrow ? 108 : 206;
+      const barW = Math.max(80, W - barX - rightPad);
+      const y0 = 36, rowH = 26, gap = 8;
+
+      for (let i = 0; i < N; i++) {
+        const y = y0 + i * (rowH + gap);
+        const on = kept[i];
+        const zStr = fmt(LOGITS[i], 1).replace("-", "−");
+        svg.append(
+          s("text", { x: xLbl, y: y + 17, "text-anchor": "end", class: "viz__small" + (on ? "" : " is-masked") },
+            narrow ? `${T.tokens[i]} (${zStr})` : `"${T.tokens[i]}"  z=${zStr}`),
+          s("rect", { x: barX, y, width: barW, height: rowH, rx: 5, class: "viz__track" }),
+        );
+        // Raw probability ghost bar (shows pre-filter mass)
+        if (!on) {
+          svg.append(s("rect", { x: barX, y: y + 4, width: Math.max(3, barW * raw[i]), height: rowH - 8, rx: 4, class: "viz__cell is-mask" }));
+        } else {
+          svg.append(
+            s("rect", { x: barX, y: y + 5, width: Math.max(2, barW * raw[i]), height: rowH - 10, rx: 3, class: "viz__cell is-fixed" }),
+            s("rect", { x: barX, y, width: Math.max(4, barW * renorm[i]), height: rowH, rx: 5, class: "viz__fill" + (i === 0 ? " is-accent" : "") }),
+          );
+        }
+
+        const valTxt = on
+          ? (narrow
+            ? `${pct(renorm[i], 1)}`
+            : `${pct(raw[i], 1)} → ${pct(renorm[i], 1)}${mode === "topp" ? ` (${T.cum}${pct(cumArr[i], 0)})` : ""}`)
+          : (narrow ? `0%` : `${pct(raw[i], 1)} → 0% (${T.filtered})`);
+        svg.append(s("text", {
+          x: barX + barW + 8, y: y + 17,
+          class: "viz__small" + (on && i === 0 ? " is-good" : ""),
+        }, valTxt));
+      }
+
+      // Legend & summary line
+      const ly = H - 16;
+      svg.append(
+        s("rect", { x: 12, y: ly - 10, width: 12, height: 12, rx: 3, class: "viz__fill" }),
+        s("text", { x: 28, y: ly, class: "viz__small" }, T.kept),
+        s("rect", { x: narrow ? 96 : 112, y: ly - 10, width: 12, height: 12, rx: 3, class: "viz__cell is-mask" }),
+        s("text", { x: narrow ? 112 : 128, y: ly, class: "viz__small" }, T.filtered),
+        s("text", { x: W - 12, y: ly, "text-anchor": "end", class: "viz__small is-good" },
+          `H = ${fmt(ent, 2)} bit · 2^H = ${fmt(Math.pow(2, ent), 2)}`),
+      );
+
+      const mLabel = mode === "greedy" ? T.greedy : mode === "topk" ? `${T.topk} (k=${kVal})` : `${T.topp} (p=${pct(pVal, 0)})`;
+      info.textContent = T.info(mLabel, fmt(temp, 1), nKept, pct(renorm[0], 1), fmt(ent, 2));
+    }
+
+    controls.append(
+      choice([["greedy", T.greedy], ["topk", T.topk], ["topp", T.topp]], mode, (v) => { mode = v; syncSliders(); draw(); }),
+      slTemp.el,
+      slK.el,
+      slP.el,
+    );
+    syncSliders();
+    draw();
+  };
+
   // ---------- boot ----------
   function mount(el) {
     (el._vizCleanup || []).forEach((fn) => fn());

@@ -1,26 +1,59 @@
 # Rakit LLM
 
-Understand attention, transformers, and modern LLM systems through structured theory and small experiments. Every lab module has three parts, in order: theory with interactive illustrations, lab results from real runs, and a notebook you can download for free. The Theory section complements it with complete coverage of Stanford CME295 Lectures 1 through 8.
+Many people use LLMs every day, yet rarely get a chance to see what actually happens under the hood. This site is built so you can understand transformers and modern LLM systems clearly and without jargon: start with intuition and interactive visuals, then test the ideas yourself through small experiments on a laptop.
 
-The idea behind the whole site: every token "looks at" the other tokens and takes information from the most relevant ones. Click a token below to see its attention weights.
+In the Lab section, every module follows three connected parts: theory explained plainly, real measured lab results, and a free notebook you can run yourself. The Theory section rounds out the picture with complete notes covering Stanford CME295 Lectures 1 through 8.
+
+## How an LLM works from scratch
+
+If this is your first time peeking inside an LLM, three simple ideas are enough to get started:
+
+- **Token:** computers cannot read letters directly, so text is sliced into small pieces (a whole word, part of a word, or punctuation) and each piece gets an integer ID. For instance, `"cats sleep"` might split into `["cats", " sleep"]` with IDs `[412, 908]`.
+- **Vector (embedding):** an integer ID by itself carries no meaning. So the model knows *cat* is closer to *dog* than to *table*, each ID maps to a list of numbers that acts like coordinates on a meaning map. Words with similar meanings cluster in the same neighborhood.
+- **End-to-end flow from prompt to answer:** every time you hit send, the model runs these 5 steps in a loop:
+  1. **Tokenization:** your prompt is sliced into tokens and converted into integer IDs.
+  2. **Vectors + position:** each ID looks up its meaning coordinates (*embedding*) and gets a marker for word order.
+  3. **Transformer blocks:** *attention* and *FFN* layers read the surrounding context so every word understands how it relates to the rest.
+  4. **Probabilities:** the last token's vector is turned into probabilities across the model's entire vocabulary.
+  5. **Pick 1 token, then repeat:** the model chooses 1 next token, appends it to the text, and repeats the loop until the answer is complete.
+
+Inside the Transformer block is where the main idea of this site happens: each token "glances" at other tokens in the sentence to pull in the most relevant context. Try clicking a token below to see where its attention goes.
 
 <div class="viz" data-viz="attention"></div>
 
-## Who it is for
+## Who this site is for
 
-- You write Python comfortably and know the basics of machine learning: tensors, loss, gradients, the training loop.
-- No experience building a transformer is needed; a small GPT is assembled from scratch in Module 2A.
-- One NVIDIA GPU is enough. Every lab result on this site was measured on a laptop with an RTX 4050 6 GB.
+- You already write Python comfortably and know machine learning basics like tensors, loss, gradients, and a training loop.
+- Never built a transformer before? No problem. In Module 2A we assemble a mini GPT completely from scratch.
+- No expensive server needed. Every lab result here was measured on a single laptop GPU, an RTX 4050 6 GB.
 
 ## Learning map
 
 ```mermaid
-flowchart LR
-  subgraph Lab["Lab (Modules 0–9)"]
-    M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention] --> M4[Module 4<br>Normalization] --> M5[Module 5<br>FFN] --> M6[Module 6<br>Training] --> M7[Module 7<br>Wrap-up] --> M8[Module 8<br>Evaluation] --> M9[Module 9<br>Diffusion]
-  end
+flowchart TB
   subgraph Theory["Theory (CME295 L1–L8)"]
-    T1[Foundations<br>L1–L2] --> T2[Staged training<br>L3] --> T3[RL for LLMs<br>L4] --> T4[Training & inference systems<br>L5] --> T5[RAG & Agents<br>L6] --> T6[Evaluation<br>L7] --> T7[Diffusion LLMs<br>L8]
+    direction TB
+    subgraph TR1[" "]
+      direction LR
+      T1[Foundations<br>L1–L2] --> T2[Staged training<br>L3] --> T3[RL for LLMs<br>L4] --> T4[Training & inference systems<br>L5]
+    end
+    subgraph TR2[" "]
+      direction LR
+      T5[RAG & Agents<br>L6] --> T6[Evaluation<br>L7] --> T7[Diffusion LLMs<br>L8]
+    end
+    T4 --> T5
+  end
+  subgraph Lab["Lab (Modules 0–9)"]
+    direction TB
+    subgraph LR1[" "]
+      direction LR
+      M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention]
+    end
+    subgraph LR2[" "]
+      direction LR
+      M4[Module 4<br>Normalization] --> M5[Module 5<br>FFN] --> M6[Module 6<br>Training] --> M7[Module 7<br>Wrap-up] --> M8[Module 8<br>Evaluation] --> M9[Module 9<br>Diffusion]
+    end
+    M3 --> M4
   end
   T1 -.-> M2A
   T4 -.-> M3
@@ -28,31 +61,38 @@ flowchart LR
   T7 -.-> M9
 ```
 
-Modules 0 to 2B set up the measuring tools, the tokenizer, and the mini GPT that the rest shares. Module 3 measures what attention costs, then tests FlashAttention, the KV cache, GQA, sliding windows, and QK-norm. Modules 4 and 5 cover normalization and the feed-forward network (including SwiGLU and MoE). Module 6 covers the training recipe and Chinchilla, and Module 7 combines every finding into one modern recipe. Modules 8 and 9 continue with hands-on LLM and agent evaluation plus a head-to-head Masked Diffusion LM vs AR Modern GPT comparison. The [Theory](teori/index.md) section complements the full path with CME295 L1 through L8. The [lab map](lab/index.md) lists the question each module answers. Start with [Module 0](lab/modul0.md).
+To keep things easy to follow, the hands-on track is split into four stages:
+
+- **Modules 0–2B:** set up GPU measuring tools, build your own BPE tokenizer, assemble a mini GPT from scratch, and compare positional encodings (RoPE, ALiBi, YaRN).
+- **Modules 3–5:** open up the transformer block, from attention costs (FlashAttention, KV cache, GQA, QK-norm) and normalization (Pre/Post-Norm, RMSNorm) to FFNs (SwiGLU and MoE).
+- **Modules 6–7:** dial in the training recipe (precision, `torch.compile`, WSD, mini Chinchilla), then pit the classic GPT-2 recipe against a modern one.
+- **Modules 8–9:** evaluate model outputs and a local mini-agent, then compare a Masked Diffusion LM head-to-head against AR Modern GPT.
+
+If you prefer the big picture before touching code, visit the [Theory](teori/index.md) section covering Stanford CME295 L1 through L8. The [lab map](lab/index.md) lists the question each experiment answers, or you can jump straight into [Module 0](lab/modul0.md).
 
 ## How to use the labs
 
-1. Read a module page from the top: goal, theory, then lab results.
-2. Download the notebook from the **Download** section. Notebooks ship without outputs, so you run them yourself, cell by cell.
-3. From Module 1 on, the notebooks need data. Run [prepare_data.py](downloads/prepare_data.py) in the notebook folder; it downloads Indonesian Wikipedia and Tiny Shakespeare into `Dataset/`.
-4. Compare your numbers with the tables on the page. Another GPU gives different times and memory, but the pattern should hold.
+1. Read each module page from the top so the goal, theory, and measured results click together first.
+2. Download the notebook from the **Download** section. Outputs are intentionally stripped so you run it yourself, cell by cell.
+3. From Module 1 on, the notebooks need data. Run [prepare_data.py](downloads/prepare_data.py) in the same folder; it downloads Indonesian Wikipedia and Tiny Shakespeare into `Dataset/`.
+4. Compare your runs with the tables on the page. A different GPU will give different timings and memory numbers, yet the pattern between methods should hold.
 
-## How to read the numbers
+## How to read the number labels
 
-Every number carries a label that says where it came from.
+So you always know which numbers came from real runs and which came from pen-and-paper math, every number carries a label:
 
 | Label | Meaning |
 |---|---|
-| Measured | output of running the lab notebook |
-| Formula | computed from a formula, without running a model |
-| Estimate | rough estimate; its assumptions are written next to it |
-| Literature | taken from a paper or lecture; the source is written next to it |
+| Measured | output from running the lab notebook |
+| Formula | worked out from a formula, without running a model |
+| Estimate | rough ballpark; its assumptions sit right next to it |
+| Literature | cited from a paper or lecture; the source sits right next to it |
 
 ## Other sections
 
-- **Theory**: 7 full theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8 and the papers they cite.
-- **News**: summaries of selected LLM papers, published monthly.
+- **[Theory](teori/index.md):** 7 full theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8 and the papers they cite.
+- **[News](news/index.md):** approachable monthly summaries of selected LLM papers.
 
 ## Author and licence
 
-Written by M Farhan Tandia. Text and notebooks are licensed CC BY 4.0: you may use and adapt them as long as you credit the author. Helper scripts in the repo are MIT licensed.
+Written by M Farhan Tandia. All text and notebooks are licensed CC BY 4.0, so you are free to reuse and adapt them as long as you credit the author. Helper scripts in the repository are MIT licensed.
