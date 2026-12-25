@@ -3,38 +3,53 @@
 !!! info "Source"
     Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 8 (Diffusion LLMs), plus the papers it cites (listed under [References](#references)). The text is written in our own words, and the diagrams are our own.
 
-Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we build **autoregressive (AR)** language models from scratch: a 4,000-token BPE tokenizer, RoPE, GQA, QK-norm, RMSNorm, SwiGLU, up to a 10.98 million parameter modern recipe (`ckpt/modul7_modern.pt`). Every one of those models follows the same rule: predict text 1 token at a time from left to right.
+Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we build **autoregressive (AR)** language models from scratch. The final Module 7 model has 10.98 million parameters (`ckpt/modul7_modern.pt`) with a 4,000-token vocabulary. Every one of those models works 1 way: writing text 1 token at a time from left to right.
 
-This page introduces a different approach covered in Stanford CME295 Lecture 8: **Diffusion Large Language Models (Diffusion LLMs)**. Instead of typing word by word like a typewriter, a diffusion model starts from a draft filled with `[MASK]` blanks and fills in many positions at once over several refinement rounds.
+This page introduces a different approach from Stanford CME295 Lecture 8: **Diffusion LLMs**. Instead of typing word by word like a typewriter, a diffusion model works like filling in a crossword puzzle. It starts from a row of `[MASK]` blanks, then guesses and fills in many words at once over several rounds.
 
 !!! note "Companion Mini-Lab"
-    This page focuses on the theory and worked calculations. The full hands-on lab (training a Masked Diffusion LM on the same IDWiki BPE 4k dataset as Module 7, then comparing ELBO BPB, parallel generation speed, and infilling against AR Modern GPT) is available in [Module 9 · Diffusion LLMs](../lab/modul9.md).
+    This page focuses on the ideas and worked calculations. To run the hands-on lab on your own machine (training a Masked Diffusion LM on the same dataset as Module 7, comparing speed, and testing middle-of-sentence infilling), open [Module 9 · Diffusion LLMs](../lab/modul9.md).
 
-| Part | Question |
+## Quick glossary
+
+Before diving in, here are 8 key terms used throughout this page in plain English:
+
+| Term | Plain-language meaning |
 |---|---|
-| 1. Autoregressive (AR) limits | Why does generating 1 token per step hit memory and direction bottlenecks? |
-| 2. Continuous vs discrete diffusion | Why does Gaussian noise fit images while text uses `[MASK]`? |
-| 3. Masked Diffusion LMs | How do forward masking, bidirectional attention, and modern models work? |
-| 4. ELBO objective and 1/t weighting | Why does the diffusion loss simplify to $1/t$-weighted cross-entropy? |
-| 5. Training vs BERT MLM | Why can Masked Diffusion generate text from scratch while BERT cannot? |
-| 6. Inference, remasking, & Block Diffusion | How do we pick which tokens to unmask and combine diffusion with KV caching? |
+| **Autoregressive (AR)** | How standard AI models (like GPT) write text: 1 token after another, left to right. |
+| **`[MASK]` token** | A blank placeholder used to hide a word that the AI must guess. |
+| **Forward pass** | 1 full calculation trip from the input text to the model's predictions. |
+| **KV cache** | Short-term scratchpad memory so an AR model does not recompute old words. |
+| **Bidirectional attention** | Two-way reading: the AI can look at words on both the left and the right. |
+| **ELBO** | The estimated training error (*loss*) formula used to train a diffusion model. |
+| **Remasking** | Hiding low-confidence guesses back into `[MASK]` so they can be fixed in the next round. |
+| **Block Diffusion** | A mix of AR and diffusion: text is generated block by block (like AR), while words inside 1 block are filled in parallel (like diffusion). |
+
+| Part | Question answered |
+|---|---|
+| 1. Autoregressive (AR) limits | Why does writing 1 token per step make AI slow and rigid? |
+| 2. Image vs text diffusion | Why does image AI use random static while text AI uses `[MASK]`? |
+| 3. Masked Diffusion LMs | How do hiding words and guessing them back work? |
+| 4. ELBO objective and 1/t weight | Why does the diffusion training loss multiply by $1/t$? |
+| 5. Diffusion training vs BERT | Why can Masked Diffusion write text from scratch while BERT cannot? |
+| 6. Inference, remasking, & Block Diffusion | How do we lock in words and combine diffusion with a KV cache? |
 
 ## 1. Limits of the autoregressive (AR) paradigm
 
-A GPT model factorizes the probability of a sentence $x = (x_1, x_2, \dots, x_T)$ left to right:
+A GPT model computes the probability of a sentence $x = (x_1, x_2, \dots, x_T)$ step by step from left to right:
 
 $$p_\theta(x_1, \dots, x_T) = \prod_{i=1}^{T} p_\theta(x_i \mid x_1, \dots, x_{i-1})$$
 
-That factorization is clean and very stable to train. Behind its success, however, sit four structural limits:
+That setup is clean and very stable to train. Behind its success, however, sit 4 built-in limits:
 
-1. **Sequential $O(T)$ bottleneck:** generating 256 tokens requires 256 sequential forward passes. Token 100 cannot even start computing until token 99 has been chosen.
-2. **Memory-bound decode and KV cache:** when serving 1 user (`batch_size=1`), each step processes only 1 new token, yet the GPU must still read every model weight and the entire KV cache from VRAM. Compute units sit idle waiting on memory traffic. In Module 7, AR Modern GPT reaches only 254.4 `tok/s` at `batch=1` with KV cache, far below 3,665 `tok/s` at `batch=16` (Measured).
-3. **Left-to-right rigidity:** once an early token is emitted, an AR model cannot go back to revise it. It is also awkward at *infilling* (filling a gap in the middle of a sentence) because the causal mask forbids attention from reading text to the right.
-4. **Reversal curse:** because information only flows one way, an AR model that memorizes "A is B" often fails the reversed question "B is A" (Literature).
+1. **One-by-one queue ($O(T)$):** writing 256 tokens requires 256 sequential steps. Token 100 cannot even start until token 99 is finished.
+2. **Stuck waiting on memory (*memory-bound*):** for 1 user (`batch_size=1`), each step handles only 1 new token. Yet the GPU still has to read every model weight and the entire KV cache from memory. In Module 7, AR Modern GPT runs at only 254.4 `tok/s` on `batch=1`, far below 3,665 `tok/s` on `batch=16` (Measured).
+3. **Left-to-right rigidity:** once an early word is printed, an AR model cannot go back to fix it. It also struggles to fill a blank in the middle of a sentence (*infilling*) because it is forbidden to peek at words on the right.
+4. **Reversal curse:** because information only flows 1 way, an AR model that learns "A is B" often fails when asked "B is A" (Literature).
 
-### Worked example: forward pass count for 256 tokens
+### Worked example: forward passes for 256 tokens
 
-Suppose we want to generate $T = 256$ tokens (Formula):
+Suppose we want to write $T = 256$ tokens (Formula):
 
 | Method | Forward passes | Average tokens unmasked per step |
 |---|---:|---:|
@@ -43,36 +58,36 @@ Suppose we want to generate $T = 256$ tokens (Formula):
 | Masked Diffusion ($S = 32$ steps) | 32 | 8 |
 | Masked Diffusion ($S = 16$ steps) | 16 | 16 |
 
-At $S = 32$ steps, the number of forward passes drops 8× compared to AR. Keep in mind that each global diffusion forward pass processes the full sequence length in parallel without a KV cache, so real-world speedup still depends on context length, batch size, and GPU compute capacity.
+With $S = 32$ steps, forward passes drop 8× compared to AR. Keep in mind that each global diffusion step processes the full text without a KV cache. Real-world speed still depends on text length, batch size, and GPU compute power.
 
 !!! warning "Common pitfall"
-    Many beginners think a **KV cache** makes an AR model generate tokens in parallel. It does not. A KV cache only stops the GPU from recomputing $K$ and $V$ vectors for past tokens. The AR model still has to finish 1 token before it can start computing the next.
+    Many beginners think a **KV cache** lets an AR model write many words at once. It does not. A KV cache only avoids recomputing past words. The AR model still has to finish 1 token before starting the next.
 
-## 2. Continuous vs discrete diffusion for text
+## 2. Image diffusion (continuous) vs text diffusion (discrete)
 
-In image generation (such as DDPM or Stable Diffusion), diffusion operates in continuous space. Pixel intensities are continuous numbers, so adding a bit of Gaussian noise produces a slightly blurry image, and step by step turns it into pure random noise. A neural network then learns to reverse the process.
+In image AI (like Stable Diffusion), diffusion runs smoothly on decimal numbers (continuous space). Pixel colors can shift slightly up or down. Adding random static (*Gaussian noise*) makes a photo blurry, then turns it into pure TV static. The AI then learns to clear up the static.
 
-Continuous diffusion fits text poorly for three reasons:
+Random static fits text poorly for 3 reasons:
 
-1. **Tokens are discrete:** tokens in our BPE vocabulary are integer IDs from `0` to `4,000`. IDs `120` and `121` do not share smooth semantic proximity the way pixel intensities `120` and `121` do.
-2. **Rounding errors:** if Gaussian noise is added to continuous embedding vectors, generation still has to project a slightly off vector back to the nearest vocabulary token at the end. A tiny shift in vector space can jump to a completely unrelated word.
-3. **Language does not blur uniformly:** an undecided word is modeled much more naturally as a blank slot than as a fuzzy blend of many words.
+1. **Tokens are separate whole numbers (discrete):** in our BPE vocabulary, tokens are IDs `0` to `4,000`. IDs `120` and `121` do not have nearby meanings the way pixel values `120` and `121` have nearby colors.
+2. **Rounding errors:** if you add random noise to word vectors and round to the nearest word at the end, a tiny nudge can jump to a completely unrelated word.
+3. **Language does not blur:** an undecided word makes far more sense as an empty blank than as a blurry blend of words.
 
-The solution is **Discrete Diffusion**, especially its most effective modern variant: **Absorbing-State Diffusion** or **Masked Diffusion**. Here, "adding noise" means randomly replacing a fraction of tokens with 1 special `[MASK]` token. `[MASK]` is an *absorbing state* because in the forward process, once a token turns into `[MASK]`, it stays `[MASK]` until the end.
+The fix is **Discrete Diffusion**, especially **Masked Diffusion**. Here, adding noise means randomly replacing some tokens with 1 special `[MASK]` token. Once a token turns into `[MASK]` during the forward pass, it stays `[MASK]` until the end (an *absorbing state*).
 
 | Aspect | Continuous diffusion (images) | Masked Diffusion (text) |
 |---|---|---|
-| Data space | Continuous ($\mathbb{R}^d$) | Discrete (vocabulary of size $V + 1$) |
-| Noise form | Gaussian noise $\mathcal{N}(0, I)$ | Replacing tokens with `[MASK]` |
-| Terminal state ($t = 1$) | Pure random noise | Every position holds `[MASK]` |
-| Network task | Predict noise $\epsilon_\theta$ or $x_0$ | Predict original token distribution $p_\theta(x_0 \mid x_t)$ |
+| Data type | Continuous numbers ($\mathbb{R}^d$) | Discrete token IDs (vocab size $V + 1$) |
+| Corruption method | Add Gaussian static $\mathcal{N}(0, I)$ | Replace tokens with `[MASK]` |
+| End state ($t = 1$) | Pure random static | Every slot holds `[MASK]` |
+| AI's job | Predict noise $\epsilon_\theta$ or clean image $x_0$ | Predict original tokens $p_\theta(x_0 \mid x_t)$ |
 
 !!! warning "Common pitfall"
-    Do not confuse discrete diffusion with embedding noise. In modern Masked Diffusion (MDLM, LLaDA), there is no Gaussian noise at all. All corruption happens purely at the token-ID level using `[MASK]`.
+    Do not confuse Masked Diffusion with adding noise to word vectors. Modern Masked Diffusion (MDLM, LLaDA) uses zero Gaussian noise. All corruption happens purely by swapping token IDs to `[MASK]`.
 
 ## 3. Masked Diffusion Language Models
 
-Masked Diffusion models language through two opposing processes governed by a continuous time variable $t \in [0, 1]$:
+Masked Diffusion uses 2 opposite processes controlled by a time value $t \in [0, 1]$. Here $t$ tells us how much of the text is hidden:
 
 ```mermaid
 flowchart LR
@@ -81,58 +96,58 @@ flowchart LR
     X1 -.->|"Reverse process p_theta(x_0 | x_t)\nbidirectional Transformer, S steps"| X0
 ```
 
-### Forward masking process $q(x_t \mid x_0)$
+### Forward process: hiding words at random
 
-Given a clean sequence $x_0 = (x_0^{(1)}, \dots, x_0^{(L)})$ and noise level $t \in [0, 1]$, each position $i$ is independently kept with probability $\alpha(t)$ or replaced with `[MASK]` with probability $1 - \alpha(t)$:
+Take a clean sentence $x_0 = (x_0^{(1)}, \dots, x_0^{(L)})$ and pick a mask level $t \in [0, 1]$. Each slot $i$ stays intact with probability $\alpha(t)$, or becomes `[MASK]` with probability $1 - \alpha(t)$:
 
 $$q(x_t^{(i)} \mid x_0^{(i)}) = \begin{cases} \alpha(t) & \text{if } x_t^{(i)} = x_0^{(i)} \\ 1 - \alpha(t) & \text{if } x_t^{(i)} = \text{[MASK]} \end{cases}$$
 
-The simplest and most popular noise schedule is the linear schedule $\alpha(t) = 1 - t$. At time $t$, every token has exact probability $t$ of turning into `[MASK]`:
+The simplest and most popular schedule is linear: $\alpha(t) = 1 - t$. At time $t$, every word has exact probability $t$ of being hidden:
 
-- At $t = 0$: 0% mask probability, the sentence is intact.
-- At $t = 0.5$: on average 50% of tokens become `[MASK]`.
-- At $t = 1$: 100% mask probability, the entire sequence is `[MASK]`.
+- At $t = 0$: 0% hidden, the sentence is intact.
+- At $t = 0.5$: on average 50% of words become `[MASK]`.
+- At $t = 1$: 100% hidden, every slot is `[MASK]`.
 
-### Reverse denoising $p_\theta(x_0 \mid x_t)$ and bidirectional attention
+### Reverse process: guessing all blanks from both sides
 
-To reverse this process, we train a Transformer $p_\theta(x_0 \mid x_t)$ that takes a masked sequence $x_t$ and predicts the original token distribution for all `[MASK]` positions at once in 1 forward pass.
+To undo the masking, we train a Transformer $p_\theta(x_0 \mid x_t)$. The model reads the sentence full of `[MASK]` blanks and guesses all missing words at once in 1 forward pass.
 
-The architecture change from the Module 7 GPT to Masked Diffusion is tiny: **remove the causal mask**. In PyTorch, you simply change `is_causal=True` to `is_causal=False` in `scaled_dot_product_attention`. With **bidirectional attention**, every `[MASK]` position can read full context on both its left and its right.
+Turning the Module 7 GPT code into Masked Diffusion takes 1 tiny edit: **turn off the causal mask**. In PyTorch, you just change `is_causal=True` to `is_causal=False` in `scaled_dot_product_attention`. With **bidirectional attention** (two-way reading), every `[MASK]` can read context on both its left and right.
 
-This design has scaled well in both research and commercial systems (Literature):
+This approach has scaled well in research and real products (Literature):
 
-- **SEDD** (Lou et al., ICML 2024): showed that discrete diffusion via score entropy can rival GPT-2 perplexity.
-- **MDLM** (Sahoo et al., NeurIPS 2024): simplified the Masked Diffusion objective into a clean, stable weighted cross-entropy formula.
-- **LLaDA** (Nie et al., 2025): trained an 8 billion parameter Masked Diffusion model from scratch, matching 8B Llama 3 class AR models while outperforming them on the reversal curse.
-- **Mercury** (Inception Labs, 2025) and **Gemini Diffusion** (Google DeepMind, 2025): demonstrated commercial and experimental deployments reaching much higher generation speeds than comparable AR models on modern accelerators.
+- **SEDD** (Lou et al., ICML 2024): proved discrete diffusion can rival GPT-2 text quality.
+- **MDLM** (Sahoo et al., NeurIPS 2024): simplified the training formula into clean, stable weighted cross-entropy.
+- **LLaDA** (Nie et al., 2025): trained an 8 billion parameter Masked Diffusion model from scratch. It matched 8B Llama 3 class AR models and beat them on the reversal curse.
+- **Mercury** (Inception Labs, 2025) and **Gemini Diffusion** (Google DeepMind, 2025): showed modern diffusion systems generating text much faster than similar AR models.
 
 !!! warning "Common pitfall"
-    When adapting Module 7 GPT code into Masked Diffusion, the most fatal bug is forgetting to turn off `is_causal=True`. If the causal mask stays on, the diffusion model cannot see tokens to the right of `[MASK]`, losing its main advantage in bidirectional context and infilling.
+    When turning Module 7 GPT code into Masked Diffusion, the worst bug is forgetting to turn off `is_causal=True`. If it stays on, the model cannot see words to the right of `[MASK]`, losing its two-way reading advantage.
 
-## 4. The ELBO objective and 1/t weighting
+## 4. The ELBO training objective and 1/t weight
 
-In an AR model, the exact $-\log p_\theta(x_0)$ is computed in 1 pass. In a diffusion model, the same sentence $x_0$ can be reached through many different unmasking orders. Summing over every possible unmasking path is intractable.
+In an AR model, we can compute the exact error (*loss*) $-\log p_\theta(x_0)$ in 1 step. In a diffusion model, 1 sentence could be unmasked in millions of different orders. Summing every possible order directly is impossible.
 
-Instead, we optimize the **ELBO** (*Evidence Lower Bound*), a lower bound on $\log p_\theta(x_0)$, or equivalently minimize an upper bound on the Negative Log-Likelihood (NLL).
+Instead, we train with **ELBO** (*Evidence Lower Bound*). Simply put, ELBO is a safe upper bound on error: pushing this number down guarantees the model gets better at modeling text.
 
-### From ELBO to weighted cross-entropy
+### From ELBO to $1/t$-weighted cross-entropy
 
-In continuous-time masked diffusion (Sahoo et al., 2024; Nie et al., 2025), summing the KL divergence terms across steps $t \to s$ as step size approaches 0 collapses into a single integral over $t \in (0, 1]$ (Formula):
+In continuous-time masked diffusion (Sahoo et al., 2024; Nie et al., 2025), the ELBO simplifies into average guessing error on `[MASK]` slots only (Formula):
 
 $$-\log p_\theta(x_0) \le \mathcal{L}_{\text{ELBO}}(\theta) = \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{\alpha'(t)}{1 - \alpha(t)} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
-With the linear schedule $\alpha(t) = 1 - t$, the derivative is $\alpha'(t) = -1$ and $1 - \alpha(t) = t$. The weighting factor $-\frac{\alpha'(t)}{1 - \alpha(t)}$ simplifies to $\frac{1}{t}$:
+With the linear schedule $\alpha(t) = 1 - t$, the derivative is $\alpha'(t) = -1$ and $1 - \alpha(t) = t$. The factor in front of the sum simplifies to $\frac{1}{t}$:
 
 $$-\log p_\theta(x_0) \le \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{1}{t} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
-### Why does the $1/t$ weight appear?
+### Why multiply by $1/t$?
 
-Compare two extremes:
+Picture 2 different training steps:
 
-- At $t = 0.8$, on average 80% of tokens become `[MASK]`. Many terms enter the sum $\sum$, so the weight $1 / 0.8 = 1.25$ is small.
-- At $t = 0.1$, only about 10% of tokens become `[MASK]`. Few terms enter the sum $\sum$, so the weight $1 / 0.1 = 10$ scales up each `[MASK]` token to keep expected contributions balanced across time.
+- At $t = 0.8$, about 80% of words are `[MASK]`. Many words enter the error sum, so the weight $1 / 0.8 = 1.25$ stays small.
+- At $t = 0.1$, only 10% of words are `[MASK]`. Very few words enter the sum, so the weight $1 / 0.1 = 10$ scales them up to keep every mask level $t$ fair.
 
-Mathematically, each position $i$ enters the sum with probability $t$. Multiplying by $1/t$ makes the expected weight per position equal to $t \times \frac{1}{t} = 1$.
+In math terms, each slot $i$ enters the sum with probability $t$. Multiplying by $1/t$ makes the average weight per slot equal to $t \times \frac{1}{t} = 1$.
 
 ### Worked example: 6-token sentence at $t = 0.5$ and $t = 0.25$
 
@@ -140,13 +155,13 @@ Take a sentence $x_0$ of length $L = 6$ tokens:
 
 `["Jakarta", "adalah", "ibu", "kota", "negara", "Indonesia"]`
 
-Suppose on one training step we sample $t = 0.5$, giving weight $1 / t = 2$. Random masking with probability 0.5 turns positions 2, 4, and 6 into `[MASK]`:
+Suppose on 1 training step we draw $t = 0.5$, giving weight $1 / t = 2$. With probability 0.5, slots 2, 4, and 6 turn into `[MASK]`:
 
 `x_t = ["Jakarta", "[MASK]", "ibu", "[MASK]", "negara", "[MASK]"]`
 
-The bidirectional model processes `x_t` and outputs probabilities for the true token at each position (Formula):
+The model reads `x_t` and predicts probabilities for the true word at each slot (Formula):
 
-| Position $i$ | True token $x_0^{(i)}$ | Input $x_t^{(i)}$ | In loss? | $p_\theta(x_0^{(i)} \mid x_t)$ | $-\ln p_\theta$ (nat) |
+| Slot $i$ | True word $x_0^{(i)}$ | Input $x_t^{(i)}$ | In loss? | $p_\theta(x_0^{(i)} \mid x_t)$ | $-\ln p_\theta$ (nat) |
 |---:|---|---|---|---:|---:|
 | 1 | Jakarta | Jakarta | No | 0.99 (ignored) | 0 |
 | 2 | adalah | `[MASK]` | Yes | 0.50 | 0.6931 |
@@ -155,94 +170,94 @@ The bidirectional model processes `x_t` and outputs probabilities for the true t
 | 5 | negara | negara | No | 0.97 (ignored) | 0 |
 | 6 | Indonesia | `[MASK]` | Yes | 0.40 | 0.9163 |
 
-Computing the NLL upper bound:
+Computing the ELBO takes just 3 steps:
 
-1. Sum $-\ln p_\theta$ on `[MASK]` positions only: $0.6931 + 0.2231 + 0.9163 = 1.8325$ nat.
-2. Multiply by $1 / t = 1 / 0.5 = 2$: sequence NLL upper-bound estimate $= 2 \times 1.8325 = 3.6650$ nat.
-3. Divide by sequence length $L = 6$: per-token NLL upper bound $\hat{\mathcal{L}}_{\text{tok}} = 3.6650 / 6 = 0.6108$ nat/token.
+1. Add up the errors ($-\ln p_\theta$) on `[MASK]` slots only: $0.6931 + 0.2231 + 0.9163 = 1.8325$ nat.
+2. Multiply by $1 / t = 1 / 0.5 = 2$: sequence error estimate $= 2 \times 1.8325 = 3.6650$ nat.
+3. Divide by sentence length $L = 6$: per-token error $\hat{\mathcal{L}}_{\text{tok}} = 3.6650 / 6 = 0.6108$ nat/token.
 
-Compare this with another iteration where $t = 0.25$ and only 1 token is masked with $-\ln p_\theta = 0.50$ nat. The weight becomes $1 / t = 4$, sequence NLL estimate $= 4 \times 0.50 = 2.00$ nat, and per-token estimate $= 2.00 / 6 = 0.3333$ nat/token (Formula).
+Compare that with another step where $t = 0.25$ and only 1 token is masked with error $-\ln p_\theta = 0.50$ nat. The weight becomes $1 / t = 4$, sequence error $= 4 \times 0.50 = 2.00$ nat, and per-token error $= 2.00 / 6 = 0.3333$ nat/token (Formula).
 
 !!! warning "Common pitfall"
-    When $t$ is close to 0 (say $t = 0.0001$), the weight $1/t = 10,000$ causes gradient variance to explode whenever 1 token happens to be masked. In practice, we sample $t \sim \mathcal{U}(\epsilon, 1)$ with $\epsilon = 10^{-3}$ and use stratified sampling (*low-discrepancy / antithetic sampling*) across the batch to keep gradients smooth.
+    When $t$ is too close to 0 (like $t = 0.0001$), the weight $1/t = 10,000$ makes gradients explode if even 1 token is masked. In practice, we clip $t \sim \mathcal{U}(\epsilon, 1)$ with $\epsilon = 10^{-3}$ and spread $t$ evenly across each batch (*stratified sampling*) so training stays smooth.
 
-## 5. Training procedure and comparison with BERT MLM
+## 5. Training Masked Diffusion vs BERT
 
-One Masked Diffusion training step takes just five core steps:
+One Masked Diffusion training step needs just 5 simple steps:
 
-1. Sample 1 batch of clean sequences $x_0$ of shape $[B, L]$.
-2. For each row $b \in \{1, \dots, B\}$, draw 1 stratified value $t_b \sim \mathcal{U}(\epsilon, 1)$.
-3. Draw a binary mask $M \in \{0, 1\}^{B \times L}$ with $P(M_{b,i} = 1) = t_b$. Build $x_t$ by replacing positions where $M_{b,i} = 1$ with the `[MASK]` ID.
-4. Run the bidirectional Transformer to produce `logits` of shape $[B, L, V + 1]$.
-5. Compute per-token cross-entropy between `logits` and $x_0$, zero out unmasked positions, multiply each row by $1/t_b$, and average over $B \times L$.
+1. Grab 1 batch of clean sentences $x_0$ of shape $[B, L]$.
+2. For each sentence $b \in \{1, \dots, B\}$, pick 1 evenly spaced random $t_b \sim \mathcal{U}(\epsilon, 1)$.
+3. Hide each word with probability $t_b$ (using mask $M \in \{0, 1\}^{B \times L}$ with $P(M_{b,i} = 1) = t_b$) to build input $x_t$ containing `[MASK]`.
+4. Run the two-way Transformer to produce prediction scores `logits` of shape $[B, L, V + 1]$.
+5. Compute cross-entropy against $x_0$, zero out unmasked slots, multiply each row by $1/t_b$, and average over $B \times L$.
 
-At a glance, this looks very similar to **BERT Masked Language Modeling (MLM)**. Yet a few technical differences decide whether the model can generate text from scratch:
+At first glance, this looks like the older **BERT** model (*Masked Language Modeling* / MLM). The difference is that BERT cannot write text from scratch, while Masked Diffusion can:
 
 | Aspect | AR GPT (Module 7) | BERT MLM | Masked Diffusion LM |
 |---|---|---|---|
-| Mask ratio | None (shift by 1 token) | Fixed 15% | Uniform random $t \in (0, 1]$ |
-| Attention | Causal (left only) | Bidirectional | Bidirectional |
-| Generate from scratch? | Yes | No (never trained at 100% mask) | Yes (starts at $t = 1$, 100% mask) |
-| Probabilistic objective | Exact log-likelihood | Pseudo-likelihood | Valid ELBO on $\log p_\theta(x_0)$ |
-| Pass `t` into model? | No | No | Optional (in MDLM/LLaDA not required; model infers $t$ from `[MASK]` share) |
+| Masked share | None (shift 1 token) | Always 15% | Evenly random $t \in (0, 1]$ |
+| Reading direction | Left only (*causal*) | Two-way (*bidirectional*) | Two-way (*bidirectional*) |
+| Write from scratch? | Yes | No (never trained at 100% mask) | Yes (starts at $t = 1$, 100% mask) |
+| Probability basis | Exact log-likelihood | Pseudo-likelihood | Valid ELBO on $\log p_\theta(x_0)$ |
+| Need `t` as input? | No | No | Optional (not needed in MDLM/LLaDA; model reads $t$ from `[MASK]` count) |
 
-One handy finding from MDLM and LLaDA is that you do not even need a separate time-embedding input for $t$. Because bidirectional attention sees the fraction of `[MASK]` tokens directly in the input sequence, the Transformer infers the noise level on its own (Literature, Sahoo et al. 2024; Nie et al. 2025).
+A neat finding from MDLM and LLaDA is that you do not even need to feed the number $t$ into the model. Because two-way attention sees the whole sentence, the Transformer can tell on its own how many `[MASK]` blanks are present (Literature, Sahoo et al. 2024; Nie et al. 2025).
 
 !!! warning "Common pitfall"
-    Never compute cross-entropy on **unmasked** tokens. At unmasked positions, the answer is already sitting in the input. Including them in the loss wastes model capacity on identity copying and breaks the ELBO upper bound.
+    Never compute loss on **unmasked** words. Those answers are already sitting in plain sight in the input. Scoring them wastes model capacity on copying and breaks the ELBO formula.
 
 ## 6. Inference, remasking strategies, and Block Diffusion
 
-At inference time, we start from a sequence of length $L$ filled with `[MASK]` (leaving any prompt tokens intact and never masked). We pick a step count $S$ and step backward from $t = 1$ to $t = 0$ with step size $\Delta t = 1/S$.
+When generating text (inference), we start from a row of `[MASK]` tokens of length $L$ (leaving any prompt words visible). We choose a step count $S$ and walk backward from $t = 1$ to $t = 0$ in steps of $\Delta t = 1/S$.
 
-At each step from time $t$ to $s = t - \Delta t$:
+On each step from $t$ to $s = t - \Delta t$:
 
-1. Run the model once on $x_t$ to get distributions $p_\theta(x_0^{(i)} \mid x_t)$ for every `[MASK]` position.
-2. Sample candidate tokens $\hat{x}_0^{(i)}$ for each `[MASK]` position (with temperature or greedy decoding).
-3. Decide which positions to **commit (unmask)** and which to **remask** (set back to `[MASK]`) so the remaining `[MASK]` count matches schedule $s$.
+1. Run the model once on $x_t$ to get word probabilities $p_\theta(x_0^{(i)} \mid x_t)$ for every `[MASK]` slot.
+2. Pick 1 candidate word $\hat{x}_0^{(i)}$ for each `[MASK]` slot.
+3. Decide which slots to **lock in (unmask)** and which to **remask** (hide back into `[MASK]`) so the remaining blanks match schedule $s$.
 
 ### Why is remasking needed?
 
-When several tokens are sampled independently in parallel during one step, neighboring positions can clash grammatically, producing awkward or inconsistent phrases. **Remasking** filters uncertain guesses before moving on:
+When many words are guessed at the same time in 1 round, two neighboring words can clash because neither saw the other's choice. **Remasking** weeds out shaky guesses so they can be fixed in the next round:
 
-- **Random remasking:** each newly predicted `[MASK]` position is reverted to `[MASK]` at random with probability $s / t$. Simple and faithful to the theoretical reverse process, but it often locks in uncertain tokens too early.
-- **Low-confidence remasking (used in LLaDA):** for each `[MASK]` position, check the confidence score of the sampled token, $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Lock in only the top $k$ positions with highest $c_i$, and remask the rest. Uncertain slots are re-predicted in later steps once surrounding context becomes clearer (Literature).
+- **Random remasking:** some guesses are hidden again at random with probability $s / t$. This is simple, but it often locks in uncertain words too early.
+- **Low-confidence remasking (used in LLaDA):** for each `[MASK]`, check how sure the model is via its probability score $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Lock in only the top $k$ highest-confidence words, and hide the rest again. Uncertain slots get another shot once nearby words are visible (Literature).
 
-### Worked example: 2-step inference with low-confidence remasking
+### Worked example: 2 steps with low-confidence remasking
 
-Suppose the prompt `"Jakarta adalah"` is followed by 4 `[MASK]` slots ($L_{\text{gen}} = 4$), and we run $S = 2$ steps so 2 tokens are unmasked per step (Formula):
+Suppose the prompt `"Jakarta adalah"` is followed by 4 `[MASK]` slots ($L_{\text{gen}} = 4$). We run $S = 2$ steps, unmasking 2 words per step (Formula):
 
-- **Step 1 ($t = 1.0 \to 0.5$):** input is `["Jakarta", "adalah", "[MASK]", "[MASK]", "[MASK]", "[MASK]"]`. Parallel guesses and confidence scores: position 3 `"ibu"` (0.82), position 4 `"kota"` (0.79), position 5 `"dari"` (0.31), and position 6 `"Indonesia"` (0.45). The top two scores are positions 3 and 4, so both are locked in while positions 5 and 6 are remasked.
-- **Step 2 ($t = 0.5 \to 0.0$):** input is now `["Jakarta", "adalah", "ibu", "kota", "[MASK]", "[MASK]"]`. Positions 5 and 6 now see `"ibu kota"` to their left, strengthening predictions to position 5 `"negara"` (0.74) and position 6 `"Indonesia"` (0.88). Every token is unmasked and generation finishes.
+- **Step 1 ($t = 1.0 \to 0.5$):** input is `["Jakarta", "adalah", "[MASK]", "[MASK]", "[MASK]", "[MASK]"]`. Parallel guesses and confidence scores: slot 3 `"ibu"` (0.82), slot 4 `"kota"` (0.79), slot 5 `"dari"` (0.31), and slot 6 `"Indonesia"` (0.45). The top two scores are slots 3 and 4, so both are locked in. Slots 5 and 6 go back to `[MASK]`.
+- **Step 2 ($t = 0.5 \to 0.0$):** input is now `["Jakarta", "adalah", "ibu", "kota", "[MASK]", "[MASK]"]`. Now slots 5 and 6 see `"ibu kota"` on their left. Predictions sharpen to slot 5 `"negara"` (0.74) and slot 6 `"Indonesia"` (0.88). All blanks are filled and generation finishes.
 
 <div class="viz" data-viz="ar-vs-diffusion"></div>
 
-### Speed-quality trade-off and Block Diffusion
+### Speed vs quality trade-off and Block Diffusion
 
-Using fewer steps $S$ (such as 8 steps) cuts forward passes and speeds up generation, but guessing more tokens simultaneously without seeing each other lowers grammatical quality. Raising $S$ (such as 64 or 128 steps) brings quality closer to AR, while shrinking the speed advantage.
+Using fewer steps $S$ (like 8 steps) makes generation very fast, but text quality drops because too many words are guessed blindly together. Using more steps $S$ (like 64 or 128 steps) makes text as smooth as AR, but shrinks the speed gain.
 
-Global diffusion also carries two practical drawbacks: output length $L$ must be fixed upfront, and the whole context is recomputed at every step because there is **no KV cache**.
+Full diffusion also has 2 practical limits: output length $L$ must be fixed upfront, and the whole text is recomputed every step because there is **no KV cache**.
 
-**Semi-autoregressive / Block Diffusion (BD3-LM, Arriola et al., ICLR 2025)** combines both worlds (Literature):
+**Block Diffusion (BD3-LM, Arriola et al., ICLR 2025)** combines the best of AR and diffusion (Literature):
 
-1. Split the sequence into fixed-size blocks, such as $L' = 32$ tokens per block.
-2. **Across blocks**, run autoregressively left to right, so finished blocks are stored in a **KV cache** and generation can stop as soon as `<eot>` appears.
-3. **Inside 1 block**, run masked diffusion in parallel with local bidirectional attention.
+1. Split the text into fixed-size blocks, such as $L' = 32$ tokens per block.
+2. **Across blocks**, move left to right like AR. Finished blocks go into a **KV cache**, and generation can stop anytime once the end token `<eot>` appears.
+3. **Inside 1 block**, fill all tokens in parallel using two-way Masked Diffusion.
 
-When $L' = 1$, Block Diffusion reduces to standard autoregressive GPT. When $L' = L$, it reduces to global Masked Diffusion.
+When $L' = 1$, Block Diffusion is identical to regular GPT. When $L' = L$, it is identical to full Masked Diffusion.
 
 !!! warning "Common pitfall"
-    Do not assume $S = 16$ global diffusion steps is automatically 16× faster than AR at length 256 tokens. An AR model with a KV cache computes attention for just 1 new token per step ($O(T)$), whereas global diffusion computes full bidirectional attention over all $L$ tokens at every step ($O(L^2)$). At long contexts and batch 1, strong real-world speedups rely on Block Diffusion or very small step counts $S$.
+    Do not assume $S = 16$ full diffusion steps is automatically 16× faster than AR for 256 tokens. An AR model uses a KV cache so each step computes just 1 new token ($O(T)$), whereas full diffusion recomputes all $L$ tokens every step ($O(L^2)$). On long texts and batch 1, big speedups come from Block Diffusion or very small step counts $S$.
 
 ## Summary
 
 | Dimension | Autoregressive GPT | Masked Diffusion LM | Block Diffusion (BD3-LM) |
 |---|---|---|---|
-| Attention direction | Causal (left only) | Full bidirectional | Causal across blocks, bidirectional inside blocks |
-| Parallel generation | No (1 token/step) | Yes ($S$ parallel steps) | Yes (parallel inside each block) |
+| Reading direction | Left only (*causal*) | Full two-way | Left to right across blocks, two-way inside blocks |
+| Parallel writing | No (1 token/step) | Yes ($S$ parallel steps) | Yes (parallel inside each block) |
 | KV cache support | Yes | No | Yes (for earlier blocks) |
-| Variable output length | Yes | No (fixed length $L$) | Yes |
-| Native infilling | Weak | Natural | Natural inside a block |
+| Flexible output length | Yes | No (fixed length $L$) | Yes |
+| Middle infilling | Weak | Very natural | Natural inside a block |
 
 ## Exercises
 

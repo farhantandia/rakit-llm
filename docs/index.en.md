@@ -1,31 +1,44 @@
 # Rakit LLM
 
-Many people use LLMs every day, yet rarely get a chance to see what actually happens under the hood. This site is built so you can understand transformers and modern LLM systems clearly and without jargon: start with intuition and interactive visuals, then test the ideas yourself through small experiments on a laptop.
+Many people use AI every day, yet rarely see how it works under the hood. This site helps you understand LLMs from scratch. We start with plain intuition and interactive visuals, then test each idea with small laptop experiments.
 
-In the Lab section, every module follows three connected parts: theory explained plainly, real measured lab results, and a free notebook you can run yourself. The Theory section rounds out the picture with complete notes covering Stanford CME295 Lectures 1 through 8.
+In the Lab section, every module has three parts. You get clear theory, real measured results, and a free notebook to run yourself. The Theory section complements it with complete notes on Stanford CME295 Lectures 1 through 8.
+
+## Quick glossary
+
+New to AI? Keep these 6 plain meanings in mind first:
+
+| Term | Plain meaning |
+|---|---|
+| **LLM** (*Large Language Model*) | an AI program that learns to read and write text from massive amounts of reading |
+| **Prompt** | the question or instruction you type into the AI |
+| **Token** | a small piece of text (a word or word part) given an integer ID |
+| **Vector (embedding)** | a list of numbers like map coordinates that represents a token's meaning |
+| **Attention** | how the model "looks at" other words in the sentence to grasp context |
+| **Training & Inference** | *training* = the learning phase on data; *inference* = answering your prompt |
 
 ## How an LLM works from scratch
 
-If this is your first time peeking inside an LLM, three simple ideas are enough to get started:
+First time looking inside an LLM? Start with these three basic ideas:
 
-- **Token:** computers cannot read letters directly, so text is sliced into small pieces (a whole word, part of a word, or punctuation) and each piece gets an integer ID. For instance, `"cats sleep"` might split into `["cats", " sleep"]` with IDs `[412, 908]`.
-- **Vector (embedding):** an integer ID by itself carries no meaning. So the model knows *cat* is closer to *dog* than to *table*, each ID maps to a list of numbers that acts like coordinates on a meaning map. Words with similar meanings cluster in the same neighborhood.
-- **End-to-end flow from prompt to answer:** every time you hit send, the model runs these 5 steps in a loop:
-  1. **Tokenization:** your prompt is sliced into tokens and converted into integer IDs.
-  2. **Vectors + position:** each ID looks up its meaning coordinates (*embedding*) and gets a marker for word order.
-  3. **Transformer blocks:** *attention* and *FFN* layers read the surrounding context so every word understands how it relates to the rest.
-  4. **Probabilities:** the last token's vector is turned into probabilities across the model's entire vocabulary.
-  5. **Pick 1 token, then repeat:** the model chooses 1 next token, appends it to the text, and repeats the loop until the answer is complete.
+- **Token:** computers only read numbers, not letters. Text is sliced into small pieces called tokens, and each piece gets an integer ID. For example, `"cats sleep"` splits into `["cats", " sleep"]` with IDs `[412, 908]`.
+- **Vector (embedding):** an integer ID alone has no meaning. To help the computer see that *cat* is close to *dog* and far from *table*, each ID turns into a list of numbers. These numbers act like map coordinates: words with similar meanings sit close together.
+- **End-to-end flow:** every time you send a message, the LLM repeats these 5 steps:
+  1. **Tokenization:** your message is sliced into tokens and turned into integer IDs.
+  2. **Vectors + position:** each ID looks up its meaning coordinates and gets a word-order marker.
+  3. **Transformer blocks:** this is where the model reads context. Words exchange information so each one fits the full sentence.
+  4. **Probabilities:** the final result turns into a list of probabilities across the model's vocabulary.
+  5. **Pick 1 word, then repeat:** the model picks 1 next token and adds it to the end. Then the whole loop runs again until the answer is done.
 
-Inside the Transformer block is where the main idea of this site happens: each token "glances" at other tokens in the sentence to pull in the most relevant context. Try clicking a token below to see where its attention goes.
+Inside the Transformer block is where the core idea of this site happens. Each token "looks at" other tokens to pull in the most relevant context. Click a word below to see where its attention goes.
 
 <div class="viz" data-viz="attention"></div>
 
 ## Who this site is for
 
-- You already write Python comfortably and know machine learning basics like tensors, loss, gradients, and a training loop.
-- Never built a transformer before? No problem. In Module 2A we assemble a mini GPT completely from scratch.
-- No expensive server needed. Every lab result here was measured on a single laptop GPU, an RTX 4050 6 GB.
+- **Theory section:** open to anyone, including complete beginners. Every term is explained from scratch.
+- **Lab section:** great if you are comfortable with Python and basic machine learning (tensors, loss, training loop). Never built a transformer? In Module 2A we build a mini GPT from scratch.
+- **Hardware:** no pricey server needed. Every lab result here was measured on one laptop GPU, an RTX 4050 6 GB.
 
 ## Learning map
 
@@ -61,38 +74,38 @@ flowchart TB
   T7 -.-> M9
 ```
 
-To keep things easy to follow, the hands-on track is split into four stages:
+The hands-on path is split into four stages so it is easy to follow:
 
-- **Modules 0–2B:** set up GPU measuring tools, build your own BPE tokenizer, assemble a mini GPT from scratch, and compare positional encodings (RoPE, ALiBi, YaRN).
-- **Modules 3–5:** open up the transformer block, from attention costs (FlashAttention, KV cache, GQA, QK-norm) and normalization (Pre/Post-Norm, RMSNorm) to FFNs (SwiGLU and MoE).
-- **Modules 6–7:** dial in the training recipe (precision, `torch.compile`, WSD, mini Chinchilla), then pit the classic GPT-2 recipe against a modern one.
-- **Modules 8–9:** evaluate model outputs and a local mini-agent, then compare a Masked Diffusion LM head-to-head against AR Modern GPT.
+- **Modules 0–2B:** learn to measure GPU speed, build your own tokenizer, assemble a mini GPT, and add word position (RoPE, ALiBi, YaRN).
+- **Modules 3–5:** open up the transformer block. We test attention costs, normalization, and FFN layers (SwiGLU and MoE).
+- **Modules 6–7:** tune the training recipe (precision, `torch.compile`, WSD, mini Chinchilla). At the end, we pit classic GPT-2 against a modern recipe.
+- **Modules 8–9:** evaluate model outputs and a local mini-agent. Then we compare a Diffusion LLM head-to-head against modern GPT.
 
-If you prefer the big picture before touching code, visit the [Theory](teori/index.md) section covering Stanford CME295 L1 through L8. The [lab map](lab/index.md) lists the question each experiment answers, or you can jump straight into [Module 0](lab/modul0.md).
+Want the big picture before writing code? Read the [Theory](teori/index.md) section covering CME295 L1 through L8. You can also browse every experiment's question in the [lab map](lab/index.md), or start right away with [Module 0](lab/modul0.md).
 
 ## How to use the labs
 
-1. Read each module page from the top so the goal, theory, and measured results click together first.
-2. Download the notebook from the **Download** section. Outputs are intentionally stripped so you run it yourself, cell by cell.
-3. From Module 1 on, the notebooks need data. Run [prepare_data.py](downloads/prepare_data.py) in the same folder; it downloads Indonesian Wikipedia and Tiny Shakespeare into `Dataset/`.
-4. Compare your runs with the tables on the page. A different GPU will give different timings and memory numbers, yet the pattern between methods should hold.
+1. Read each module page from the top. Get the goal, theory, and measured results clear first.
+2. Download the notebook from the **Download** section. Outputs are stripped on purpose so you run it yourself.
+3. From Module 1 on, the notebooks need text data. Run [prepare_data.py](downloads/prepare_data.py) in the notebook folder to download Indonesian Wikipedia and Tiny Shakespeare into `Dataset/`.
+4. Compare your numbers with the tables here. Another GPU will give different timings, yet the pattern across methods stays the same.
 
 ## How to read the number labels
 
-So you always know which numbers came from real runs and which came from pen-and-paper math, every number carries a label:
+Every number on this site carries a label showing where it came from:
 
 | Label | Meaning |
 |---|---|
-| Measured | output from running the lab notebook |
-| Formula | worked out from a formula, without running a model |
-| Estimate | rough ballpark; its assumptions sit right next to it |
-| Literature | cited from a paper or lecture; the source sits right next to it |
+| Measured | direct output from running the lab notebook |
+| Formula | worked out on paper from a formula, without running a model |
+| Estimate | rough ballpark; its assumptions sit next to it |
+| Literature | cited from a paper or lecture; the source is listed |
 
 ## Other sections
 
-- **[Theory](teori/index.md):** 7 full theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8 and the papers they cite.
+- **[Theory](teori/index.md):** 7 full theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8.
 - **[News](news/index.md):** approachable monthly summaries of selected LLM papers.
 
 ## Author and licence
 
-Written by M Farhan Tandia. All text and notebooks are licensed CC BY 4.0, so you are free to reuse and adapt them as long as you credit the author. Helper scripts in the repository are MIT licensed.
+Written by M Farhan Tandia. Text and notebooks use CC BY 4.0, so you can reuse them as long as you credit the author. Helper scripts in this repo use the MIT licence.

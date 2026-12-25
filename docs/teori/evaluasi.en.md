@@ -3,52 +3,66 @@
 !!! info "Source"
     Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (LLM evaluation), plus the papers it cites (listed under [References](#references)). The text is written in our own words, and the diagrams are our own.
 
-Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), every architecture and training choice is measured using `val_loss` and *bits-per-byte* (`bpb`) on the IDWiki validation set. In Module 7, the modern recipe (`10,979,328` parameters) reaches `val_loss = 2.8546` and `bpb = 1.2423` (Measured), lower than the GPT-2 recipe (`12,256,512` parameters) at `val_loss = 2.9932` and `bpb = 1.3027` (Measured).
+Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we judge models using 2 numbers: `val_loss` and `bpb` (*bits-per-byte*). Both measure how well a model predicts the next word on held-out text. In Module 7, the modern recipe (`10,979,328` parameters) reaches `val_loss = 2.8546` and `bpb = 1.2423` (Measured). The GPT-2 recipe (`12,256,512` parameters) records `val_loss = 2.9932` and `bpb = 1.3027` (Measured).
 
-`val_loss` is great for tracking how well a model compresses text during pretraining. The catch is that `val_loss` stops answering the questions that matter once a model enters real use. After fine-tuning and alignment, are the answers actually helpful and safe? After quantization or serving optimizations, does real-world answer quality drop? And once the model is wired into RAG, tool calling, and an agent loop, does the agent finish tasks without burning tokens or calling the wrong function?
+`val_loss` works well for checking the model's basic learning stage. However, it cannot answer everyday questions once real people start using the AI. Are the answers actually helpful and safe? If the AI has to search documents and run math, does it pick the right steps without wasting money?
 
-This page maps the five layers of modern LLM evaluation, from human ratings to reading public benchmarks without falling into score chasing.
+This page walks through 5 ways to measure LLM and agent quality. We start with human graders, move to automatic formulas, and finish with how to read public leaderboards without getting fooled by high scores.
 
 !!! note "Companion Mini-Lab"
-    This page covers the theory and worked calculations. The full hands-on evaluation lab (computing Cohen's kappa, ROUGE/BLEU/`pass@k`, testing LLM-as-a-Judge biases, evaluating a local mini-agent, and plotting a Pareto frontier from Module 7 checkpoints) is available in [Module 8 · Evaluating LLMs and agents](../lab/modul8.md).
+    This page focuses on the ideas and worked calculations. To run the hands-on experiments yourself (computing Cohen's kappa, ROUGE/BLEU/`pass@k`, testing AI judge biases, evaluating a mini-agent, and plotting a Pareto frontier), open [Module 8 · Evaluating LLMs and agents](../lab/modul8.md).
 
-| Part | Question |
+## Quick glossary
+
+Before diving in, here are 8 key terms used throughout this page in plain English:
+
+| Term | Plain-language meaning |
 |---|---|
-| 1. Human ratings & Cohen's kappa | When are human labels consistent enough to trust? |
-| 2. Rule-based metrics | How do we grade code (`pass@k`) and reference text (BLEU, ROUGE, METEOR) automatically? |
-| 3. LLM-as-a-Judge | How do we tune an automated judge prompt and curb its three main biases? |
-| 4. Agent evaluation | Why is final outcome not enough without measuring trajectory, tools, and cost? |
-| 5. Public benchmarks & Pareto frontier | How do we avoid data contamination, benchmaxxing, and pick a balanced model? |
+| **Prompt** | The question or instruction you type into an AI. |
+| **Rubric** | A written grading checklist, like a teacher's guide for scoring essays. |
+| **Cohen's kappa ($\kappa$)** | A score checking whether 2 graders truly agree, rather than matching by luck. |
+| **Unit test** | A small script that automatically checks whether AI-written code runs without bugs. |
+| **LLM-as-a-Judge** | Using a stronger AI as an automated judge to grade another AI's answers. |
+| **Judge bias** | Unfair habits in an AI judge, such as always favoring the longest answer. |
+| **Agent** | An AI that does more than reply with text; it can call tools (like a calculator or search) across multiple steps until a job is done. |
+| **Benchmark** | A standard exam set used to compare many AI models side by side. |
+
+| Part | Question answered |
+|---|---|
+| 1. Human ratings & Cohen's kappa | When are 2 human graders consistent enough to trust? |
+| 2. Rule-based metrics | How do we grade code (`pass@k`) and summaries (BLEU, ROUGE, METEOR) automatically? |
+| 3. LLM-as-a-Judge | How do we tune an AI judge and stop its 3 main biases? |
+| 4. Agent evaluation | Why is the final answer not enough without checking steps and cost? |
+| 5. Public benchmarks & Pareto frontier | How do we avoid leaked exams and pick the best-balanced model? |
 
 ## 1. Human ratings and inter-rater agreement
 
-Evaluating an LLM is very different from evaluating a traditional classifier. For an open-ended prompt like summarizing a report or writing a technical explanation, many different answers can all be right with different styles, lengths, and structures. Because there is no single ground-truth string, human judgment remains the gold standard for free-form text tasks (Literature).
+Grading an AI answer is much harder than grading a multiple-choice quiz. If you ask an AI to summarize a news article, many different summaries can all be right. Their tone, length, and sentence order may all differ. Because there is no 1 exact answer key, human grading remains the gold standard for free-form text (Literature).
 
-In practice, human evaluation usually takes one of two forms:
+Human graders usually do 1 of 2 tasks:
 
-1. **Absolute rating (Likert 1–5):** a rater scores a single answer against a written rubric covering clarity, factual accuracy, and completeness.
-2. **Pairwise preference:** a rater sees two answers (A and B) to the same prompt and picks the better one (or a tie). This is usually more consistent because people find relative comparisons easier than keeping an absolute scale steady across hundreds of items.
+1. **Score on a scale (1–5):** a grader reads 1 answer and scores it against a rubric, checking clarity, factual accuracy, and completeness.
+2. **Pick a winner (*pairwise*):** a grader reads 2 answers (A and B) to the same prompt and chooses the better one, or calls a tie. People find this easier because comparing 2 items is steadier than keeping a 1–5 scale consistent across hundreds of prompts.
 
-The main hurdles are cost, speed, and subjectivity. Two human raters can assign different labels to the exact same answer. Before using a human-labeled dataset to make decisions or to calibrate an automated judge, we must measure **inter-rater agreement**.
+There are 3 hurdles: human grading is expensive, slow, and subjective. Two people can give different labels to the exact same answer. Before trusting human labels, we first check how much the two graders actually agree.
 
-### Why raw agreement can mislead
+### Why raw agreement percent can mislead
 
-Raw percentage agreement ($p_o$) often looks reassuring even when raters barely agree beyond luck. Imagine a pool of answers where 90% are genuinely good. Two raters guessing randomly with a 90% tendency to label "Good" will still agree by pure chance on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
+Counting what percent of items 2 graders label the same (called $p_o$) often looks higher than it should. Imagine 90% of answers are already good. Even if 2 graders just guess "Good" randomly 90% of the time, they will still match by luck on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
 
-**Cohen's kappa** ($\kappa$) corrects for this by subtracting expected chance agreement ($p_e$) from observed agreement (Formula, Cohen 1960):
+To fix that, we use **Cohen's kappa** ($\kappa$). The idea is simple: measure how often 2 graders agree ($p_o$), then subtract the part that happened purely by luck ($p_e$) (Formula, Cohen 1960):
 
 $$\kappa = \frac{p_o - p_e}{1 - p_e}$$
 
-Where:
+The number is easy to read:
 
-- $p_o$: proportion of items where Rater A and Rater B give the same label.
-- $p_e$: proportion of agreement expected by chance given each rater's marginal totals.
+- $\kappa = 1$ means both graders agree 100%.
+- $\kappa = 0$ means they agree no better than random guessing.
+- $\kappa < 0$ means they disagree even more often than chance predicts.
 
-A value of $\kappa = 1$ means perfect agreement, $\kappa = 0$ means agreement no better than random guessing at each rater's base rate, and $\kappa < 0$ means the two raters disagree more often than chance predicts.
+### Worked example: grading 50 answers
 
-### Worked example: 2×2 contingency table
-
-Suppose two raters evaluate $N = 50$ model answers in Indonesian with binary labels **Good** or **Bad**:
+Suppose 2 graders review $N = 50$ AI answers in Indonesian. Each answer gets a **Good** or **Bad** label:
 
 | Rater A \ Rater B | Good | Bad | Total A |
 |---|---:|---:|---:|
@@ -56,18 +70,23 @@ Suppose two raters evaluate $N = 50$ model answers in Indonesian with binary lab
 | **Bad** | 6 | 12 | 18 |
 | **Total B** | 34 | 16 | **50** |
 
-Step-by-step calculation (Formula):
+Let us calculate it step by step (Formula).
 
-1. **Observed agreement ($p_o$):** both raters agree on 28 "Good" items and 12 "Bad" items:
-   $$p_o = \frac{28 + 12}{50} = \frac{40}{50} = 0.8000$$
-2. **Chance agreement ($p_e$):** Rater A labels "Good" 32/50 = 0.64 of the time and Rater B 34/50 = 0.68. For "Bad", the rates are 18/50 = 0.36 and 16/50 = 0.32:
-   $$p_e = (0.64 \times 0.68) + (0.36 \times 0.32) = 0.4352 + 0.1152 = 0.5504$$
-3. **Cohen's kappa ($\kappa$):**
-   $$\kappa = \frac{0.8000 - 0.5504}{1 - 0.5504} = \frac{0.2496}{0.4496} \approx 0.5552$$
+First, find how often they agreed ($p_o$). Both agreed Good on 28 items and agreed Bad on 12 items:
 
-Even though both raters appear to agree on 80% of samples ($p_o = 0.8000$), after adjusting for chance, $\kappa = 0.5552$ only reaches the **moderate** band. The standard interpretation scale comes from Landis and Koch (1977) (Literature):
+$$p_o = \frac{28 + 12}{50} = \frac{40}{50} = 0.8000$$
 
-| $\kappa$ range | Agreement interpretation |
+Second, find how often they would agree by pure luck ($p_e$). Rater A picked Good on 32/50 = 0.64 of items, and Rater B on 34/50 = 0.68. For Bad, the shares are 18/50 = 0.36 and 16/50 = 0.32:
+
+$$p_e = (0.64 \times 0.68) + (0.36 \times 0.32) = 0.4352 + 0.1152 = 0.5504$$
+
+Third, plug both into Cohen's kappa:
+
+$$\kappa = \frac{0.8000 - 0.5504}{1 - 0.5504} = \frac{0.2496}{0.4496} \approx 0.5552$$
+
+At first glance they agreed on 80% of items ($p_o = 0.8000$). After removing luck, $\kappa = 0.5552$ only lands in the **moderate** band. Here is the common guide from Landis and Koch (1977) (Literature):
+
+| $\kappa$ range | Agreement level |
 |---|---|
 | $< 0.00$ | Worse than random guessing |
 | $0.00 - 0.20$ | Slight |
@@ -77,85 +96,100 @@ Even though both raters appear to agree on 80% of samples ($p_o = 0.8000$), afte
 | $0.81 - 1.00$ | Almost perfect |
 
 !!! warning "Common pitfall"
-    Do not train an LLM-as-a-Judge or draw experiment conclusions from human-labeled data if $\kappa < 0.60$. A low $\kappa$ almost always means the grading rubric is still vague. Tighten the rubric definitions and add edge-case examples before paying to label more samples.
+    Do not rely on human-labeled data for decisions if $\kappa < 0.60$. A low score almost always means the grading rubric is still vague. Clarify the rubric and add borderline examples before grading more data.
 
 ## 2. Rule-based and automatic metrics
 
-When a task has an objective right answer, such as runnable code, math problems with a single final number, or translations with standard references, rule-based metrics are far faster, cheaper, and fully deterministic compared to human raters.
+Not every task needs a human judge. When a task has a clear right answer, like runnable code or math problems, a computer can grade it directly. This is much faster, cheaper, and gives the exact same result every run.
 
-### a. `pass@k` for execution-based evaluation
+### a. `pass@k` for grading code
 
-In code generation or reasoning tasks, models are often sampled with *temperature* $> 0$ to produce multiple candidate solutions. The `pass@k` metric measures the probability that **at least 1** of $k$ candidate solutions passes every unit test.
+When writing code, an AI can try several times with slight randomness. The `pass@k` metric answers a simple question: if the AI gets $k$ tries, what is the chance that **at least 1** solution passes every unit test?
 
-Generating only $k$ samples per problem and checking whether any passes has high variance. A much steadier approach is to generate $n \ge k$ samples per problem, count how many pass all tests ($c$), and apply the **unbiased estimator** from the Codex paper (Formula, Chen et al. 2021):
+If we only generate $k$ answers and check whether one passes, the score jumps around with luck. A steadier way is to generate $n$ answers ($n \ge k$), count how many pass ($c$), and use the unbiased formula from the Codex paper (Formula, Chen et al. 2021):
 
 $$\text{pass@}k = \mathbb{E}_{\text{problem}} \left[ 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}} \right]$$
 
-The intuition is direct: $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ is the probability of picking $k$ samples that **all fail** out of $n$ total samples (since $n - c$ samples failed). Subtracting that from $1$ gives the probability that at least 1 sample succeeds. When $n - c < k$, it is impossible for all $k$ samples to fail, so $\binom{n-c}{k} = 0$ and $\text{pass@}k = 1$.
+The logic is easy to follow. The fraction $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ is the chance that all $k$ answers we pick turn out wrong. Subtracting that from $1$ gives the chance that at least 1 answer works. If the number of failed answers ($n - c$) is smaller than $k$, it is impossible for all $k$ to fail, so $\text{pass@}k = 1$.
 
-### Worked example: `pass@k` for $n = 10, c = 3$
+### Worked example: `pass@k` when $n = 10, c = 3$
 
-Suppose for 1 coding problem, a model generates $n = 10$ candidates and $c = 3$ pass all unit tests (meaning $n - c = 7$ fail) (Formula):
+Suppose for 1 coding task, an AI writes $n = 10$ solutions. Out of those, $c = 3$ pass all tests and $n - c = 7$ fail (Formula).
 
-- **`pass@1`:**
-  $$1 - \frac{\binom{7}{1}}{\binom{10}{1}} = 1 - \frac{7}{10} = 0.3000 \text{ (30.0\%)}$$
-- **`pass@3`:**
-  $$1 - \frac{\binom{7}{3}}{\binom{10}{3}} = 1 - \frac{35}{120} = 1 - 0.2917 = 0.7083 \text{ (70.8\%)}$$
-- **`pass@5`:**
-  $$1 - \frac{\binom{7}{5}}{\binom{10}{5}} = 1 - \frac{21}{252} = 1 - 0.0833 = 0.9167 \text{ (91.7\%)}$$
+For `pass@1` (only 1 try allowed):
 
-Success probability jumps from 30.0% to 91.7% once the system can try 5 candidates and filter them with unit tests. In practice, `pass@1` reflects single-shot reliability, while `pass@k` at larger $k$ shows how much capability can be unlocked when pairing the model with a verifier or test-time compute.
+$$1 - \frac{\binom{7}{1}}{\binom{10}{1}} = 1 - \frac{7}{10} = 0.3000 \text{ (30.0\%)}$$
 
-### b. Text-overlap metrics: BLEU, ROUGE, and METEOR
+For `pass@3` (3 tries allowed):
 
-For machine translation and summarization, classic NLP literature relies on *n-gram* overlap against reference texts (Literature):
+$$1 - \frac{\binom{7}{3}}{\binom{10}{3}} = 1 - \frac{35}{120} = 1 - 0.2917 = 0.7083 \text{ (70.8\%)}$$
+
+For `pass@5` (5 tries allowed):
+
+$$1 - \frac{\binom{7}{5}}{\binom{10}{5}} = 1 - \frac{21}{252} = 1 - 0.0833 = 0.9167 \text{ (91.7\%)}$$
+
+Watch that jump: success climbs from 30.0% to 91.7% once the system gets 5 tries. In short, `pass@1` measures one-shot reliability. Meanwhile, `pass@k` shows how much capability you unlock when pairing the AI with an automatic checker.
+
+### b. Measuring word overlap: BLEU, ROUGE, and METEOR
+
+For translation and summaries, classic NLP used a quick shortcut: count how many words (*n-grams*, meaning 1 word or short word sequences) match a reference text (Literature).
 
 | Metric | Main focus | Core formula | Strengths | Weaknesses |
 |---|---|---|---|---|
-| **BLEU** (Papineni et al., 2002) | *n-gram* **precision** + brevity penalty (BP) | $\text{BP} \cdot \exp\left(\sum w_n \log p_n\right)$ | Fast, historic standard for machine translation | Blind to synonyms and paraphrases; ignores recall |
-| **ROUGE** (Lin, 2004) | *n-gram* **recall** (ROUGE-1/2) & Longest Common Subsequence (ROUGE-L) | $\text{ROUGE-N} = \frac{\text{overlap } n\text{-gram}}{\text{total reference } n\text{-grams}}$ (often reported as F1) | Good for checking topic coverage in summaries | Easily gamed by copy-pasting; ignores factual correctness |
-| **METEOR** (Banerjee & Lavie, 2005) | Weighted harmonic mean of precision & recall ($R$ weighted $9\times$) + synonyms/stemming + fragmentation penalty | $F_{\text{mean}} = \frac{10PR}{R + 9P}$, $\text{METEOR} = F_{\text{mean}}(1 - \text{Pen})$ | Better human correlation than BLEU; sensitive to synonyms and phrase order | Needs per-language stemmer or synonym tables; still weak for open reasoning |
+| **BLEU** (Papineni et al., 2002) | Word **precision** + penalty if too short (BP) | $\text{BP} \cdot \exp\left(\sum w_n \log p_n\right)$ | Fast, classic standard for translation | Misses synonyms; ignores whether key points were missed |
+| **ROUGE** (Lin, 2004) | Word **recall** (ROUGE-1/2) & longest matching sequence (ROUGE-L) | $\text{ROUGE-N} = \frac{\text{overlap } n\text{-gram}}{\text{total reference } n\text{-grams}}$ (often F1) | Good for checking if a summary covers key points | Easy to game by copying; blind to wrong facts |
+| **METEOR** (Banerjee & Lavie, 2005) | Blend of precision & recall ($R$ weighted $9\times$) + synonyms + order penalty | $F_{\text{mean}} = \frac{10PR}{R + 9P}$, $\text{METEOR} = F_{\text{mean}}(1 - \text{Pen})$ | Matches human ratings better than BLEU | Needs per-language synonym lists; still weak for reasoning |
 
 ### Worked example: BLEU-1, ROUGE-1, and METEOR
 
-Take a short pair of sentences with 6 words in the reference and 5 words in the candidate:
+Let us compare 1 reference sentence (6 words) with 1 AI candidate sentence (5 words):
 
 - **Reference** ($L_r = 6$ words): `"pembangkit listrik tenaga uap memakai batubara"`
 - **Candidate** ($L_c = 5$ words): `"pembangkit listrik tenaga uap bersih"`
 
-There are $m = 4$ matching unigrams (`pembangkit`, `listrik`, `tenaga`, `uap`). All four words appear contiguously in order, forming 1 unbroken sequence (*chunk* $= 1$).
+There are $m = 4$ matching words (`pembangkit`, `listrik`, `tenaga`, `uap`). All four sit in order without a break, so the number of chunks (*chunk*) is 1.
 
-Step-by-step calculation (Formula):
+Let us compute each metric one by one (Formula).
 
-1. **Unigram precision and recall:**
-   $$P = \frac{4}{5} = 0.8000, \qquad R = \frac{4}{6} = 0.6667$$
-2. **ROUGE-1 F1:**
-   $$\text{ROUGE-1 F1} = \frac{2 \cdot P \cdot R}{P + R} = \frac{2 \times 0.8000 \times 0.6667}{0.8000 + 0.6667} = 0.7273$$
-3. **BLEU-1 with Brevity Penalty** since the candidate is shorter than the reference ($L_c < L_r$):
-   $$\text{BP} = \exp\left(1 - \frac{L_r}{L_c}\right) = \exp\left(1 - \frac{6}{5}\right) = \exp(-0.2) = 0.8187$$
-   $$\text{BLEU-1} = \text{BP} \times P = 0.8187 \times 0.8000 = 0.6550$$
-4. **METEOR** (without extra synonym tables, fragmentation penalty $\text{Pen} = 0.5 \times (\text{chunk}/m)^3$):
-   $$F_{\text{mean}} = \frac{10 \times 0.8000 \times 0.6667}{0.6667 + 9 \times 0.8000} = \frac{5.3333}{7.8667} = 0.6780$$
-   $$\text{Pen} = 0.5 \times \left(\frac{1}{4}\right)^3 = 0.5 \times \frac{1}{64} = 0.0078$$
-   $$\text{METEOR} = 0.6780 \times (1 - 0.0078) = 0.6727$$
+1. **Precision ($P$) and Recall ($R$):** Precision checks what share of the AI's words match (4 out of 5). Recall checks what share of the reference words the AI covered (4 out of 6):
+
+$$P = \frac{4}{5} = 0.8000, \qquad R = \frac{4}{6} = 0.6667$$
+
+2. **ROUGE-1 F1:** the harmonic mean of Precision and Recall:
+
+$$\text{ROUGE-1 F1} = \frac{2 \cdot P \cdot R}{P + R} = \frac{2 \times 0.8000 \times 0.6667}{0.8000 + 0.6667} = 0.7273$$
+
+3. **BLEU-1:** because the AI answer is shorter than the reference ($L_c < L_r$), precision is multiplied by a brevity penalty (BP):
+
+$$\text{BP} = \exp\left(1 - \frac{L_r}{L_c}\right) = \exp\left(1 - \frac{6}{5}\right) = \exp(-0.2) = 0.8187$$
+
+$$\text{BLEU-1} = \text{BP} \times P = 0.8187 \times 0.8000 = 0.6550$$
+
+4. **METEOR:** blends $P$ and $R$ with more weight on Recall, then subtracts a penalty if the matching words are split apart ($\text{Pen} = 0.5 \times (\text{chunk}/m)^3$):
+
+$$F_{\text{mean}} = \frac{10 \times 0.8000 \times 0.6667}{0.6667 + 9 \times 0.8000} = \frac{5.3333}{7.8667} = 0.6780$$
+
+$$\text{Pen} = 0.5 \times \left(\frac{1}{4}\right)^3 = 0.5 \times \frac{1}{64} = 0.0078$$
+
+$$\text{METEOR} = 0.6780 \times (1 - 0.0078) = 0.6727$$
 
 !!! warning "Common pitfall"
-    The candidate `"pembangkit listrik tenaga uap bersih"` scores `0.7273` on ROUGE-1 F1 even though it misses the core fact of the reference. Worse, changing the candidate to `"pembangkit listrik tenaga uap tidak memakai batubara"` would push word overlap even higher while reversing the meaning completely. For fact checking or open-ended tasks, never rely on BLEU or ROUGE alone.
+    Look at that example: `"pembangkit listrik tenaga uap bersih"` earns a high ROUGE-1 F1 (`0.7273`), even though it misses the reference fact. Worse, if the AI wrote `"pembangkit listrik tenaga uap tidak memakai batubara"`, the score would climb even higher while flipping the meaning by 100%. Never use BLEU or ROUGE alone to check facts.
 
 ## 3. LLM-as-a-Judge
 
-Many real tasks sit in the middle: too open-ended for BLEU/ROUGE, yet too slow or costly to grade by hand every time we tweak a prompt or checkpoint. The industry standard is to use a stronger LLM as an automated grader, known as **LLM-as-a-Judge** (Literature, Zheng et al. 2023).
+Many AI tasks sit in the middle. They are too open-ended for word counting like ROUGE, yet too costly for humans to read every day. The common solution today is **LLM-as-a-Judge**: asking a stronger AI model to act as an automated grader (Literature, Zheng et al. 2023).
 
-### a. Grading modes: Pointwise vs Pairwise
+### a. Two grading styles: Pointwise vs Pairwise
 
-Two main patterns dominate judge design:
+2 grading setups are most common:
 
-- **Pointwise (single-answer grading):** the judge sees 1 prompt and 1 answer, then assigns an absolute score (such as 1–5 or Pass/Fail) from a rubric. Cost scales linearly as $O(M)$ for $M$ models. The downside is calibration drift: a score of 4 on a hard question rarely means the same thing as a 4 on an easy question.
-- **Pairwise (head-to-head comparison):** the judge receives 1 prompt along with 2 answers (A and B) and picks a winner (A, B, or Tie). Relative judgment is usually steadier and closer to human preference, especially when quality differences are subtle. When a reference answer exists, either mode can run *reference-guided* so the judge is less likely to be fooled by factual hallucinations.
+- **Pointwise (one answer at a time):** the AI judge reads 1 prompt and 1 answer, then gives a score (like 1–5 or Pass/Fail). Cost grows cleanly as $O(M)$ for $M$ models. The downside is drifting standards: a 4 on a hard prompt rarely equals a 4 on an easy prompt.
+- **Pairwise (comparing 2 answers):** the AI judge reads 1 prompt plus 2 answers (A and B), then picks a winner (A, B, or Tie). This is steadier and tracks human taste better, especially when quality is close. If you have a reference answer, you can include it (*reference-guided*) so the judge does not fall for made-up facts.
 
-### b. Prompt hillclimbing and structured outputs
+### b. Tuning the AI judge (*prompt hillclimbing*) and JSON format
 
-A reliable automated judge is rarely written in one shot. The workflow recommended in CME295 Lecture 7 is **prompt hillclimbing** grounded in human validation data:
+An AI judge rarely works well on the first draft. You refine its instructions step by step using human-labeled examples. This loop is called **prompt hillclimbing**:
 
 ```mermaid
 flowchart LR
@@ -166,15 +200,15 @@ flowchart LR
     D -- "kappa plateaus" --> E["5. Final check on\nheld-out test set"]
 ```
 
-The steps:
+The loop has 5 steps:
 
-1. Build a small human-labeled validation set (around 50–100 examples with high inter-rater $\kappa$).
-2. Write a crisp rubric and instruct the judge to write a brief rationale first (*chain-of-thought*) before outputting the final score.
-3. Measure agreement between the judge and human labels using Cohen's kappa or rank correlation.
-4. Inspect failure cases, tighten rubric criteria or add few-shot examples, and repeat until $\kappa$ stops climbing.
-5. Run a final check on a held-out test set never touched during prompt tuning so the rubric does not overfit the validation examples.
+1. Gather 50–100 examples already graded by humans with high agreement ($\kappa$).
+2. Write a clear rubric. Ask the AI judge to write a short reason first (*chain-of-thought*) before giving the final score.
+3. Measure how well the AI judge agrees with humans using Cohen's kappa.
+4. Check where they still disagree. Tighten the rubric or add examples, then repeat until $\kappa$ stops rising.
+5. Finally, test the judge on fresh examples (*held-out test set*) never seen during tuning. This makes sure the judge did not just memorize the practice set.
 
-To let evaluation scripts parse results cleanly without breaking on phrasing changes, enforce **structured outputs** via strict JSON schemas (*constrained decoding* or *JSON schema*). Minimal schema example:
+So evaluation scripts can read judge scores without breaking, force the judge to reply in a strict format (**structured outputs**), such as JSON:
 
 ```json
 {
@@ -185,99 +219,99 @@ To let evaluation scripts parse results cleanly without breaking on phrasing cha
 }
 ```
 
-### c. Three systematic biases and how to mitigate them
+### c. Three main AI judge biases and how to stop them
 
-Zheng et al. (2023) and CME295 L7 highlight three systematic biases in LLM-as-a-Judge that can flip experiment conclusions if left unchecked (Literature):
+AI judges have blind spots. Zheng et al. (2023) highlight 3 unfair habits (biases) that can distort results if left unchecked (Literature):
 
-| Bias type | Field symptom | Concrete mitigation |
+| Bias type | What goes wrong | How to prevent it |
 |---|---|---|
-| **Position bias** | The judge favors whichever answer appears first (or in a fixed slot) regardless of quality. | **Position swapping:** run every pair 2 times in `(A, B)` and `(B, A)` order. Count a win only when both orders agree; otherwise record a **Tie** and report the *flip rate*. |
-| **Verbosity bias** | The judge awards higher scores to longer, bullet-heavy, or confident-sounding answers even when padded or wrong. | Add explicit rubric instructions penalizing filler and repetition; use length-controlled evaluation or compare answers within similar length caps. |
-| **Self-enhancement bias** | The judge prefers outputs generated by itself or the same model family due to shared style and token distributions. | Use a judge from a **different model family** than the models under test, hide model identities (*blind evaluation*), or run a multi-judge panel (*LLM jury*) with majority voting. |
+| **Position bias** | The judge favors whichever answer appears first, even when it is weaker. | **Position swapping:** grade every pair 2 times, `(A, B)` then `(B, A)`. Count a win only when both orders agree. If it flips, mark a **Tie** and report the *flip rate*. |
+| **Verbosity bias** | The judge gives higher scores to longer, bullet-heavy, confident-sounding answers even when padded. | Add a strict rubric rule penalizing filler and repetition, or compare answers of similar length. |
+| **Self-enhancement bias** | The judge prefers answers written by itself or the same model family because the style feels familiar. | Use a judge from a **different model family**, hide model names (*blind evaluation*), or use a panel of judges and take the majority vote. |
 
-### Worked example: measuring position bias with swapping
+### Worked example: measuring position bias
 
-Suppose we compare Model A and Model B across 20 prompt pairs:
+Suppose we compare Model A against Model B across 20 question pairs:
 
 - In `(A, B)` order, the judge picks A 14 times and B 6 times.
 - When swapped to `(B, A)` order, the judge picks A only 8 times and B 12 times.
-- Checking pair by pair shows 6 pairs **flipped** their winner purely because the display order changed.
+- In total, 6 pairs **flipped** their winner just because the display order changed.
 
-The **flip rate** is $6 / 20 = 30\%$ (Formula). Without position swapping, we would wrongly conclude Model A won decisively (70% vs 30%). Once inconsistent pairs are marked as Ties, the real margin is much narrower: 8 wins for A, 6 wins for B, and 6 Ties.
+That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positions, we would wrongly think Model A crushed B (70% vs 30%). Once the 6 flaky pairs are marked as Ties, the real gap is much smaller: 8 wins for A, 6 wins for B, and 6 Ties.
 
 !!! warning "Common pitfall"
-    Never use the same model both to generate answers and to grade its own fine-tuning experiments. Without controlling self-enhancement bias, higher judge scores often reflect style alignment rather than real quality gains.
+    Never use the same model both to write answers and to judge its own tuning runs. Scores can rise simply because the judge likes its own writing style, not because the answers actually got better.
 
 <div class="viz" data-viz="eval-bias"></div>
 
 ## 4. Agent evaluation
 
-In agent systems (combining RAG, tool calling, and an agent loop), an LLM does not stop after one text turn. The agent reads a goal, plans steps, calls tools, inspects tool outputs, recovers from errors, and only then writes a final answer. Single-turn evaluation misses failures happening along that chain.
+In an **agent** system, the job does not end after 1 reply. The agent reads a goal, plans steps, calls tools (like a calculator or search engine), reads the results, and fixes errors along the way. Normal single-turn grading misses everything that breaks in the middle.
 
-Agent evaluation therefore separates two complementary views:
+Agent evaluation therefore splits into 2 views:
 
-1. **Outcome-based evaluation:** checks the real state of the environment after the agent finishes. In coding benchmarks like SWE-bench, grading does not judge how polished the explanation sounds, but whether the generated code patch passes every unit test in the target repository.
-2. **Trajectory-based evaluation:** inspects the sequence of decisions step by step. Two agents can both reach the right answer, yet Agent 1 needs only 2 tool calls in 1.8 seconds, while Agent 2 loops for 9 steps and burns 5× more tokens.
+1. **Outcome-based evaluation:** checks whether the real job actually succeeded. In coding benchmarks like SWE-bench, graders do not care how nice the explanation sounds; they check whether the code patch passes every unit test.
+2. **Trajectory-based evaluation:** checks the path the agent took from start to finish. Two agents can both get the right answer. Yet Agent 1 might finish in 2 tool calls and 1.8 seconds, while Agent 2 wanders for 9 steps and burns 5× more tokens.
 
-Four core metrics belong in an agent evaluation suite (Literature):
+4 main numbers are tracked when grading agents (Literature):
 
-- **Outcome success rate:** percentage of tasks that reach the verified end state in a real environment or sandbox.
-- **Tool-use accuracy:** picking the right tool, producing valid argument schemas (valid JSON and parameter types), and error recovery when a tool returns an error message.
-- **Trajectory efficiency:** average step count and share of redundant or repeated tool calls.
-- **Cost and latency per solved task:** total input plus output tokens, *Time to First Token* (TTFT), *Time Per Output Token* (TPOT), and wall-clock time divided by the number of tasks actually solved.
+- **Outcome success rate:** what percent of tasks truly reach the right final state.
+- **Tool-use accuracy:** whether the agent picks the right tool, sends valid input formats, and recovers when a tool returns an error.
+- **Trajectory efficiency:** average step count and share of wasted tool calls.
+- **Cost and speed per solved task:** total tokens, wait for first token (TTFT), time between tokens (TPOT), and total time divided by solved tasks.
 
 ### Worked example: cost per solved task
 
-Suppose 2 agent setups are tested on 100 search-and-calculation tasks:
+Suppose 2 agent setups are tested on 100 search-and-math tasks:
 
-| Agent | Outcome success | Average steps | Average cost per task | Cost per solved task |
+| Agent | Tasks solved | Average steps | Average cost per task | Cost per solved task |
 |---|---:|---:|---:|---:|
 | **Fast Agent** | 60% (60/100) | 2.4 | $0.015 | $(100 \times 0.015) / 60 = \$0.025$ |
 | **Reflective Agent** | 75% (75/100) | 6.0 | $0.045 | $(100 \times 0.045) / 75 = \$0.060$ |
 
-The Reflective Agent solves 15 more tasks, yet its effective cost per solved task is 2.4× higher (Formula: $0.060 / 0.025 = 2.4$). Without tracking outcome and cost together, a team cannot tell whether a 15% accuracy lift is worth the jump in spend and user wait time.
+The Reflective Agent solves 15 more tasks. However, the real cost for every 1 solved task jumps 2.4× higher (Formula: $0.060 / 0.025 = 2.4$). Looking at success and cost side by side lets a team decide whether a 15% accuracy boost is worth the extra bill and wait time.
 
 !!! warning "Common pitfall"
-    Grading agents with strict exact trajectory matching penalizes valid alternative plans. When two different tool-call sequences both reach the verified end state, make state-based outcome checks the primary pass rule, and treat step count and cost as efficiency metrics.
+    Do not force an agent into 1 rigid sequence of steps. If 2 different tool orders are both valid and reach the right end state, pass both based on the final outcome. Use step count and cost to judge efficiency.
 
-## 5. Public benchmarks, contamination, benchmaxxing, and the Pareto frontier
+## 5. Public benchmarks, leaked exams, benchmaxxing, and the Pareto frontier
 
-Public benchmarks give a fast cross-lab snapshot: general knowledge (MMLU, GPQA), math (AIME), agent coding (SWE-bench), human preference leaderboards (Chatbot Arena / LMArena), and multi-axis aggregators such as **Artificial Analysis** that plot quality against speed (`tok/s`) and price (Literature).
+Public **benchmarks** are standard exams for comparing many AI models at once. There are general knowledge tests (MMLU, GPQA), math contests (AIME), coding agents (SWE-bench), human voting boards (Chatbot Arena / LMArena), and sites like **Artificial Analysis** that compare quality, speed (`tok/s`), and price (Literature).
 
-Useful as a first filter, public leaderboards carry two major traps:
+Public leaderboards help as a quick filter, but they hide 2 big traps:
 
-1. **Data contamination:** public benchmark questions or answers leak into pretraining or post-training data, intentionally or by accident. Models then score high by memorizing answers instead of reasoning. Mitigations include dynamic benchmarks refreshed over time (like LiveBench) and maintaining a private held-out evaluation suite that mirrors your own real tasks.
-2. **Benchmaxxing and Goodhart's Law:** *"When a measure becomes a target, it ceases to be a good measure."* Benchmaxxing happens when teams tune prompts, datasets, or post-training narrowly to climb public leaderboards while real user performance stalls or drops.
+1. **Data contamination (leaked exams):** public test questions or answers slip into training data. The model then looks smart by memorizing answers instead of thinking. The fix is to use rotating exams (like LiveBench) and keep a private test set of your own (*private held-out eval*).
+2. **Benchmaxxing (chasing exam scores):** Goodhart's Law says, *"When a measure becomes a target, it ceases to be a good measure."* Teams can tune a model narrowly just to climb public charts, while real user experience barely improves.
 
-### Pareto frontier: quality vs speed and cost
+### Pareto frontier: balancing quality, speed, and cost
 
-In production, the best choice is rarely just the model with the single highest benchmark score. Teams always trade off **quality**, **speed** (throughput or latency), and **cost**.
+In real products, the best model is rarely the one with the single highest exam score. You always balance 3 things: **quality**, **speed**, and **cost**.
 
-A model is **Pareto-optimal** if no other model is simultaneously higher in quality **and** faster (or cheaper). The set of all Pareto-optimal models traces the **Pareto frontier**. Any model below that curve is **dominated**: another option beats it on both axes at once.
+A model is **Pareto-optimal** if no other model is both smarter **and** faster (or cheaper) at the same time. The curve connecting all Pareto-optimal models is the **Pareto frontier**. Any model that is both worse and slower than another option is **dominated** and can usually be dropped right away.
 
 ### Real example from Module 7 lab results
 
-The table below uses measured numbers from Module 7 on an RTX 4050 6 GB GPU (Measured):
+The table below uses real measurements from Module 7 on an RTX 4050 6 GB GPU (Measured):
 
-| Local model (IDWiki BPE 4k) | Parameters | `val_loss` | `bpb` | Cached decode batch 16 (`tok/s`) | KV cache batch 16 FP32 (`MB`) | Pareto status (quality vs speed) |
+| Local model (IDWiki BPE 4k) | Parameters | `val_loss` | `bpb` | Batch-16 decode speed (`tok/s`) | Batch-16 KV cache memory (`MB`) | Pareto status (quality vs speed) |
 |---|---:|---:|---:|---:|---:|---|
 | `ckpt/modul7_gpt2.pt` | 12,256,512 | 2.9932 | 1.3027 | **6,131** | 72.0 | **Pareto-optimal** (faster) |
-| `ckpt/modul7_modern.pt` | 10,979,328 | **2.8546** | **1.2423** | 3,665 | **24.0** | **Pareto-optimal** (more accurate & 3× smaller KV cache) |
+| `ckpt/modul7_modern.pt` | 10,979,328 | **2.8546** | **1.2423** | 3,665 | **24.0** | **Pareto-optimal** (more accurate & 3× less memory) |
 
-Both checkpoints sit on the Pareto frontier for quality vs batch-16 decode speed. The modern recipe wins on language quality (`val_loss` 2.8546 vs 2.9932) and cuts KV cache memory 3× (24.0 MB vs 72.0 MB via 2-head GQA), while the GPT-2 recipe wins on raw decode throughput in standard PyTorch (6,131 vs 3,665 `tok/s`). If a third model showed up with `val_loss` 3.05 and speed 3,000 `tok/s`, it would be **dominated** by both because it is both worse and slower.
+Both models sit on the Pareto frontier. The modern recipe wins on language quality (`val_loss` 2.8546 vs 2.9932) and cuts KV cache memory 3× (24.0 MB vs 72.0 MB via 2-head GQA). Meanwhile, the GPT-2 recipe wins on raw decode speed in standard PyTorch (6,131 vs 3,665 `tok/s`). If a third model had `val_loss` 3.05 and speed 3,000 `tok/s`, it would be **dominated** by both.
 
 !!! warning "Common pitfall"
-    Do not pick a production model just because it sits at rank 1 on a single public leaderboard. Always plot a Pareto frontier on your own private eval set (task-specific quality vs latency or cost) so you can see whether extra spend buys a noticeable gain in quality.
+    Never pick a production model just because it ranks number 1 on 1 public chart. Plot a Pareto frontier on your own private test set so you can clearly see whether paying more actually buys better answers.
 
 ## Summary
 
-| Evaluation layer | Core metrics / techniques | When to use | Main risk to watch |
+| Evaluation layer | Core metric / method | When to use | Main risk to watch |
 |---|---|---|---|
-| Human ratings | Likert 1–5, pairwise, Cohen's kappa ($\kappa$) | Open-ended text tasks, building gold validation sets | Ambiguous rubrics ($\kappa < 0.60$), high cost and slow speed |
-| Rule-based | `pass@k`, BLEU, ROUGE, METEOR | Code with unit tests, math, quick summary overlap checks | High word overlap with flipped meaning |
-| LLM-as-a-Judge | Pointwise/pairwise, prompt hillclimbing, JSON schema | Medium-to-large scale grading of open-ended text | Position, verbosity, and self-enhancement biases |
-| Agent evaluation | Outcome success, tool-use accuracy, cost per solved task | Multi-step agents with RAG and tool calling | Overly rigid trajectory matching or ignoring cost |
-| Benchmarks & selection | Private held-out eval, Pareto frontier | Comparing candidate models before deployment | Data contamination and benchmaxxing |
+| Human ratings | Scale 1–5, pairwise, Cohen's kappa ($\kappa$) | Free-form text, building gold reference sets | Vague rubrics ($\kappa < 0.60$), costly and slow |
+| Rule-based | `pass@k`, BLEU, ROUGE, METEOR | Code with unit tests, math, quick word-overlap checks | High word match with flipped meaning |
+| LLM-as-a-Judge | Pointwise/pairwise, prompt hillclimbing, JSON | Grading many open-ended answers automatically | Position, verbosity, and self-enhancement bias |
+| Agent evaluation | Final outcome, tool accuracy, cost per solved task | Multi-step agents with search and tools | Rigid trajectory checks or ignoring cost |
+| Benchmarks & selection | Private evals, Pareto frontier | Picking candidate models before launch | Leaked exams (contamination) and benchmaxxing |
 
 ## Exercises
 
@@ -288,7 +322,7 @@ Both checkpoints sit on the Pareto frontier for quality vs batch-16 decode speed
     Failed solutions: $n - c = 6$. For `pass@1`: $1 - \binom{6}{1}/\binom{8}{1} = 1 - 6/8 = 0.2500$ (25.0%). For `pass@2`: $1 - \binom{6}{2}/\binom{8}{2} = 1 - 15/28 = 13/28 \approx 0.4643$ (46.4%).
 
 ??? question "3. Why are BLEU-1 and ROUGE-1 unsafe to use alone for factual accuracy?"
-    Both only count word (*n-gram*) overlap, not meaning. Adding a single negation word like "not" or swapping a key number barely dents word overlap while flipping factual truth by 100%.
+    Both only count word (*n-gram*) overlap, not meaning. Adding a single word like "not" or swapping a key number barely dents word overlap while flipping factual truth by 100%.
 
 ??? question "4. In a pairwise LLM-as-a-Judge test on 50 pairs, (A, B) order picks A 35 times while reversed (B, A) order picks A 25 times, with 14 pairs flipping winner. What is the flip rate and what does it mean?"
     Flip rate $= 14 / 50 = 28\%$. More than a quarter of the judge's decisions depend on display position rather than answer quality. All 14 flipped pairs must be recorded as Ties so Model A's lead is not inflated.

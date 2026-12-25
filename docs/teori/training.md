@@ -3,23 +3,42 @@
 !!! info "Sumber"
     Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 3: LLM Training](https://www.youtube.com/watch?v=S3bCDcJhz4s), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
 
-Di bagian Lab ([Modul 2A](../lab/modul2a.md) sampai [Modul 7](../lab/modul7.md)), kita melatih model bahasa mini lewat satu tahap saja: menebak token berikutnya pada teks Wikipedia. Hasilnya sudah bisa menyambung kalimat, tetapi belum bisa menjawab pertanyaan seperti asisten. Halaman ini menjelaskan bagaimana model dasar seperti itu dibentuk lewat tujuh tahap training berurutan, dari pre-training triliunan token sampai fine-tuning dan penyelarasan perilaku.
+Di bagian Lab ([Modul 2A](../lab/modul2a.md) sampai [Modul 7](../lab/modul7.md)), kita melatih model bahasa mini dengan satu tugas saja: menebak kata berikutnya dari teks Wikipedia. Model seperti itu bisa menyambung kalimat. Namun, ia belum bisa menjawab pertanyaan seperti asisten.
+
+Halaman ini membahas bagaimana model pelanjut teks diubah menjadi asisten yang siap pakai. Prosesnya berjalan lewat tujuh tahap berurutan. Kita mulai dari membaca triliunan kata, lalu melatih cara menjawab, sampai menyelaraskan sikap model.
 
 | Bagian | Pertanyaan |
 |---|---|
 | 1. Tujuh tahap training | Kenapa training LLM dibagi menjadi pre-training dan post-training? |
-| 2. Pre-training & BPB | Bagaimana teacher forcing bekerja, dan dari mana rumus cross-entropy dan BPB? |
-| 3. Data, packing & collapse | Data apa yang paling menentukan mutu, dan apa risiko melatih dari teks buatan AI? |
+| 2. Pre-training & BPB | Bagaimana cara melatih prediksi kata, dan apa guna cross-entropy serta BPB? |
+| 3. Data, packing & collapse | Data apa yang paling menentukan mutu, dan apa bahaya teks buatan AI? |
 | 4. Mid-training & konteks panjang | Bagaimana menajamkan kemampuan dan memperpanjang jendela konteks? |
-| 5. SFT dan LoRA | Bagaimana mengubah pelanjut teks menjadi asisten dengan melatih kurang dari 1% parameter? |
-| 6. Preference tuning | Bagaimana mengajari model apa yang tidak boleh dilakukan lewat RLHF dan DPO? |
+| 5. SFT dan LoRA | Bagaimana melatih asisten dengan mengubah kurang dari 1% bobot? |
+| 6. Preference tuning | Bagaimana mengajari model apa yang tidak boleh dijawab lewat RLHF dan DPO? |
 | 7. Studi kasus GLM-5 | Seperti apa resep lengkap ketujuh tahap di satu model nyata? |
+
+## Kamus singkat
+
+Jika beberapa istilah di halaman ini terasa baru, pakai tabel ini sebagai pegangan cepat sebelum membaca lebih jauh.
+
+| Istilah | Arti sederhana |
+|---|---|
+| **Pre-training** | Tahap awal saat model membaca banyak sekali teks untuk belajar pola bahasa dan kode. |
+| **Post-training** | Tahap lanjutan memakai data sedikit tapi rapi agar model bersikap seperti asisten. |
+| **Loss & BPB** | Skor kesalahan tebakan model; makin kecil makin bagus. BPB membuatnya adil lintas cara potong teks. |
+| **Teacher forcing** | Cara latihan saat model selalu diberi kata asli sebelumnya, seperti guru yang langsung membetulkan tiap kata salah. |
+| **Document packing** | Cara menata dokumen berbagai panjang ke dalam satu kotak masukan agar tidak banyak ruang kosong. |
+| **SFT** | Latihan memakai contoh soal dan jawaban yang baik agar model belajar cara menjawab. |
+| **LoRA** | Trik melatih model dengan membekukan bobot lama dan hanya menambah catatan revisi tipis agar hemat memori. |
+| **RLHF & DPO** | Dua cara melatih sikap model memakai pasangan jawaban bagus vs buruk agar tahu apa yang harus dihindari. |
 
 ## 1. Gambaran besar: tujuh tahap training LLM
 
-Dulu setiap tugas NLP membutuhkan model terpisah: satu model untuk spam, satu untuk sentimen, satu untuk terjemahan. Semuanya dilatih dari nol, sehingga mahal dan tidak saling berbagi pengetahuan.
+Dulu, setiap tugas bahasa butuh model sendiri. Ada model khusus penyaring spam, model khusus sentimen, dan model khusus terjemahan. Semuanya dilatih dari nol, jadi biayanya mahal dan ilmunya tidak bisa dipakai ulang.
 
-LLM modern memakai *transfer learning*. Model belajar pola bahasa sekali saja lewat **pre-training** pada data yang sangat besar, lalu perilakunya dibentuk lewat **post-training** dengan data yang jauh lebih sedikit tetapi jauh lebih rapi.
+LLM modern memakai ide *transfer learning*, yaitu memindahkan ilmu dari satu latihan ke banyak tugas. Bayangkan orang belajar membaca dan menulis sekali waktu sekolah. Setelah bisa membaca, ia cukup belajar singkat untuk pekerjaan tertentu.
+
+Proses ini dibagi menjadi dua fase besar. Fase pertama adalah **pre-training**, saat model belajar pola bahasa dari teks yang sangat banyak. Fase kedua adalah **post-training**, saat perilaku model dibentuk memakai data yang jauh lebih sedikit tetapi jauh lebih rapi.
 
 ```mermaid
 flowchart LR
@@ -40,51 +59,61 @@ Dua tahap terakhir (RL reasoning dan on-policy distillation) dibahas lengkap di 
 
 ## 2. Pre-training: teacher forcing, cross-entropy, dan BPB
 
-Tujuan pre-training adalah *next-token prediction*: diberi potongan teks, model menebak token berikutnya di setiap posisi.
+Di tahap pre-training, tugas model hanya satu: membaca potongan teks, lalu menebak token berikutnya. Tugas sederhana ini diulang di setiap posisi pada triliunan token.
 
 ### Teacher forcing dan exposure bias
 
-Saat training, masukan untuk posisi berikutnya selalu token asli dari teks, bukan tebakan model sebelumnya. Cara ini disebut **teacher forcing**. Karena semua token target sudah diketahui sejak awal, tebakan untuk seluruh posisi bisa dihitung serentak dalam satu perkalian matriks besar di GPU. Causal mask ([Modul 2A](../lab/modul2a.md)) menjaga setiap token hanya melihat ke kiri agar tidak mencontek.
+Bayangkan guru les yang langsung membetulkan setiap kata salah sebelum murid membaca kata berikutnya. Di pre-training, cara ini disebut **teacher forcing**. Masukan untuk posisi berikutnya selalu diambil dari teks asli, bukan dari tebakan model sebelumnya.
 
-Kelemahannya muncul saat model dipakai (*inference*). Waktu menjawab pengguna, tidak ada teks asli: token yang baru ditebak model menjadi masukan untuk langkah berikutnya. Jika model meleset di satu token, kesalahan bisa merembet. Kesenjangan antara kondisi training dan inference ini disebut *exposure bias*, dan baru ditutup oleh metode *on-policy* di tahap 5 sampai 7.
+Untungnya sangat besar. Karena seluruh teks asli sudah ada di depan kita, GPU bisa menghitung tebakan semua posisi sekaligus dalam satu langkah besar. Causal mask ([Modul 2A](../lab/modul2a.md)) menjaga tiap posisi hanya melihat kata di kirinya, jadi model tidak bisa mencontek.
+
+Masalahnya baru muncul saat model dipakai pengguna (*inference*). Di dunia nyata, tidak ada teks kunci. Setiap kata yang ditebak model langsung menjadi masukan untuk kata berikutnya.
+
+Jika model salah di satu kata, kesalahan itu bisa merembet ke kalimat selanjutnya. Perbedaan antara suasana latihan dan suasana pakai ini disebut *exposure bias*. Masalah ini baru ditambal di tahap 5 sampai 7 lewat metode *on-policy*.
 
 ### Cross-entropy loss dan bits-per-byte (BPB)
 
-Cross-entropy loss berasal dari satu ide sederhana: cari parameter \(\theta\) yang membuat teks training paling mungkin muncul menurut model. Peluang satu kalimat adalah perkalian peluang tiap token. Agar stabil secara numerik, perkalian diubah menjadi penjumlahan lewat logaritma, dikali minus 1 supaya diminimalkan, lalu dibagi panjang sekuens \(T\):
+Bagaimana cara mengukur seberapa bagus tebakan model? Tujuannya sederhana: kita ingin model memberi peluang setinggi mungkin pada kata yang benar.
+
+Peluang satu kalimat adalah hasil kali peluang tiap katanya. Kalau kita mengalikan banyak angka di bawah 1, hasilnya cepat sekali mendekati nol dan bikin komputer kesulitan. Jadi kita pakai logaritma supaya perkalian berubah menjadi penjumlahan.
+
+Setelah itu, hasilnya dikali minus 1 supaya angka kecil berarti lebih bagus. Terakhir, kita bagi dengan jumlah token \(T\) agar skornya tidak ikut membesar hanya karena teksnya panjang:
 
 $$L_\text{CE}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t})$$
 
-Contoh angka (Rumus): jika model memberi peluang 0,5 pada token yang benar, sumbangan loss-nya \(-\ln(0{,}5) = 0{,}69\). Jika peluangnya naik ke 0,9, loss-nya turun ke 0,11. Nilai loss juga terhubung ke perplexity: \(\text{perplexity} = e^{L_\text{CE}}\). Loss 2,0 berarti perplexity sekitar 7,4, artinya model rata-rata ragu di antara ±7 token.
+Mari lihat angkanya (Rumus). Jika model memberi peluang 0,5 pada token yang benar, loss-nya adalah \(-\ln(0{,}5) = 0{,}69\). Jika model makin yakin dan memberi peluang 0,9, loss-nya turun jauh menjadi 0,11.
 
-Loss per token punya satu jebakan: nilainya bergantung pada tokenizer. Tokenizer per kata menghasilkan lebih sedikit token daripada tokenizer per huruf, sehingga tiap token lebih sulit ditebak dan loss per tokennya tampak lebih besar.
+Angka loss ini juga berkaitan langsung dengan *perplexity*, yaitu \(\text{perplexity} = e^{L_\text{CE}}\). Loss 2,0 berarti perplexity sekitar 7,4. Artinya, rata-rata model masih menimbang sekitar ±7 pilihan kata di tiap posisi.
 
-Untuk membandingkan model dengan tokenizer berbeda secara adil, dipakai **bits-per-byte (BPB)**:
+Namun, loss per token punya satu jebakan. Nilainya sangat bergantung pada cara teks dipotong (tokenizer). Tokenizer per kata menghasilkan potongan lebih sedikit daripada tokenizer per huruf, sehingga tiap potongannya lebih susah ditebak dan loss-nya tampak lebih tinggi.
+
+Agar perbandingan antar tokenizer tetap adil, kita memakai **bits-per-byte (BPB)**. Caranya, total loss dibagi jumlah byte UTF-8 teks aslinya (\(B\)), lalu satuannya diubah ke bit:
 
 $$\text{BPB} = L_\text{CE} \times \frac{1}{\ln 2} \times \frac{T}{B}$$
 
-dengan \(T\) jumlah token dan \(B\) jumlah byte UTF-8. Contoh hitungan (Rumus): teks 1.000 byte dipecah menjadi 250 token dengan loss 5,10 memberi \(\text{BPB} = 5{,}10 \times 1{,}443 \times 0{,}25 = 1{,}84\) bit per byte. Inilah metrik utama yang dipakai di seluruh halaman Lab ([Modul 1](../lab/modul1.md) sampai [Modul 7](../lab/modul7.md)).
+Contoh hitungan (Rumus): teks 1.000 byte dipotong menjadi 250 token dengan loss 5,10. Nilai BPB-nya adalah \(5{,}10 \times 1{,}443 \times 0{,}25 = 1{,}84\) bit per byte. Metrik inilah yang kita pakai di seluruh halaman Lab ([Modul 1](../lab/modul1.md) sampai [Modul 7](../lab/modul7.md)).
 
 ## 3. Data mixture, document packing, dan model collapse
 
-Ukuran model bukan satu-satunya penentu mutu. Di skala besar, komposisi dan kebersihan data sering memberi selisih yang lebih besar daripada mengganti detail arsitektur.
+Model yang lebih besar tidak otomatis lebih pintar. Pada skala besar, pilihan dan kebersihan data sering lebih menentukan daripada mengubah detail arsitektur.
 
 ### Data mixture dan batas pengulangan
 
-Korpus pre-training modern biasanya terdiri dari tiga kelompok sumber (Literatur, CME295 L3):
+Korpus pre-training modern biasanya menggabungkan tiga sumber utama (Literatur, CME295 L3):
 
 | Sumber | Isi utama | Cara kurasi |
 |---|---|---|
-| Web | Arsip halaman web seperti Common Crawl | Disaring dengan aturan heuristik dan classifier mutu; sering kali hanya ±1% data mentah yang lolos |
-| Kode | Repositori publik seperti GitHub | Perhatian khusus pada bahasa pemrograman yang jumlahnya sedikit; kode menjadi fondasi penalaran dan agent |
-| Reasoning | Buku, makalah ilmiah, forum matematika dan sains | Diutamakan teks terstruktur dengan alur logika panjang |
+| Web | Arsip halaman web seperti Common Crawl | Disaring dengan aturan sederhana dan classifier mutu; sering kali hanya ±1% data mentah yang lolos |
+| Kode | Repositori publik seperti GitHub | Bahasa pemrograman yang jarang tetap diberi porsi khusus; kode melatih alur pikir logis dan agent |
+| Reasoning | Buku, makalah ilmiah, forum matematika dan sains | Diutamakan teks rapi yang memuat langkah berpikir panjang |
 
-Untuk mengukur kontribusi data secara terpisah dari arsitektur, kerangka **DataComp-LM** menetapkan resep model yang persis sama lalu hanya mengganti dataset-nya, kemudian menguji hasilnya pada 53 tugas evaluasi (Literatur, Li dkk. 2024). Untuk menentukan rasio campuran terbaik, tim biasanya melatih banyak model kecil dengan proporsi berbeda sebelum menjalankannya di skala besar.
+Bagaimana tim riset tahu campuran data mana yang paling bagus? Kerangka **DataComp-LM** memakai resep model yang persis sama, lalu hanya menukar dataset-nya. Hasilnya lalu diuji pada 53 tugas evaluasi (Literatur, Li dkk. 2024). Di praktik, tim melatih banyak model kecil dengan rasio campuran berbeda sebelum memakai campuran terbaik untuk model besar.
 
-Bagaimana jika data terbatas? Studi Muennighoff dkk. (2023) menunjukkan bahwa mengulang data hingga ±4 epoch masih menaikkan kualitas tanpa penurunan tajam (Literatur). Pada korpus besar, data umum biasanya dibaca sekitar 1 kali, sedangkan potongan yang dinilai bermutu tinggi oleh classifier boleh diulang lebih banyak.
+Bagaimana kalau datanya terbatas? Penelitian Muennighoff dkk. (2023) menemukan bahwa mengulang data sampai ±4 epoch masih menaikkan kualitas model (Literatur). Pada korpus raksasa, teks umum biasanya dibaca sekitar 1 kali. Potongan teks yang dinilai paling bagus oleh classifier boleh diulang lebih sering.
 
 ### Document packing
 
-Model menerima blok masukan dengan panjang tetap, misalnya 4.096 token. Cara menyusun dokumen ke dalam blok ini berbeda antar tahap:
+Model menerima masukan dalam blok berukuran tetap, misalnya 4.096 token. Masalahnya, panjang tiap dokumen berbeda-beda. Ada dua cara menata dokumen ke dalam blok itu:
 
 ```mermaid
 flowchart TB
@@ -97,19 +126,25 @@ flowchart TB
   end
 ```
 
-Pada **pre-training**, dokumen disambung lalu dipotong persis sepanjang jendela konteks (*chunk-and-concatenate*). Slot terisi 100% tanpa padding, walau dokumen bisa terpotong di tengah. Pada **mid-training**, dipakai **best-fit packing**: dokumen utuh dicocokkan ke slot yang muat dan sisanya diisi padding tipis, supaya alur penalaran dokumen panjang tidak terputus.
+Pada **pre-training**, semua dokumen disambung lalu dipotong pas sepanjang jendela konteks (*chunk-and-concatenate*). Slot terisi penuh 100% tanpa ruang kosong (*padding*), walau dokumen bisa terpotong di tengah.
+
+Pada **mid-training**, caranya berubah menjadi **best-fit packing**. Dokumen utuh dimasukkan ke slot yang muat, lalu sisa ruang kecil diisi padding. Tujuannya agar alur cerita atau penalaran dokumen panjang tidak terputus di tengah jalan.
 
 ### Model collapse
 
-**Model collapse** adalah menyusutnya keragaman dan mutu model ketika ia dilatih berulang kali dari teks buatan model lain. Bayangkan memfotokopi hasil fotokopi berkali-kali: detail langka hilang lebih dulu, lalu teks mengumpul pada frasa yang itu-itu saja.
+Bayangkan Anda memfotokopi hasil fotokopi berulang kali. Lama-lama gambarnya buram dan detail halusnya hilang. Di dunia LLM, gejala yang sama disebut **model collapse**.
 
-Penyebabnya ada tiga: sampel dataset yang terbatas memangkas kasus langka (*long tail*), ketidaksempurnaan model menggeser distribusi bahasa, dan kebiasaan khas model sumber terbawa ke generasi berikutnya. Cara menahannya adalah penyaringan berlapis (heuristik dan classifier), *quality bucketing* (mengelompokkan dokumen menurut skor mutu lalu mengatur jatahnya), serta selalu mencampur data buatan manusia.
+Ini terjadi ketika model baru dilatih berulang kali memakai teks buatan model lama. Kasus-kasus langka di dunia nyata hilang duluan. Lama-kelamaan, kosakata model menyempit dan terus mengulang frasa yang itu-itu saja.
+
+Penyebabnya tiga hal: sampel data selalu terbatas, model selalu punya cacat kecil, dan kebiasaan gaya bahasa model lama ikut terbawa. Cara mencegahnya adalah menyaring data secara ketat, mengelompokkan dokumen menurut skor mutunya (*quality bucketing*), dan selalu mencampur teks tulisan manusia.
 
 ## 4. Mid-training, long-context, dan knowledge cutoff
 
 ### Mid-training
 
-Mid-training masih memakai objective menebak token berikutnya pada semua token, tetapi porsi data bermutu tinggi (kode, matematika, dan teks panjang) dinaikkan tajam. Bedanya dengan SFT ada pada bentuk data dan tujuan:
+Di tahap mid-training, model masih menebak token berikutnya pada semua posisi. Bedanya, porsi data bermutu tinggi (kode, matematika, dan bacaan panjang) dinaikkan drastis.
+
+Tahap ini berbeda dengan SFT yang datang sesudahnya:
 
 | Aspek | Mid-training | SFT |
 |---|---|---|
@@ -119,76 +154,86 @@ Mid-training masih memakai objective menebak token berikutnya pada semua token, 
 
 ### Long-context training
 
-Pre-training biasa memakai konteks relatif pendek (misalnya 4.096 token) agar hemat komputasi, karena biaya attention tumbuh kuadratik terhadap panjang sekuens ([Modul 3](../lab/modul3.md)). Padahal saat dipakai, pengguna bisa memasukkan seluruh berkas kode atau buku panjang.
+Pre-training sengaja memakai konteks pendek, misalnya 4.096 token. Alasannya biaya: hitungan attention naik kuadratik saat teks makin panjang ([Modul 3](../lab/modul3.md)). Namun saat dipakai, pengguna sering ingin memasukkan seluruh kode proyek atau satu buku sekaligus.
 
-Jika model berbasis RoPE langsung diberi teks yang lebih panjang dari saat training, sudut rotasinya jatuh di luar rentang yang dikenal dan kualitasnya merosot. Seperti yang dibuktikan di [Modul 2B](../lab/modul2b.md), metode **YaRN** merapatkan frekuensi rotasi RoPE agar jarak jauh tetap berada di rentang sudut yang aman. Setelah penyesuaian RoPE, panjang konteks dinaikkan bertahap (*curriculum learning*), misalnya 4K → 32K → 128K, memakai dokumen panjang alami (seperti buku utuh atau gabungan *issue* dan *pull request*) ditambah data sintetis yang menyisipkan fakta untuk dirujuk kembali jauh di belakang.
+Jika model berbasis RoPE tiba-tiba diberi teks jauh lebih panjang dari saat latihan, sudut putaran posisinya belum pernah ia lihat. Akibatnya mutu tebakan langsung anjlok.
+
+Solusinya sudah kita uji di [Modul 2B](../lab/modul2b.md): **YaRN** merapatkan frekuensi putaran RoPE agar jarak jauh tetap jatuh di sudut yang dikenal model. Setelah itu, panjang konteks dinaikkan bertahap (*curriculum learning*), misalnya dari 4K ke 32K lalu ke 128K. Datanya berupa dokumen panjang alami (buku utuh atau catatan proyek kode) ditambah data sintetis yang sengaja menaruh fakta jauh di awal untuk dirujuk di akhir.
 
 ### Knowledge cutoff
 
-Pengetahuan yang tertanam di bobot model berhenti pada tanggal terakhir data training (**knowledge cutoff**). Selain itu, model yang baru selesai pre-training dan mid-training belum tahu cara menjawab pertanyaan. Jika diberi pertanyaan *"Bolehkah boneka dicuci di mesin cuci?"*, ia cenderung hanya melanjutkan teks seperti ensiklopedia (*"Boneka biasanya terbuat dari bahan poliester..."*) alih-alih menjawab langsung.
+Semua ilmu di dalam bobot model berhenti di tanggal terakhir data latihannya. Tanggal batas ini disebut **knowledge cutoff**.
+
+Selain itu, model hasil pre-training dan mid-training belum mengerti konsep tanya-jawab. Jika ditanya *"Bolehkah boneka dicuci di mesin cuci?"*, ia tidak langsung menjawab ya atau tidak. Ia justru melanjutkannya seperti artikel ensiklopedia: *"Boneka biasanya terbuat dari bahan poliester..."*.
 
 ## 5. Supervised fine-tuning (SFT) dan LoRA
 
-**SFT** mengubah pelanjut teks menjadi asisten. Datanya berupa pasangan instruksi \(x\) dan jawaban ideal \(y\), mulai dari ratusan contoh untuk tugas sempit hingga jutaan contoh untuk asisten umum.
+Tahap **SFT** mengubah pelanjut teks menjadi asisten yang mau menjawab pertanyaan. Datanya berupa pasangan instruksi \(x\) dan contoh jawaban yang baik \(y\). Jumlahnya jauh lebih kecil daripada pre-training: ratusan contoh untuk tugas khusus, atau jutaan untuk asisten umum.
 
-Objective-nya tetap tebak-token-berikutnya, tetapi **loss hanya dihitung pada token jawaban** (*loss masking*). Prompt hanya berperan sebagai konteks:
+Cara melatihnya masih menebak token berikutnya. Namun ada satu aturan penting: **loss hanya dihitung pada token jawaban**. Bagian pertanyaan diabaikan dari hitungan error (*loss masking*).
+
+Contoh kecil (Rumus): misalkan ada 5 token pertanyaan dan 4 token jawaban. Hanya 4 token jawaban yang memberi koreksi ke bobot model. Kelima token pertanyaan hanya menjadi konteks, karena kita ingin model pintar menjawab, bukan pintar mengulang soal.
 
 $$L_\text{SFT}(\theta) = -\frac{1}{|y|} \sum_{t=1}^{|y|} \log p_\theta(y_t \mid x, y_{<t})$$
 
-Alasannya praktis: kita ingin model belajar menyusun jawaban, bukan belajar mengulang pertanyaan pengguna. Contoh kecil (Rumus): pada pasangan prompt 5 token dan jawaban 4 token, hanya 4 token terakhir yang menyumbang gradien; 5 token prompt di-mask dengan nilai abaikan.
-
 ### LoRA dan QLoRA
 
-Memperbarui seluruh bobot model bermiliar parameter membutuhkan memori besar dan rawan merusak pengetahuan lama. **LoRA (Low-Rank Adaptation)** membekukan bobot asli \(W_0\) (ukuran \(d \times k\)) dan hanya melatih dua matriks tipis \(B\) (\(d \times r\)) dan \(A\) (\(r \times k\)) dengan rank \(r \ll \min(d, k)\):
+Mengubah seluruh bobot model bermiliar parameter butuh memori GPU sangat besar. Selain itu, ilmu lama model bisa ikut rusak.
+
+**LoRA (Low-Rank Adaptation)** memakai jalan pintas yang rapi. Bobot asli model \(W_0\) (ukuran \(d \times k\)) dibekukan total. Sebagai gantinya, kita menempelkan dua matriks tipis \(B\) (\(d \times r\)) dan \(A\) (\(r \times k\)) dengan lebar \(r\) yang sangat kecil. Ibaratnya, daripada mencetak ulang seluruh buku, kita cukup menempelkan catatan revisi di halaman yang perlu.
 
 $$W = W_0 + \frac{\alpha}{r} B A$$
 
-Jumlah parameter yang dilatih turun dari \(d \cdot k\) menjadi \(r \cdot (d + k)\).
+Dengan cara ini, jumlah parameter yang dilatih turun dari \(d \cdot k\) menjadi \(r \cdot (d + k)\).
 
-Contoh hitungan (Rumus): satu matriks bobot berukuran \(4.096 \times 4.096\) memuat 16.777.216 parameter. Dengan \(r = 16\), LoRA hanya melatih \(16 \times (4.096 + 4.096) = 131.072\) parameter, yaitu **0,78%** dari ukuran aslinya. Satu bobot dasar \(W_0\) juga bisa dipakai bersama oleh banyak tugas, cukup menukar adapter \(B, A\) yang kecil.
+Mari hitung angkanya (Rumus). Satu matriks bobot berukuran \(4.096 \times 4.096\) berisi 16.777.216 angka. Dengan \(r = 16\), LoRA hanya melatih \(16 \times (4.096 + 4.096) = 131.072\) angka, atau cukup **0,78%** saja. Bonusnya, satu model dasar \(W_0\) bisa melayani banyak tugas sekaligus hanya dengan menukar berkas adapter \(B, A\) yang kecil.
 
-Paper LoRA awal memasangnya hanya pada matriks proyeksi attention. Temuan terbaru (*LoRA Without Regret*, Thinking Machines 2025) menyarankan memasang LoRA juga pada lapisan FFN, tempat sebagian besar parameter berada, karena kinerjanya lebih mendekati full fine-tuning (Literatur). Untuk GPU bermemori kecil, **QLoRA** mengompres \(W_0\) ke 4-bit lalu melatih adapter LoRA di atasnya.
+Awalnya, paper LoRA hanya memasang adapter di lapisan attention. Penelitian terbaru (*LoRA Without Regret*, Thinking Machines 2025) menunjukkan hasil lebih baik jika LoRA dipasang juga di lapisan FFN, tempat sebagian besar parameter berada (Literatur). Jika memori GPU masih sempit, **QLoRA** mengecilkan bobot dasar \(W_0\) ke 4-bit lalu melatih LoRA di atasnya.
 
 <div class="viz" data-viz="packing-lora"></div>
 
 !!! warning "Jebakan umum"
-    Jangan memakai SFT untuk menyuntikkan fakta yang sering berubah (seperti jadwal, harga, atau dokumen prosedur yang rutin direvisi). SFT cocok untuk mengubah format, gaya bahasa, dan alur kerja; fakta yang cepat berubah lebih tepat diambil lewat pencarian eksternal (RAG).
+    Jangan memakai SFT untuk menghafalkan fakta yang sering berubah, seperti jadwal, harga, atau aturan yang rutin direvisi. Pakai SFT untuk mengatur gaya bahasa, format, dan alur kerja. Fakta yang cepat berubah lebih tepat diambil lewat pencarian dokumen (RAG).
 
 ## 6. Preference tuning: RLHF dan DPO
 
-SFT hanya memberi contoh positif ("jawab seperti ini"), tidak pernah memberi sinyal negatif ("jangan jawab seperti ini"). Model hasil SFT bisa saja menjawab dengan format sopan tetapi isinya melenceng atau menolak membantu tanpa alasan.
+SFT punya satu kekurangan besar. Ia hanya menunjukkan contoh jawaban yang baik, tetapi tidak pernah menunjukkan contoh yang buruk. Akibatnya, model SFT bisa saja menjawab dengan gaya sopan namun isinya melantur atau menolak membantu tanpa alasan.
 
-**Preference tuning** menutup celah ini memakai data preferensi. Ada tiga cara mengumpulkannya:
+**Preference tuning** menutup celah ini dengan memberi sinyal negatif. Ada tiga bentuk data preferensi:
 
 | Bentuk | Cara penilaian | Catatan |
 |---|---|---|
-| Pointwise | Tiap jawaban diberi skor absolut (misalnya 1 sampai 5) | Sulit dijaga konsisten antar penilai manusia |
-| Pairwise | Dua jawaban dibandingkan, pilih yang lebih baik | Paling luas dipakai karena membandingkan jauh lebih mudah |
-| Listwise | Beberapa jawaban diurutkan dari terbaik ke terburuk | Informasi lebih kaya, tetapi biaya pelabelan lebih mahal |
+| Pointwise | Tiap jawaban diberi nilai absolut (misalnya 1 sampai 5) | Sulit dijaga konsisten antar penilai manusia |
+| Pairwise | Dua jawaban dibandingkan, lalu pilih yang lebih baik | Paling sering dipakai karena membandingkan jauh lebih mudah |
+| Listwise | Beberapa jawaban diurutkan dari terbaik ke terburuk | Informasinya kaya, tetapi biaya pelabelannya mahal |
 
 ### RLHF: dua tahap dengan Reward Model
 
-**RLHF (Reinforcement Learning from Human Feedback)** berjalan dalam dua tahap:
+**RLHF (Reinforcement Learning from Human Feedback)** melatih model memakai dua tahap.
 
-1. **Melatih Reward Model (RM)**: model penilai yang menerima pasangan \((x, y)\) dan mengeluarkan satu angka skor \(r_\theta(x, y)\). Pelatihannya memakai model **Bradley-Terry**, yang menyatakan peluang jawaban menang \(y_w\) mengalahkan jawaban kalah \(y_l\) bergantung pada selisih skornya lewat fungsi sigmoid \(\sigma\):
+**Tahap 1: Melatih Reward Model (RM).** Manusia tidak mungkin menilai jutaan jawaban model. Jadi kita melatih model penilai sendiri. Model ini membaca soal \(x\) dan jawaban \(y\), lalu mengeluarkan satu angka skor \(r_\theta(x, y)\).
+
+Pelatihannya memakai rumus **Bradley-Terry**. Idenya sederhana: makin besar selisih skor antara jawaban menang (\(y_w\)) dan jawaban kalah (\(y_l\)), makin yakin penilai bahwa \(y_w\) lebih baik.
 
 $$L_\text{RM}(\theta) = -\mathbb{E}_{(x, y_w, y_l)} \left[ \log \sigma\!\left(r_\theta(x, y_w) - r_\theta(x, y_l)\right) \right]$$
 
-Contoh hitungan (Rumus): jika \(r(x, y_w) - r(x, y_l) = +2\), loss-nya hanya 0,13 karena penilai sudah yakin benar. Jika selisihnya 0, loss-nya 0,69 (ragu). Jika selisihnya \(-2\) (terbalik), loss melonjak ke 2,13 sehingga bobot penilai dikoreksi kuat.
+Contoh angka (Rumus): jika selisih skornya \(+2\), loss-nya hanya 0,13 karena penilai sudah benar. Jika selisihnya 0, loss-nya 0,69 (penilai ragu). Jika selisihnya \(-2\) (penilai terbalik), loss melonjak ke 2,13 sehingga bobotnya dikoreksi keras.
 
-2. **Tahap RL**: LLM yang sedang dilatih (policy \(\pi_\theta\)) menghasilkan jawaban sendiri (*on-policy*), Reward Model yang dibekukan memberi skor, dan bobot \(\pi_\theta\) diperbarui sambil ditahan oleh **penalti KL** terhadap model referensi \(\pi_\text{ref}\) (salinan model SFT yang dibekukan):
+**Tahap 2: Tahap RL.** Sekarang giliran LLM kita (\(\pi_\theta\)) yang berlatih. Model menulis jawabannya sendiri (*on-policy*), lalu Reward Model yang dibekukan memberi nilai.
+
+Namun ada satu bahaya: model bisa mengakali penilai (**reward hacking**). Misalnya, model sengaja menulis jawaban super panjang karena tahu Reward Model suka teks panjang, padahal isinya berputar-putar. Untuk mencegahnya, kita pasang jangkar **penalti KL** agar model tidak menyimpang jauh dari salinan model SFT awalnya (\(\pi_\text{ref}\)):
 
 $$\max_\theta \; \mathbb{E}_{x, \hat{y} \sim \pi_\theta}\!\left[r(x, \hat{y})\right] - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref})$$
 
-Penalti KL mencegah **reward hacking**, yaitu saat model mencari celah di Reward Model (misalnya menulis jawaban super panjang hanya karena penilai menyukai teks panjang, padahal isinya berputar-putar).
-
 ### DPO: menyelaraskan tanpa loop RL
 
-RLHF rumit karena membutuhkan Reward Model terpisah dan loop RL yang sensitif. **DPO (Direct Preference Optimization)** mengganti reward eksplisit dengan reward implisit dari rasio peluang model terhadap model referensi, \(r_\theta(x, y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}\), lalu memasukkannya langsung ke loss Bradley-Terry:
+RLHF terkenal rumit dan mahal karena butuh Reward Model terpisah serta banyak setelan sensitif. **DPO (Direct Preference Optimization)** memotong jalur itu.
+
+Alih-alih melatih Reward Model sendiri, DPO mendefinisikan skor langsung dari seberapa jauh model sekarang lebih menyukai suatu jawaban dibanding model SFT awalnya: \(r_\theta(x, y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}\). Skor ini lalu dimasukkan langsung ke rumus Bradley-Terry:
 
 $$L_\text{DPO}(\theta) = -\mathbb{E}_{(x, y_w, y_l)} \left[ \log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_\text{ref}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_\text{ref}(y_l \mid x)}\right) \right]$$
 
-Hasilnya cukup dilatih seperti supervised learning biasa. Penurunan matematis lengkap dari objektif RLHF ke DPO dibahas di [halaman RL](rl.md).
+Hasilnya cukup dilatih seperti supervised learning biasa, tanpa loop RL. Penurunan matematis lengkap dari RLHF ke DPO dibahas di [halaman RL](rl.md).
 
 | Aspek | RLHF (PPO) | DPO |
 |---|---|---|
@@ -199,7 +244,7 @@ Hasilnya cukup dilatih seperti supervised learning biasa. Penurunan matematis le
 
 ## 7. Studi kasus resep utuh: GLM-5
 
-Untuk melihat seluruh tahap bekerja bersama, kuliah CME295 membedah laporan teknis model open-weight **GLM-5** (Literatur, CME295 L3):
+Bagaimana ketujuh tahap tadi dirangkai pada satu model sungguhan? Kuliah CME295 membedah laporan teknis model open-weight **GLM-5** sebagai contoh nyata (Literatur, CME295 L3):
 
 | Tahap | Ringkasan resep | Skala utama |
 |---|---|---|
@@ -209,7 +254,7 @@ Untuk melihat seluruh tahap bekerja bersama, kuliah CME295 membedah laporan tekn
 | RL | Tiga jalur: Reasoning RL (matematika terverifikasi), Agentic RL (memperbaiki tes kode yang gagal), dan General RL | Multi-tahap |
 | Cross-stage distillation | Distilasi terhadap checkpoint tahap sebelumnya (setelah SFT dan RL awal) agar kemampuan lama tidak hilang | Menjaga kestabilan lintas keahlian |
 
-Satu catatan kritis dari kuliah: bahkan laporan teknis yang rinci tetap tidak membuka seluruh resep penyaringan data mentahnya. Karena itu eksperimen kecil yang terukur tetap diperlukan saat meracik data sendiri.
+Satu catatan penting dari kuliah: laporan teknis yang rinci sekalipun tetap tidak membuka seluruh rahasia penyaringan data mentahnya. Jadi saat meracik data sendiri, eksperimen kecil yang terukur tetap wajib dilakukan.
 
 ## Ringkasan
 
@@ -227,13 +272,13 @@ Satu catatan kritis dari kuliah: bahkan laporan teknis yang rinci tetap tidak me
     \(\text{BPB} = 4{,}00 \times (1 / \ln 2) \times (500 / 2.000) \approx 4{,}00 \times 1{,}443 \times 0{,}25 = 1{,}44\) bit per byte (Rumus).
 
 ??? question "2. Kenapa pada SFT, loss tidak dihitung pada token prompt?"
-    Karena tujuannya melatih model menghasilkan jawaban yang baik dari sebuah instruksi, bukan melatih model meniru atau menulis ulang pertanyaan pengguna.
+    Karena kita ingin model belajar menyusun jawaban dari sebuah instruksi, bukan belajar meniru atau menulis ulang pertanyaan pengguna.
 
 ??? question "3. Satu matriks bobot berukuran 2.048 × 2.048 dipasang LoRA dengan rank r = 8. Berapa persen parameter yang dilatih dibanding matriks penuh?"
     Matriks penuh berisi \(2.048 \times 2.048 = 4.194.304\) parameter. LoRA melatih \(8 \times (2.048 + 2.048) = 32.768\) parameter, yaitu sekitar 0,78% (Rumus).
 
 ??? question "4. Apa perbedaan utama antara RLHF dan DPO dari sisi asal jawaban saat training?"
-    RLHF bersifat *on-policy* (model menghasilkan jawaban sendiri selama training lalu dinilai Reward Model), sedangkan DPO bersifat *off-policy* (hanya belajar dari pasangan jawaban menang-kalah yang sudah tetap di dataset).
+    RLHF bersifat *on-policy* (model menulis jawaban sendiri lalu dinilai Reward Model). Sebaliknya, DPO bersifat *off-policy* (model hanya belajar dari pasangan jawaban menang-kalah yang sudah ada di dataset).
 
 ## Referensi
 

@@ -1,68 +1,91 @@
 # RAG, tool calling, dan AI agents
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents), ditambah paper dan dokumentasi teknis yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
+    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents), ditambah paper dan dokumentasi teknis di [Referensi](#referensi). Teks ditulis ulang dengan bahasa sendiri.
 
-Model bahasa yang sudah dilatih dan dijalankan di server cepat tetap punya dua batas mendasar: pengetahuannya berhenti di tanggal *cutoff* data latih, dan ia hanya bisa menghasilkan teks tanpa bisa bertindak. Halaman ini membahas bagaimana kedua batas itu ditutup lewat **RAG** (mengambil dokumen relevan), **tool calling** (memanggil fungsi luar), dan **agent** (menjalankan keduanya secara berulang di dalam sebuah *harness*).
+Model bahasa yang sudah dilatih dan berjalan cepat di server tetap punya dua batas besar. Pertama, pengetahuannya berhenti di tanggal akhir data latih (*cutoff*). Kedua, ia hanya bisa membalas dengan teks dan tidak bisa melakukan aksi nyata.
+
+Halaman ini membahas cara menutup kedua batas itu. Kita memakai **RAG** untuk mengambil dokumen yang relevan, **tool calling** untuk memanggil fungsi luar, dan **agent** untuk menjalankan keduanya secara berulang di dalam sebuah *harness*.
+
+## Kamus singkat
+
+Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama di halaman ini:
+
+| Istilah | Arti sederhana untuk pemula |
+|---|---|
+| **Knowledge cutoff** | Tanggal batas akhir data latihan model. Peristiwa sesudah tanggal ini tidak diketahui model. |
+| **RAG** | *Retrieval-Augmented Generation*: mencari potongan dokumen yang cocok dulu, lalu menempelkannya ke prompt sebelum model menjawab. |
+| **Chunk & Embedding** | *Chunk* adalah potongan kecil dari dokumen panjang. *Embedding* adalah daftar angka yang mewakili makna potongan itu. |
+| **BM25 & Re-ranker** | BM25 mencari kecocokan kata persis. *Re-ranker* menilai ulang kandidat teratas agar yang paling pas naik ke urutan paling atas. |
+| **Tool calling** | Kemampuan model meminta program luar menjalankan fungsi, seperti mencari di web atau menghitung memakai kalkulator. |
+| **MCP** | *Model Context Protocol*: colokan standar agar satu konektor layanan bisa dipakai oleh banyak aplikasi AI tanpa ditulis ulang. |
+| **Prompt caching** | Menyimpan hasil baca bagian awal prompt yang selalu sama agar biaya dan waktu tunggu turun drastis. |
+| **Agent & Harness** | *Agent* adalah model yang bisa merencanakan dan bertindak berulang kali. *Harness* adalah program pembungkus yang mengatur alat, memori, dan aturan izinnya. |
 
 | Bagian | Pertanyaan |
 |---|---|
-| 1. Dua batas LLM | Kenapa kita tidak cukup menjejalkan semua dokumen ke prompt? |
-| 2. RAG dua tahap | Bagaimana mencari dokumen relevan dari jutaan potongan teks? |
+| 1. Dua batas LLM | Kenapa kita tidak langsung menempelkan semua dokumen ke prompt? |
+| 2. RAG dua tahap | Bagaimana mencari potongan teks relevan dari jutaan dokumen? |
 | 3. Metrik retrieval | Bagaimana mengukur apakah urutan hasil pencarian sudah bagus? |
-| 4. Tool calling & router | Bagaimana LLM memanggil fungsi, dan apa yang terjadi saat tool-nya banyak? |
-| 5. MCP & prompt caching | Bagaimana tool distandarkan, dan kenapa urutan isi prompt memengaruhi biaya? |
+| 4. Tool calling & router | Bagaimana LLM memanggil fungsi, dan apa masalahnya saat tool makin banyak? |
+| 5. MCP & prompt caching | Bagaimana tool distandarkan, dan kenapa urutan isi prompt mengubah biaya? |
 | 6. Agent, ReAct, & memori | Apa beda model dan harness, serta bagaimana konteks panjang diringkas? |
-| 7. Coding agents & A2A | Kenapa coding agent memakai `grep`, dan bagaimana agent saling berkomunikasi? |
+| 7. Coding agents & A2A | Kenapa coding agent memakai `grep`, dan bagaimana antar-agent saling bicara? |
 
 ## 1. Dua batas LLM dan kenapa prompt raksasa tidak cukup
 
-LLM dasar memiliki dua keterbatasan bawaan (Literatur, CME295 L6):
+LLM dasar punya dua batas bawaan (Literatur, CME295 L6):
 
-1. **Pengetahuan berhenti di tanggal cutoff:** model tidak tahu peristiwa setelah tanggal akhir data latihnya, dan tidak mengenal dokumen lokal, arsip SOP, atau basis kode privat yang tidak pernah dilihatnya.
-2. **Hanya bisa menjawab, tidak bisa bertindak:** jika diminta mengecek cuaca hari ini, menjalankan tes kode, atau membuat tiket, model hanya bisa menuliskan teks balasan.
+1. **Pengetahuan berhenti di tanggal cutoff:** model tidak tahu berita setelah masa training-nya selesai. Ia juga tidak tahu dokumen lokal, arsip SOP, atau kode privat yang belum pernah dibacanya.
+2. **Hanya bisa menjawab, tidak bisa bertindak:** kalau diminta mengecek cuaca hari ini, menjalankan tes kode, atau membuat tiket, model cuma bisa menulis teks balasan.
 
-Cara paling naif untuk batas pertama adalah memasukkan semua dokumen ke dalam prompt. Ada tiga hambatan nyata yang membuat cara ini gagal di praktik:
+Ide paling sederhana untuk batas pertama adalah menempelkan semua dokumen ke dalam prompt. Di praktik, cara ini gagal karena tiga alasan:
 
-- **Batas jendela konteks:** meski model modern mendukung hingga sekitar 1 juta token, itu tetap jauh lebih kecil daripada seluruh arsip dokumen atau basis kode besar.
-- **Mutu turun di input panjang (*context rot*):** pada uji *needle in a haystack* dan studi *Lost in the Middle* (Liu dkk. 2023), fakta yang terselip di tengah konteks panjang jauh lebih sering terlewat dibanding di awal atau akhir (Literatur).
-- **Biaya per token input:** setiap token yang dikirim dihitung dalam tagihan API atau waktu prefill di server sendiri.
+- **Batas jendela konteks:** model modern memang bisa membaca sampai sekitar 1 juta token. Namun, jumlah itu tetap terlalu kecil untuk seluruh arsip dokumen atau basis kode besar.
+- **Mutu turun saat input terlalu panjang (*context rot*):** pada uji *needle in a haystack* dan studi *Lost in the Middle* (Liu dkk. 2023), fakta yang terselip di tengah teks panjang jauh lebih sering terlewat dibanding di awal atau akhir (Literatur).
+- **Biaya per token input:** setiap token yang dikirim tetap dihitung ke tagihan API atau waktu prefill di server sendiri.
 
-Solusinya adalah memasukkan hanya potongan dokumen yang relevan dengan pertanyaan (**RAG**), dan memberi model akses ke fungsi yang bisa dieksekusi (**tool calling**).
+Karena itu, kita cukup memasukkan potongan dokumen yang benar-benar relevan (**RAG**), lalu memberi model akses ke fungsi yang bisa dijalankan (**tool calling**).
 
-## 2. RAG dua tahap: ambil kandidat murah, urutkan ulang dengan teliti
+## 2. RAG dua tahap: saring cepat dulu, urutkan teliti belakangan
 
-**RAG** (*Retrieval-Augmented Generation*) berjalan dalam tiga langkah: **Retrieve** (cari potongan dokumen relevan), **Augment** (tempelkan ke prompt dengan penanda jelas), lalu **Generate** (model menyusun jawaban dari prompt tersebut). Kualitas RAG paling banyak ditentukan oleh langkah pertama.
+**RAG** (*Retrieval-Augmented Generation*) berjalan dalam tiga langkah sederhana. Pertama, **Retrieve**: cari potongan dokumen yang relevan. Kedua, **Augment**: tempelkan potongan itu ke prompt dengan penanda yang jelas. Ketiga, **Generate**: model menulis jawaban berdasarkan prompt tersebut.
 
-### Menyiapkan knowledge base
+Bagus tidaknya sistem RAG paling banyak ditentukan oleh langkah pertama.
 
-Dokumen dipecah menjadi potongan (*chunk*) sebelum diindeks. Ada tiga pengaturan utama (Literatur, CME295 L6):
+### Menyiapkan basis pengetahuan
 
-- **Ukuran embedding:** biasanya ribuan dimensi untuk menangkap nuansa makna dokumen.
-- **Ukuran chunk:** biasanya ratusan token (misalnya 300–500 token). Chunk terlalu besar membuat prompt kembali penuh dan mengaburkan topik.
-- **Overlap antar-chunk:** sekitar 10%, agar kalimat yang terpotong di batas chunk tidak kehilangan konteksnya.
+Sebelum dicari, dokumen panjang dipotong menjadi bagian kecil (*chunk*). Ada tiga setelan penting di sini (Literatur, CME295 L6):
+
+- **Ukuran embedding:** biasanya ribuan angka per vektor agar bisa menangkap nuansa makna teks.
+- **Ukuran chunk:** biasanya beberapa ratus token, misalnya 300–500 token. Jika chunk terlalu panjang, prompt kembali penuh dan topiknya tercampur.
+- **Overlap antar-chunk:** sekitar 10%. Tujuannya supaya kalimat yang terpotong di ujung chunk tidak kehilangan sambungan konteksnya.
 
 ### Tahap 1: mencari kandidat (kejar recall)
 
-Tahap 1 menyaring ribuan sampai jutaan chunk menjadi sekitar 100 kandidat secara cepat dan murah:
+Tahap 1 bertugas menyaring ribuan sampai jutaan chunk menjadi sekitar 100 kandidat secara cepat dan murah:
 
-- **Bi-encoder (pencarian makna):** query dan setiap chunk diubah menjadi vektor secara terpisah memakai model encoder (seperti BERT). Karena vektor chunk bisa dihitung di muka dan disimpan di *vector database*, pencarian saat runtime hanya perlu meng-encode query lalu mencari tetangga terdekat (*approximate nearest neighbor*).
-- **BM25 (pencarian kata kunci persis):** embedding sering meleset pada nama unik, kode peralatan, atau nomor dokumen karena mengutamakan kemiripan makna. BM25 mencocokkan kata persis secara leksikal.
-- **Hybrid search + RRF:** menggabungkan daftar peringkat bi-encoder dan BM25 biasanya mengalahkan masing-masing metode sendiri. Cara gabung yang populer adalah **Reciprocal Rank Fusion (RRF)** (Literatur, Cormack dkk. 2009):
+- **Bi-encoder (cari berdasarkan makna):** pertanyaan dan setiap chunk diubah menjadi vektor secara terpisah oleh model encoder (seperti BERT). Vektor semua chunk cukup dihitung sekali di awal lalu disimpan di *vector database*. Saat ada pertanyaan masuk, sistem cuma perlu mengubah pertanyaan itu menjadi vektor lalu mencari tetangga terdekat (*approximate nearest neighbor*).
+- **BM25 (cari kata kunci persis):** pencarian berbasis makna sering meleset pada nama unik, kode alat, atau nomor dokumen. BM25 menutup celah ini dengan mencocokkan kata persis.
+- **Hybrid search + RRF:** menggabungkan hasil bi-encoder dan BM25 biasanya lebih bagus daripada memakai salah satunya saja. Rumus penggabungan yang populer adalah **Reciprocal Rank Fusion (RRF)** (Literatur, Cormack dkk. 2009):
 
 $$\text{skor}_{\text{RRF}}(d) = \sum_{r} \frac{1}{k + \text{peringkat}_r(d)}$$
 
-dengan nilai bawaan lazim $k = 60$.
+Nilai bawaan yang lazim dipakai adalah $k = 60$.
 
-Tiga trik tambahan yang sering menaikkan mutu Tahap 1:
+Ada tiga trik tambahan yang sering meningkatkan hasil Tahap 1:
 
-1. **HyDE (*Hypothetical Document Embeddings*):** LLM menulis jawaban rekaan pendek dari pertanyaan, lalu vektor jawaban rekaan itulah yang dibandingkan ke chunk dokumen karena gaya kalimatnya lebih serasi (Literatur, Gao dkk. 2022).
-2. **Query rewriting:** memecah pertanyaan majemuk menjadi beberapa sub-pertanyaan sebelum dicari.
-3. **Contextual Retrieval:** LLM menambahkan 1–2 kalimat konteks untuk tiap chunk berdasarkan dokumen utuhnya sebelum diindeks (dokumen utuh ditaruh di awal prompt agar hemat lewat prompt caching). Pada pengujian Anthropic (2024), kegagalan pencarian top-20 turun 35% (dari 5,7% ke 3,7%) dengan konteks pada embedding, turun 49% (ke 2,9%) bila digabung BM25, dan turun 67% jika ditambah re-ranker (Literatur).
+1. **HyDE (*Hypothetical Document Embeddings*):** LLM diminta mengarang jawaban pendek terlebih dahulu. Vektor jawaban karangan itu lalu dipakai untuk mencari chunk, karena gaya bahasanya lebih mirip dokumen asli dibanding kalimat tanya (Literatur, Gao dkk. 2022).
+2. **Query rewriting:** pertanyaan yang rumit dipecah dulu menjadi beberapa pertanyaan kecil sebelum dicari.
+3. **Contextual Retrieval:** sebelum diindeks, LLM menambahkan 1–2 kalimat penjelasan konteks ke tiap chunk berdasarkan dokumen utuhnya. Dokumen utuh ditaruh di depan prompt agar hemat lewat *prompt caching*. Pada pengujian Anthropic (2024), kegagalan pencarian top-20 turun 35% (dari 5,7% ke 3,7%) dengan cara ini, turun 49% (ke 2,9%) bila digabung BM25, dan turun 67% setelah ditambah re-ranker (Literatur).
 
-### Tahap 2: re-ranking dengan cross-encoder (kejar presisi)
+### Tahap 2: urutkan ulang dengan cross-encoder (kejar presisi)
 
-Untuk sekitar 100 kandidat hasil Tahap 1, sistem menjalankan **cross-encoder**: query dan satu chunk digabung menjadi satu masukan dengan self-attention dua arah, lalu menghasilkan skor relevansi 0–1. Karena setiap kata di query langsung "melihat" setiap kata di chunk, cross-encoder mampu membedakan detail seperti *"syal merah dan kaus kaki biru"* vs *"syal biru dan kaus kaki merah"* yang sering tertukar di bi-encoder. Harganya, skor tidak bisa dihitung di muka karena bergantung pada pasangan query dan chunk.
+Sekitar 100 kandidat dari Tahap 1 kini dinilai ulang memakai **cross-encoder**. Kali ini, pertanyaan dan satu chunk digabung menjadi satu masukan, lalu diproses bersama oleh attention dua arah untuk menghasilkan skor relevansi 0–1.
+
+Karena setiap kata di pertanyaan bisa langsung melihat setiap kata di chunk, cross-encoder jauh lebih teliti. Ia bisa membedakan *"syal merah dan kaus kaki biru"* dari *"syal biru dan kaus kaki merah"*, hal yang sering tertukar di bi-encoder.
+
+Harganya adalah kecepatan. Skor cross-encoder tidak bisa dihitung di awal karena selalu bergantung pada pasangan pertanyaan dan chunk.
 
 ```mermaid
 flowchart LR
@@ -74,127 +97,136 @@ flowchart LR
   CE --> P[Top-K chunk<br>ke prompt LLM]
 ```
 
-## 3. Mengukur mutu retrieval
+## 3. Mengukur mutu pencarian (retrieval)
 
-Sebelum memilih model embedding atau menambah re-ranker, siapkan dataset evaluasi berisi pertanyaan nyata beserta label chunk yang benar. Ada empat metrik utama pada $K$ hasil teratas (Literatur, CME295 L6):
+Jangan memilih model embedding atau re-ranker berdasarkan perasaan. Siapkan dulu kumpulan pertanyaan nyata beserta daftar chunk yang benar. Dari $K$ hasil teratas, kita mengukur empat angka utama (Literatur, CME295 L6):
 
 - **RR (*Reciprocal Rank*):** $1 / \text{peringkat dokumen relevan pertama}$.
-- **Recall@K:** proporsi dokumen relevan yang berhasil masuk $K$ teratas.
-- **Precision@K:** proporsi dokumen di $K$ teratas yang benar-benar relevan.
-- **NDCG@K (*Normalized Discounted Cumulative Gain*):** memberi bobot lebih besar untuk dokumen relevan di peringkat atas, lalu dinormalisasi terhadap urutan ideal (**IDCG@K**):
+- **Recall@K:** berapa bagian dokumen relevan yang berhasil masuk $K$ teratas.
+- **Precision@K:** berapa bagian dari $K$ hasil teratas yang memang relevan.
+- **NDCG@K (*Normalized Discounted Cumulative Gain*):** memberi nilai lebih tinggi jika dokumen relevan muncul di urutan paling atas, lalu dibandingkan dengan urutan ideal (**IDCG@K**):
 
 $$\text{DCG@K} = \sum_{i=1}^{K} \frac{\text{rel}_i}{\log_2(i + 1)}, \qquad \text{NDCG@K} = \frac{\text{DCG@K}}{\text{IDCG@K}}$$
 
 ### Contoh hitungan: dua urutan untuk pertanyaan yang sama
 
-Misalkan ada 3 chunk relevan di knowledge base dan kita evaluasi pada $K = 5$ (Rumus):
+Misalkan ada 3 chunk relevan di basis pengetahuan, dan kita mengecek $K = 5$ hasil teratas (Rumus):
 
-- **Urutan ideal (IDCG@5):** 3 relevan di peringkat 1, 2, 3 memberi $1/\log_2(2) + 1/\log_2(3) + 1/\log_2(4) = 1 + 0{,}631 + 0{,}5 = 2{,}131$.
-- **Urutan A (relevan di peringkat 1 dan 3):** $\text{DCG@5} = 1 + 0{,}5 = 1{,}500$, sehingga $\text{NDCG@5} = 1{,}500 / 2{,}131 \approx 0{,}70$ dan $\text{RR} = 1{,}0$.
-- **Urutan B (relevan di peringkat 2 dan 3):** $\text{DCG@5} = 0{,}631 + 0{,}5 = 1{,}131$, sehingga $\text{NDCG@5} = 1{,}131 / 2{,}131 \approx 0{,}53$ dan $\text{RR} = 0{,}5$.
+- **Urutan ideal (IDCG@5):** ketiga chunk relevan ada di peringkat 1, 2, dan 3. Skornya $1/\log_2(2) + 1/\log_2(3) + 1/\log_2(4) = 1 + 0{,}631 + 0{,}5 = 2{,}131$.
+- **Urutan A (relevan di peringkat 1 dan 3):** $\text{DCG@5} = 1 + 0{,}5 = 1{,}500$. Maka $\text{NDCG@5} = 1{,}500 / 2{,}131 \approx 0{,}70$ dan $\text{RR} = 1{,}0$.
+- **Urutan B (relevan di peringkat 2 dan 3):** $\text{DCG@5} = 0{,}631 + 0{,}5 = 1{,}131$. Maka $\text{NDCG@5} = 1{,}131 / 2{,}131 \approx 0{,}53$ dan $\text{RR} = 0{,}5$.
 
 | Urutan | Peringkat relevan | Recall@5 | Precision@5 | RR | NDCG@5 |
 |---|---|---|---|---|---|
 | Urutan A | 1 dan 3 | 0,67 (2/3) | 0,40 (2/5) | 1,00 | 0,70 |
 | Urutan B | 2 dan 3 | 0,67 (2/3) | 0,40 (2/5) | 0,50 | 0,53 |
 
-`Recall@5` dan `Precision@5` tidak membedakan kedua urutan, padahal Urutan A menaruh dokumen relevan paling atas. Di sinilah **NDCG@K** dan **RR** dibutuhkan.
+Lihat tabelnya: `Recall@5` dan `Precision@5` memberi skor persis sama untuk keduanya. Padahal Urutan A jauh lebih bagus karena menaruh dokumen relevan di nomor 1. Di sinilah **NDCG@K** dan **RR** berperan.
 
 <div class="viz" data-viz="rag-react"></div>
 
 ## 4. Tool calling, konflik tool, dan router
 
-Untuk pertanyaan yang butuh data waktu nyata atau aksi nyata, model diberi daftar fungsi (*tools*). Proses **tool calling** berjalan dalam tiga tahap:
+Untuk pertanyaan yang butuh data terbaru atau aksi nyata, model diberi daftar fungsi (*tools*). Proses **tool calling** berjalan dalam tiga langkah:
 
-1. **LLM memilih fungsi dan argumen:** dari daftar definisi API, model mengeluarkan nama fungsi beserta argumen JSON.
-2. **Backend menjalankan fungsi:** kode di luar LLM mengeksekusi fungsi tersebut dan mengembalikan hasil terstruktur.
-3. **LLM menyusun jawaban:** model membaca hasil fungsi lalu merangkumnya untuk pengguna.
+1. **LLM memilih fungsi dan argumen:** dari daftar definisi API, model menulis nama fungsi beserta argumen dalam format JSON.
+2. **Backend menjalankan fungsi:** kode program di luar LLM mengeksekusi fungsi itu lalu mengembalikan hasilnya.
+3. **LLM menyusun jawaban:** model membaca hasil fungsi tadi, lalu merangkumnya jadi jawaban untuk pengguna.
 
-Tiga jenis tool yang paling umum adalah pengambilan informasi waktu nyata (pencarian web, database), perhitungan atau eksekusi kode (karena prediksi token tidak andal untuk aritmetika), dan aksi (mengirim pesan, memperbarui status).
+Secara umum ada tiga jenis tool. Pertama, pencarian data waktu nyata (web, database). Kedua, hitungan atau eksekusi kode, karena menebak token kurang akurat untuk berhitung. Ketiga, aksi nyata seperti mengirim pesan atau memperbarui tiket.
 
-### Menulis dan melatih deskripsi tool
+### Menulis dan memperbaiki deskripsi tool
 
-Model hanya melihat nama fungsi, docstring, dan skema parameter (sebaiknya terstruktur dengan enum atau tipe ketat), bukan isi kode di dalamnya. Model modern sudah memiliki kemampuan umum memanggil tool sejak training, sehingga tool baru cukup dijelaskan lewat prompt. Cara paling efektif memperbaiki deskripsi tool adalah siklus **expected vs actual**: kumpulkan query nyata beserta pemanggilan tool yang diharapkan (`expected`), jalankan sistem untuk mencatat hasil nyata (`actual`), lalu perbaiki deskripsi tool pada kasus yang meleset.
+Model tidak pernah membaca isi kode di dalam fungsi. Ia hanya melihat nama fungsi, penjelasan singkat (*docstring*), dan skema argumen (sebaiknya memakai tipe ketat atau daftar pilihan tetap).
+
+Model modern sudah belajar cara memakai tool sejak training, jadi tool baru cukup dijelaskan lewat prompt. Cara paling efektif memperbaikinya adalah siklus **expected vs actual**. Kumpulkan pertanyaan nyata beserta tool yang seharusnya dipanggil (`expected`), jalankan sistem untuk mencatat hasil aslinya (`actual`), lalu perbaiki deskripsi tool pada kasus yang meleset.
 
 ### Konflik tool dan router
 
-Semakin banyak tool dimasukkan ke prompt, muncul dua masalah: **konflik antar-tool** (konflik ringan ketika dua tool sama-sama benar, atau konflik merugikan ketika salah pilih tool membuat jawaban keliru) dan **context rot** (akurasi memanggil tool turun saat konteks penuh). Solusinya adalah memakai **router** ringan di depan LLM utama untuk memilih sebagian kecil tool yang relevan berdasarkan riwayat percakapan, profil pengguna, dan pengaturan izin.
+Jika terlalu banyak tool dimasukkan sekaligus ke prompt, muncul dua masalah. Pertama adalah **konflik antar-tool**. Konflik bisa ringan (dua tool sama-sama benar) atau merugikan (salah pilih tool membuat jawaban salah).
+
+Masalah kedua adalah **context rot**: akurasi memilih tool ikut turun saat prompt makin sesak. Solusinya adalah menaruh **router** ringan di depan LLM utama. Router ini memilih sebagian kecil tool yang relevan saja berdasarkan riwayat chat, profil pengguna, dan hak akses.
 
 ## 5. MCP dan prompt caching
 
 ### Model Context Protocol (MCP)
 
-Tanpa standar bersama, setiap aplikasi LLM harus menulis ulang konektor untuk setiap layanan. **MCP** memisahkan dua pihak (Literatur, spesifikasi MCP):
+Tanpa standar bersama, tiap aplikasi LLM harus menulis ulang penghubung untuk setiap layanan luar. **MCP** memecah sistem menjadi dua pihak agar tidak kerja berulang (Literatur, spesifikasi MCP):
 
-- **MCP server:** membungkus integrasi sistem dan logika bisnis, ditulis sekali.
-- **MCP client (host):** berada di aplikasi pengguna (chatbot, IDE, atau agent) dan bisa terhubung ke banyak MCP server.
+- **MCP server:** membungkus integrasi layanan dan aturan bisnis. Cukup ditulis sekali.
+- **MCP client (host):** berada di aplikasi pengguna (chatbot, IDE, atau agent) dan bisa tersambung ke banyak MCP server sekaligus.
 
-Sebuah MCP server dapat menyediakan tiga jenis kemampuan: **Tools** (fungsi yang dipanggil model), **Prompts** (pintasan alur kerja), dan **Resources** (data atau dokumen yang dibaca klien).
+Satu MCP server dapat menyediakan tiga hal: **Tools** (fungsi yang dipanggil model), **Prompts** (pintasan alur kerja), dan **Resources** (data atau dokumen yang dibaca klien).
 
 ### Prompt caching dan aturan urutan prompt
 
-Banyak penyedia API memberi diskon sekitar 10 kali untuk token input yang dibaca dari cache, dengan masa hidup (*TTL*) umumnya 5 menit atau 1 jam. Di dokumentasi Anthropic, membaca cache berharga 0,1 kali harga input penuh (Literatur). Pada server sendiri seperti vLLM, manfaat yang sama muncul lewat *prefix caching* yang memangkas waktu prefill (TTFT).
+Banyak penyedia API memberi diskon sekitar 10 kali untuk token input yang dibaca dari cache. Masa simpan cache (*TTL*) umumnya 5 menit atau 1 jam. Di dokumentasi Anthropic, membaca cache berharga 0,1 kali harga input biasa (Literatur). Pada server sendiri seperti vLLM, trik yang sama bernama *prefix caching* dan mempercepat waktu prefill (TTFT).
 
-Syarat utamanya: **cache hanya cocok untuk awalan (*prefix*) yang sama persis**. Karena itu, bagian yang tetap (system prompt dan definisi tool) wajib diletakkan paling depan, diikuti konteks pengguna yang berubah (jam, tanggal, lokasi), baru pertanyaan pengguna di paling belakang.
+Aturan kuncinya sederhana: **cache hanya aktif jika awalan (*prefix*) prompt sama persis**. Karena itu, bagian yang selalu tetap (system prompt dan daftar tool) wajib ditaruh paling depan. Konteks yang berubah-ubah (jam, tanggal, lokasi) ditaruh di tengah, lalu pertanyaan pengguna di paling belakang.
 
-Contoh hitungan biaya untuk 1.000 request per hari dengan 3.000 token definisi tool + system prompt, 200 token konteks pengguna, dan 100 token pertanyaan, pada harga input $10 per juta token dan cache $1 per juta token (Rumus):
+Contoh hitungan biaya untuk 1.000 request per hari. Tiap request berisi 3.000 token definisi tool + system prompt, 200 token konteks pengguna, dan 100 token pertanyaan. Harga input $10 per juta token dan harga cache $1 per juta token (Rumus):
 
-- **Urutan salah (pertanyaan atau jam di depan):** tidak ada awalan yang sama, sehingga seluruh $3.300 \times 1.000 = 3{,}3$ juta token dibayar penuh = **$33 per hari**.
-- **Urutan benar (definisi tool di depan):** 3,0 juta token terbaca dari cache ($3) dan 0,3 juta token sisanya dibayar penuh ($3), total sekitar **$6 per hari** (hemat sekitar **82%**).
+- **Urutan salah (pertanyaan atau jam di depan):** tidak ada awalan yang sama. Semua $3.300 \times 1.000 = 3{,}3$ juta token dibayar penuh, jadi biayanya **$33 per hari**.
+- **Urutan benar (definisi tool di depan):** 3,0 juta token dibaca dari cache ($3) dan 0,3 juta token sisanya dibayar penuh ($3). Totalnya cuma **$6 per hari**, hemat sekitar **82%**.
 
 !!! warning "Jebakan umum"
-    Menaruh stempel waktu (*timestamp*) yang berubah setiap detik di baris pertama system prompt langsung membatalkan prompt cache untuk seluruh request berikutnya. Pindahkan informasi dinamis ke bagian belakang prompt.
+    Menaruh jam atau stempel waktu (*timestamp*) yang berubah tiap detik di baris pertama system prompt langsung merusak cache untuk semua request berikutnya. Taruh semua info yang berubah di bagian belakang prompt.
 
 ## 6. Agent, harness, loop ReAct, compaction, dan memori
 
-**Agent = Model + Harness.** Jika model adalah mesinnya, *harness* adalah seluruh badan mobil yang mengelilinginya: daftar tool, urutan eksekusi, strategi *compaction*, memori, dan aturan izin.
+**Agent = Model + Harness.** Bayangkan model sebagai mesin mobil. Maka *harness* adalah seluruh badan mobil di sekelilingnya: daftar tool, urutan kerja, cara meringkas konteks, memori, dan aturan izin.
 
-Inti kerja agent adalah loop **ReAct** (*Reason + Act*, Yao dkk. 2023):
+Jantung kerja agent adalah putaran **ReAct** (*Reason + Act*, Yao dkk. 2023):
 
-1. **Observe:** baca keadaan saat ini atau hasil tool sebelumnya.
-2. **Plan:** putuskan langkah berikutnya.
-3. **Act:** panggil tool atau jalankan aksi, lalu kembali ke *Observe* sampai tugas selesai.
+1. **Observe:** membaca keadaan saat ini atau hasil dari tool sebelumnya.
+2. **Plan:** menentukan langkah berikutnya.
+3. **Act:** memanggil tool atau menjalankan aksi, lalu kembali ke *Observe* sampai tugas beres.
 
 ### Compaction dan memori
 
-Pada tugas panjang, jendela konteks akhirnya penuh. Tiga strategi **compaction** yang biasa digabung:
+Pada tugas panjang, jendela konteks lama-kelamaan penuh. Ada tiga cara **compaction** (meringkas konteks) yang sering digabung:
 
-- **Hapus (*drop*):** buang output tool lama yang sudah tidak dipakai.
-- **Sliding window:** simpan hanya beberapa giliran percakapan terbaru.
-- **Ringkas (*summarize*):** rangkum percakapan lama ke kategori tetap (progres saat ini, batasan, sisa kerja, dan referensi file) lalu lanjutkan sesi dari ringkasan tersebut.
+- **Hapus (*drop*):** membuang output tool lama yang sudah tidak dibutuhkan lagi.
+- **Sliding window:** menyimpan beberapa giliran percakapan terakhir saja.
+- **Ringkas (*summarize*):** merangkum obrolan lama ke poin tetap (progres saat ini, batasan, sisa kerja, dan daftar file), lalu melanjutkan sesi dari ringkasan itu.
 
-Untuk **memori**, isi context window berfungsi sebagai memori jangka pendek. Memori jangka panjang lintas sesi umumnya dibangun lewat dua cara: menjalankan RAG atas riwayat percakapan lama, atau menyediakan *tool memori* khusus yang menyimpan fakta penting agar dimuat di sesi berikutnya.
+Untuk **memori**, isi jendela konteks berperan sebagai memori jangka pendek. Sementara itu, memori jangka panjang lintas sesi dibangun dengan dua cara. Pertama, menjalankan RAG atas riwayat percakapan lama. Kedua, memberi model *tool memori* khusus untuk mencatat fakta penting agar bisa dimuat lagi di sesi berikutnya.
 
 ## 7. Coding agents, sub-agent, dan protokol A2A
 
-**Coding agent** adalah bentuk agent paling matang saat ini karena terhubung langsung ke lingkungan eksekusi nyata (file, shell, dan uji unit). Beberapa pola desain utamanya (Literatur, CME295 L6):
+**Coding agent** adalah jenis agent paling matang saat ini. Alasannya jelas: ia tersambung langsung ke lingkungan nyata seperti file, terminal, dan uji unit. Beberapa pola utamanya (Literatur, CME295 L6):
 
-- **Memakai `grep`, bukan RAG klasik:** untuk kode program, nama fungsi dan simbol membutuhkan pencocokan persis; agent menebak beberapa variasi nama lalu menjalankan `grep`.
-- **Auto-approval:** model yang lebih ringan menilai apakah aksi shell atau baca file aman dijalankan otomatis tanpa mengganggu pengguna di setiap langkah.
-- **`AGENTS.md` dan Skills:** `AGENTS.md` adalah file Markdown terbuka berisi konvensi proyek dan perintah uji yang dibaca di setiap sesi; *Skills* adalah folder berisi resep prompt dan skrip untuk alur kerja berulang.
-- **Harness minimal (seperti Pi):** menjaga prompt pembungkus tetap ramping agar performa model mudah dibandingkan secara adil.
+- **Memakai `grep`, bukan RAG klasik:** di dalam kode program, nama fungsi dan variabel butuh kecocokan persis. Agent cukup menebak beberapa variasi nama lalu menjalankan `grep`.
+- **Auto-approval:** model yang lebih kecil memeriksa apakah perintah terminal atau baca file aman dijalankan otomatis, tanpa terus-menerus bertanya ke pengguna.
+- **`AGENTS.md` dan Skills:** `AGENTS.md` adalah file Markdown berisi aturan proyek dan perintah tes yang dibaca tiap sesi. *Skills* adalah folder berisi panduan prompt dan skrip untuk pekerjaan yang sering diulang.
+- **Harness minimal (seperti Pi):** menjaga prompt pembungkus tetap ringkas agar kemampuan antar-model bisa dibandingkan dengan adil.
 
-Di luar satu coding agent, ekosistem berkembang ke **computer use** (membaca tangkapan layar lalu mengklik, saat ini masih lambat dan mahal), **sub-agent** (mendelegasikan sub-tugas, tetapi tiap sub-agent membawa biaya konteks sendiri), dan **agent swarm**. Pengukuran METR (2025) mencatat bahwa durasi tugas yang mampu diselesaikan agent berlipat dua sekitar setiap 7 bulan sejak 2019 (Literatur). Untuk komunikasi antar-agent lintas sistem, protokol **A2A** (*Agent2Agent*, Linux Foundation 2025) menyediakan *agent card* yang menjelaskan kemampuan dan cara memanggil sebuah agent, melengkapi peran MCP untuk tool.
+Di luar satu coding agent, ekosistemnya terus meluas ke beberapa pola baru:
+
+- **Computer use:** agent membaca tangkapan layar lalu mengklik antarmuka langsung, tetapi saat ini masih lambat dan mahal.
+- **Sub-agent dan agent swarm:** mendelegasikan pecahan tugas ke agent lain, meski tiap sub-agent tetap membayar biaya konteks sendiri.
+- **Tren tugas makin panjang:** pengukuran METR (2025) mencatat durasi tugas yang bisa dituntaskan agent berlipat dua sekitar setiap 7 bulan sejak 2019 (Literatur).
+- **Protokol A2A (*Agent2Agent*, Linux Foundation 2025):** standar komunikasi antar-agent lintas sistem lewat *agent card* yang menjelaskan kemampuan dan cara memanggil suatu agent, melengkapi peran MCP untuk tool.
 
 ## Ringkasan
 
 | Masalah | Teknik | Manfaat utama |
 |---|---|---|
-| fakta lewat tanggal cutoff | RAG dua tahap (Hybrid + Cross-encoder) | menyuntikkan dokumen relevan tanpa memenuhi prompt |
-| mengukur mutu pencarian | NDCG@K dan RR | menghargai dokumen relevan yang muncul di peringkat atas |
+| fakta lewat tanggal cutoff | RAG dua tahap (Hybrid + Cross-encoder) | memasukkan dokumen relevan tanpa memenuhi prompt |
+| mengukur mutu pencarian | NDCG@K dan RR | menghargai dokumen relevan yang muncul di urutan atas |
 | model tidak bisa bertindak | Tool calling + Router | menjalankan fungsi luar sambil menjaga konteks tetap ramping |
 | integrasi tool berulang | MCP | server ditulis sekali, dipakai banyak aplikasi host |
 | biaya input tinggi | Prompt caching (prefix tetap di depan) | membaca cache ~10 kali lebih murah dan memangkas TTFT |
 | tugas butuh banyak langkah | Loop ReAct + Compaction + Memori | agent merencanakan, mengeksekusi, dan bertahan di tugas panjang |
-| navigasi basis kode | `grep`, `AGENTS.md`, Skills | pencarian simbol presisi dan aturan proyek konsisten |
+| navigasi basis kode | `grep`, `AGENTS.md`, Skills | pencarian simbol persis dan aturan proyek konsisten |
 
 ## Soal latihan
 
 ??? question "1. Sebutkan tiga alasan kenapa kita tidak cukup memasukkan seluruh dokumen ke dalam prompt."
-    Batas ukuran jendela konteks, penurunan mutu pada input panjang (*context rot* / *Lost in the Middle*), dan biaya (atau waktu prefill) per token input.
+    Batas ukuran jendela konteks, penurunan mutu pada input panjang (*context rot* / *Lost in the Middle*), serta biaya (atau waktu prefill) per token input.
 
 ??? question "2. Kenapa RAG tahap 1 memakai bi-encoder sedangkan tahap 2 memakai cross-encoder, bukan sebaliknya?"
-    Bi-encoder menghitung vektor chunk di muka sehingga cepat menyaring jutaan chunk menjadi ~100 kandidat. Cross-encoder lebih teliti karena query dan chunk dilihat bersama oleh attention dua arah, tetapi tidak bisa dihitung di muka sehingga hanya layak untuk jumlah kandidat kecil.
+    Bi-encoder menghitung vektor chunk di awal sehingga cepat menyaring jutaan chunk menjadi ~100 kandidat. Cross-encoder lebih teliti karena pertanyaan dan chunk dilihat bersama oleh attention dua arah, tetapi tidak bisa dihitung di awal sehingga hanya cocok untuk jumlah kandidat kecil.
 
 ??? question "3. Pada K = 3, satu-satunya chunk relevan ada di peringkat 2. Hitung RR, Recall@3, Precision@3, dan NDCG@3."
     RR = 1/2 = 0,50. Recall@3 = 1/1 = 1,00. Precision@3 = 1/3 ≈ 0,33. DCG@3 = 1/log2(3) ≈ 0,63 dan IDCG@3 = 1, sehingga NDCG@3 ≈ 0,63.
