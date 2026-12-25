@@ -19,7 +19,7 @@ Halaman ini membahas bagaimana model pelanjut teks diubah menjadi asisten yang s
 
 ## Kamus singkat
 
-Jika beberapa istilah di halaman ini terasa baru, pakai tabel ini sebagai pegangan cepat sebelum membaca lebih jauh.
+Tabel berikut merangkum istilah utama yang dipakai pada halaman ini.
 
 | Istilah | Arti sederhana |
 |---|---|
@@ -65,7 +65,7 @@ Di tahap pre-training, tugas model hanya satu: membaca potongan teks, lalu meneb
 
 Bayangkan guru les yang langsung membetulkan setiap kata salah sebelum murid membaca kata berikutnya. Di pre-training, cara ini disebut **teacher forcing**. Masukan untuk posisi berikutnya selalu diambil dari teks asli, bukan dari tebakan model sebelumnya.
 
-Untungnya sangat besar. Karena seluruh teks asli sudah ada di depan kita, GPU bisa menghitung tebakan semua posisi sekaligus dalam satu langkah besar. Causal mask ([Modul 2A](../lab/modul2a.md)) menjaga tiap posisi hanya melihat kata di kirinya, jadi model tidak bisa mencontek.
+Keuntungannya besar. Karena seluruh teks asli sudah ada di depan kita, GPU bisa menghitung tebakan semua posisi sekaligus dalam satu langkah besar. Causal mask ([Modul 2A](../lab/modul2a.md)) menjaga tiap posisi hanya melihat kata di kirinya, jadi model tidak bisa mencontek.
 
 Masalahnya baru muncul saat model dipakai pengguna (*inference*). Di dunia nyata, tidak ada teks kunci. Setiap kata yang ditebak model langsung menjadi masukan untuk kata berikutnya.
 
@@ -75,17 +75,17 @@ Jika model salah di satu kata, kesalahan itu bisa merembet ke kalimat selanjutny
 
 Bagaimana cara mengukur seberapa bagus tebakan model? Tujuannya sederhana: kita ingin model memberi peluang setinggi mungkin pada kata yang benar.
 
-Peluang satu kalimat adalah hasil kali peluang tiap katanya. Kalau kita mengalikan banyak angka di bawah 1, hasilnya cepat sekali mendekati nol dan bikin komputer kesulitan. Jadi kita pakai logaritma supaya perkalian berubah menjadi penjumlahan.
+Peluang satu kalimat adalah hasil kali peluang tiap katanya. Kalau kita mengalikan banyak angka di bawah 1, hasilnya cepat mendekati nol dan menyebabkan kesalahan presisi pada komputer. Jadi kita pakai logaritma supaya perkalian berubah menjadi penjumlahan.
 
 Setelah itu, hasilnya dikali minus 1 supaya angka kecil berarti lebih bagus. Terakhir, kita bagi dengan jumlah token \(T\) agar skornya tidak ikut membesar hanya karena teksnya panjang:
 
 $$L_\text{CE}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t})$$
 
-Mari lihat angkanya (Rumus). Jika model memberi peluang 0,5 pada token yang benar, loss-nya adalah \(-\ln(0{,}5) = 0{,}69\). Jika model makin yakin dan memberi peluang 0,9, loss-nya turun jauh menjadi 0,11.
+Contoh hitungan (Rumus): jika model memberi peluang 0,5 pada token yang benar, loss-nya adalah \(-\ln(0{,}5) = 0{,}69\). Jika model makin yakin dan memberi peluang 0,9, loss-nya turun jauh menjadi 0,11.
 
 Angka loss ini juga berkaitan langsung dengan *perplexity*, yaitu \(\text{perplexity} = e^{L_\text{CE}}\). Loss 2,0 berarti perplexity sekitar 7,4. Artinya, rata-rata model masih menimbang sekitar ±7 pilihan kata di tiap posisi.
 
-Namun, loss per token punya satu jebakan. Nilainya sangat bergantung pada cara teks dipotong (tokenizer). Tokenizer per kata menghasilkan potongan lebih sedikit daripada tokenizer per huruf, sehingga tiap potongannya lebih susah ditebak dan loss-nya tampak lebih tinggi.
+Namun, loss per token punya satu jebakan. Nilainya sangat bergantung pada cara teks dipotong (tokenizer). Tokenizer per kata menghasilkan potongan lebih sedikit daripada tokenizer per huruf, sehingga tiap potongannya lebih sulit ditebak dan loss-nya tampak lebih tinggi.
 
 Agar perbandingan antar tokenizer tetap adil, kita memakai **bits-per-byte (BPB)**. Caranya, total loss dibagi jumlah byte UTF-8 teks aslinya (\(B\)), lalu satuannya diubah ke bit:
 
@@ -180,13 +180,13 @@ $$L_\text{SFT}(\theta) = -\frac{1}{|y|} \sum_{t=1}^{|y|} \log p_\theta(y_t \mid 
 
 Mengubah seluruh bobot model bermiliar parameter butuh memori GPU sangat besar. Selain itu, ilmu lama model bisa ikut rusak.
 
-**LoRA (Low-Rank Adaptation)** memakai jalan pintas yang rapi. Bobot asli model \(W_0\) (ukuran \(d \times k\)) dibekukan total. Sebagai gantinya, kita menempelkan dua matriks tipis \(B\) (\(d \times r\)) dan \(A\) (\(r \times k\)) dengan lebar \(r\) yang sangat kecil. Ibaratnya, daripada mencetak ulang seluruh buku, kita cukup menempelkan catatan revisi di halaman yang perlu.
+**LoRA (Low-Rank Adaptation)** memakai pendekatan yang lebih hemat. Bobot asli model \(W_0\) (ukuran \(d \times k\)) dibekukan total. Sebagai gantinya, kita menambahkan dua matriks tipis \(B\) (\(d \times r\)) dan \(A\) (\(r \times k\)) dengan lebar \(r\) yang sangat kecil. Analoginya, daripada mencetak ulang seluruh buku, kita cukup menambahkan catatan revisi pada halaman yang perlu.
 
 $$W = W_0 + \frac{\alpha}{r} B A$$
 
 Dengan cara ini, jumlah parameter yang dilatih turun dari \(d \cdot k\) menjadi \(r \cdot (d + k)\).
 
-Mari hitung angkanya (Rumus). Satu matriks bobot berukuran \(4.096 \times 4.096\) berisi 16.777.216 angka. Dengan \(r = 16\), LoRA hanya melatih \(16 \times (4.096 + 4.096) = 131.072\) angka, atau cukup **0,78%** saja. Bonusnya, satu model dasar \(W_0\) bisa melayani banyak tugas sekaligus hanya dengan menukar berkas adapter \(B, A\) yang kecil.
+Contoh hitungan (Rumus): satu matriks bobot berukuran \(4.096 \times 4.096\) berisi 16.777.216 angka. Dengan \(r = 16\), LoRA hanya melatih \(16 \times (4.096 + 4.096) = 131.072\) angka, atau cukup **0,78%** saja. Keuntungan tambahannya, satu model dasar \(W_0\) bisa melayani banyak tugas sekaligus hanya dengan menukar berkas adapter \(B, A\) yang kecil.
 
 Awalnya, paper LoRA hanya memasang adapter di lapisan attention. Penelitian terbaru (*LoRA Without Regret*, Thinking Machines 2025) menunjukkan hasil lebih baik jika LoRA dipasang juga di lapisan FFN, tempat sebagian besar parameter berada (Literatur). Jika memori GPU masih sempit, **QLoRA** mengecilkan bobot dasar \(W_0\) ke 4-bit lalu melatih LoRA di atasnya.
 

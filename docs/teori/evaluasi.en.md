@@ -20,7 +20,7 @@ Before diving in, here are 8 key terms used throughout this page in plain Englis
 |---|---|
 | **Prompt** | The question or instruction you type into an AI. |
 | **Rubric** | A written grading checklist, like a teacher's guide for scoring essays. |
-| **Cohen's kappa ($\kappa$)** | A score checking whether 2 graders truly agree, rather than matching by luck. |
+| **Cohen's kappa ($\kappa$)** | A score checking whether 2 graders truly agree, rather than matching by chance. |
 | **Unit test** | A small script that automatically checks whether AI-written code runs without bugs. |
 | **LLM-as-a-Judge** | Using a stronger AI as an automated judge to grade another AI's answers. |
 | **Judge bias** | Unfair habits in an AI judge, such as always favoring the longest answer. |
@@ -48,9 +48,9 @@ There are 3 hurdles: human grading is expensive, slow, and subjective. Two peopl
 
 ### Why raw agreement percent can mislead
 
-Counting what percent of items 2 graders label the same (called $p_o$) often looks higher than it should. Imagine 90% of answers are already good. Even if 2 graders just guess "Good" randomly 90% of the time, they will still match by luck on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
+Counting what percent of items 2 graders label the same (called $p_o$) often looks higher than it should. Imagine 90% of answers are already good. Even if 2 graders guess "Good" randomly 90% of the time, they will still match by chance on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
 
-To fix that, we use **Cohen's kappa** ($\kappa$). The idea is simple: measure how often 2 graders agree ($p_o$), then subtract the part that happened purely by luck ($p_e$) (Formula, Cohen 1960):
+To fix that, we use **Cohen's kappa** ($\kappa$). The idea is simple: measure how often 2 graders agree ($p_o$), then subtract the part that happened by chance ($p_e$) (Formula, Cohen 1960):
 
 $$\kappa = \frac{p_o - p_e}{1 - p_e}$$
 
@@ -76,7 +76,7 @@ First, find how often they agreed ($p_o$). Both agreed Good on 28 items and agre
 
 $$p_o = \frac{28 + 12}{50} = \frac{40}{50} = 0.8000$$
 
-Second, find how often they would agree by pure luck ($p_e$). Rater A picked Good on 32/50 = 0.64 of items, and Rater B on 34/50 = 0.68. For Bad, the shares are 18/50 = 0.36 and 16/50 = 0.32:
+Second, find how often they would agree by chance ($p_e$). Rater A picked Good on 32/50 = 0.64 of items, and Rater B on 34/50 = 0.68. For Bad, the shares are 18/50 = 0.36 and 16/50 = 0.32:
 
 $$p_e = (0.64 \times 0.68) + (0.36 \times 0.32) = 0.4352 + 0.1152 = 0.5504$$
 
@@ -84,7 +84,7 @@ Third, plug both into Cohen's kappa:
 
 $$\kappa = \frac{0.8000 - 0.5504}{1 - 0.5504} = \frac{0.2496}{0.4496} \approx 0.5552$$
 
-At first glance they agreed on 80% of items ($p_o = 0.8000$). After removing luck, $\kappa = 0.5552$ only lands in the **moderate** band. Here is the common guide from Landis and Koch (1977) (Literature):
+At first glance they agreed on 80% of items ($p_o = 0.8000$). After adjusting for chance, $\kappa = 0.5552$ only lands in the **moderate** band. Here is the common guide from Landis and Koch (1977) (Literature):
 
 | $\kappa$ range | Agreement level |
 |---|---|
@@ -106,7 +106,7 @@ Not every task needs a human judge. When a task has a clear right answer, like r
 
 When writing code, an AI can try several times with slight randomness. The `pass@k` metric answers a simple question: if the AI gets $k$ tries, what is the chance that **at least 1** solution passes every unit test?
 
-If we only generate $k$ answers and check whether one passes, the score jumps around with luck. A steadier way is to generate $n$ answers ($n \ge k$), count how many pass ($c$), and use the unbiased formula from the Codex paper (Formula, Chen et al. 2021):
+If we only generate $k$ answers and check whether one passes, the score fluctuates with random sampling. A steadier way is to generate $n$ answers ($n \ge k$), count how many pass ($c$), and use the unbiased formula from the Codex paper (Formula, Chen et al. 2021):
 
 $$\text{pass@}k = \mathbb{E}_{\text{problem}} \left[ 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}} \right]$$
 
@@ -237,7 +237,7 @@ Suppose we compare Model A against Model B across 20 question pairs:
 - When swapped to `(B, A)` order, the judge picks A only 8 times and B 12 times.
 - In total, 6 pairs **flipped** their winner just because the display order changed.
 
-That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positions, we would wrongly think Model A crushed B (70% vs 30%). Once the 6 flaky pairs are marked as Ties, the real gap is much smaller: 8 wins for A, 6 wins for B, and 6 Ties.
+That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positions, we would wrongly conclude Model A strongly outperformed B (70% vs 30%). Once the 6 inconsistent pairs are marked as Ties, the real margin is much smaller: 8 wins for A, 6 wins for B, and 6 Ties.
 
 !!! warning "Common pitfall"
     Never use the same model both to write answers and to judge its own tuning runs. Scores can rise simply because the judge likes its own writing style, not because the answers actually got better.
@@ -251,7 +251,7 @@ In an **agent** system, the job does not end after 1 reply. The agent reads a go
 Agent evaluation therefore splits into 2 views:
 
 1. **Outcome-based evaluation:** checks whether the real job actually succeeded. In coding benchmarks like SWE-bench, graders do not care how nice the explanation sounds; they check whether the code patch passes every unit test.
-2. **Trajectory-based evaluation:** checks the path the agent took from start to finish. Two agents can both get the right answer. Yet Agent 1 might finish in 2 tool calls and 1.8 seconds, while Agent 2 wanders for 9 steps and burns 5× more tokens.
+2. **Trajectory-based evaluation:** checks the path the agent took from start to finish. Two agents can both get the right answer. Yet Agent 1 might finish in 2 tool calls and 1.8 seconds, while Agent 2 loops for 9 steps and burns 5× more tokens.
 
 4 main numbers are tracked when grading agents (Literature):
 

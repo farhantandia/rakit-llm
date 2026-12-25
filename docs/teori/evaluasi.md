@@ -20,11 +20,11 @@ Sebelum masuk ke materi, kenali dulu 8 istilah yang sering muncul di halaman ini
 |---|---|
 | **Prompt** | Perintah atau pertanyaan yang kita ketik ke AI. |
 | **Rubrik** | Daftar aturan penilaian, mirip kunci jawaban guru saat menilai esai. |
-| **Cohen's kappa ($\kappa$)** | Skor untuk mengecek apakah 2 penilai benar-benar sepakat, bukan cuma kebetulan sama. |
+| **Cohen's kappa ($\kappa$)** | Skor untuk mengecek apakah 2 penilai benar-benar sepakat, bukan hanya kebetulan sama. |
 | **Unit test** | Program kecil yang otomatis mengecek apakah kode buatan AI jalan tanpa eror. |
 | **LLM-as-a-Judge** | Cara memakai AI yang lebih pintar sebagai juri untuk menilai jawaban AI lain. |
 | **Bias penilai** | Kecenderungan juri AI yang tidak adil, misalnya selalu memilih jawaban paling panjang. |
-| **Agent (agen AI)** | AI yang tidak cuma menjawab teks, tapi bisa memakai alat (seperti kalkulator atau mesin pencari) berulang kali sampai tugas selesai. |
+| **Agent (agen AI)** | AI yang tidak hanya menjawab teks, tapi bisa memakai alat (seperti kalkulator atau mesin pencari) berulang kali sampai tugas selesai. |
 | **Benchmark** | Kumpulan soal ujian standar untuk membandingkan banyak model AI sekaligus. |
 
 | Bagian | Pertanyaan yang dijawab |
@@ -48,9 +48,9 @@ Masalahnya ada 3: penilaian manusia mahal, lambat, dan subjektif. Dua orang bisa
 
 ### Kenapa persen sepakat biasa bisa menipu
 
-Menghitung berapa persen 2 penilai memberi label sama (disebut $p_o$) sering terlihat tinggi padahal menipu. Bayangkan 90% jawaban memang sudah bagus. Jika 2 penilai asal menebak "Baik" sebanyak 90% waktu, mereka tetap akan sama secara kebetulan pada $0,9 \times 0,9 + 0,1 \times 0,1 = 82\%$ soal (Rumus).
+Menghitung berapa persen 2 penilai memberi label sama (disebut $p_o$) sering terlihat tinggi padahal menipu. Bayangkan 90% jawaban memang sudah bagus. Jika 2 penilai menebak secara acak dengan kecenderungan 90% memilih "Baik", mereka tetap akan sama secara kebetulan pada $0,9 \times 0,9 + 0,1 \times 0,1 = 82\%$ soal (Rumus).
 
-Untuk mengatasi itu, kita memakai **Cohen's kappa** ($\kappa$). Idenya sederhana: kita hitung seberapa sering 2 penilai setuju ($p_o$), lalu kurangi bagian yang cuma kebetulan ($p_e$) (Rumus, Cohen 1960):
+Untuk mengatasi itu, kita memakai **Cohen's kappa** ($\kappa$). Idenya sederhana: kita hitung seberapa sering 2 penilai setuju ($p_o$), lalu kurangi bagian yang terjadi karena kebetulan ($p_e$) (Rumus, Cohen 1960):
 
 $$\kappa = \frac{p_o - p_e}{1 - p_e}$$
 
@@ -106,17 +106,17 @@ Tidak semua soal butuh juri manusia. Jika soal punya jawaban pasti, seperti kode
 
 Saat membuat kode, AI bisa diminta mencoba beberapa kali dengan sedikit variasi. Metrik `pass@k` menjawab pertanyaan sederhana: kalau AI diberi $k$ kali kesempatan menjawab, berapa peluang **minimal 1** kodenya lolos semua *unit test*?
 
-Jika kita hanya meminta AI menulis tepat $k$ kode lalu melihat ada yang benar atau tidak, hasilnya bisa naik-turun karena hoki. Agar lebih akurat, kita minta AI membuat $n$ kode (dengan $n \ge k$), hitung berapa yang benar ($c$), lalu pakai rumus tak-bias dari paper Codex (Rumus, Chen dkk. 2021):
+Jika kita hanya meminta AI menulis tepat $k$ kode lalu melihat ada yang benar atau tidak, hasilnya bisa naik-turun karena faktor acak. Agar lebih akurat, kita minta AI membuat $n$ kode (dengan $n \ge k$), hitung berapa yang benar ($c$), lalu pakai rumus tak-bias dari paper Codex (Rumus, Chen dkk. 2021):
 
 $$\text{pass@}k = \mathbb{E}_{\text{soal}} \left[ 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}} \right]$$
 
-Logikanya gampang dipahami. Pecahan $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ adalah peluang semua $k$ kode yang kita pilih ternyata gagal semua. Jadi, $1$ dikurangi peluang gagal semua adalah peluang minimal 1 kode berhasil. Kalau jumlah kode gagal ($n - c$) lebih kecil dari $k$, mustahil semuanya gagal, maka $\text{pass@}k = 1$.
+Logikanya mudah dipahami. Pecahan $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ adalah peluang semua $k$ kode yang kita pilih ternyata gagal semua. Jadi, $1$ dikurangi peluang gagal semua adalah peluang minimal 1 kode berhasil. Kalau jumlah kode gagal ($n - c$) lebih kecil dari $k$, mustahil semuanya gagal, maka $\text{pass@}k = 1$.
 
 ### Contoh hitungan: `pass@k` saat $n = 10, c = 3$
 
 Bayangkan untuk 1 soal coding, AI membuat $n = 10$ jawaban. Ternyata $c = 3$ kode lolos tes dan $n - c = 7$ kode gagal (Rumus).
 
-Untuk `pass@1` (cuma boleh coba 1 kali):
+Untuk `pass@1` (hanya 1 kali percobaan):
 
 $$1 - \frac{\binom{7}{1}}{\binom{10}{1}} = 1 - \frac{7}{10} = 0,3000 \text{ (30,0\%)}$$
 
@@ -147,7 +147,7 @@ Kita bandingkan 1 kalimat kunci jawaban (6 kata) dengan 1 kalimat buatan AI (5 k
 - **Referensi** ($L_r = 6$ kata): `"pembangkit listrik tenaga uap memakai batubara"`
 - **Kandidat** ($L_c = 5$ kata): `"pembangkit listrik tenaga uap bersih"`
 
-Ada $m = 4$ kata yang cocok (`pembangkit`, `listrik`, `tenaga`, `uap`). Keempat kata itu nyambung rapi tanpa terputus, jadi jumlah potongannya (*chunk*) adalah 1.
+Ada $m = 4$ kata yang cocok (`pembangkit`, `listrik`, `tenaga`, `uap`). Keempat kata itu berurutan rapi tanpa terputus, jadi jumlah potongannya (*chunk*) adalah 1.
 
 Mari kita hitung satu per satu (Rumus).
 
@@ -185,11 +185,11 @@ Banyak tugas AI berada di tengah-tengah. Terlalu bebas untuk dinilai dengan hitu
 Ada 2 gaya menilai yang umum dipakai:
 
 - **Pointwise (nilai satu per satu):** juri AI membaca 1 soal dan 1 jawaban, lalu memberi skor (misalnya 1–5 atau Lulus/Gagal). Biayanya hemat, tumbuh lurus $O(M)$ sesuai jumlah model $M$. Kekurangannya, standar skor sering goyang: nilai 4 di soal susah belum tentu sama bagusnya dengan nilai 4 di soal mudah.
-- **Pairwise (adu 2 jawaban):** juri AI membaca 1 soal beserta 2 jawaban (A dan B), lalu memilih pemenangnya (A, B, atau Seri). Cara ini lebih stabil dan lebih cocok dengan selera manusia, apalagi saat bedanya tipis. Kalau kita punya kunci jawaban, keduanya bisa diberi kunci jawaban tersebut (*reference-guided*) agar juri tidak ikut tertipu fakta ngawur.
+- **Pairwise (membandingkan 2 jawaban):** juri AI membaca 1 soal beserta 2 jawaban (A dan B), lalu memilih pemenangnya (A, B, atau Seri). Cara ini lebih stabil dan lebih selaras dengan penilaian manusia, terutama saat selisih kualitasnya tipis. Jika tersedia kunci jawaban, keduanya bisa dilengkapi kunci jawaban tersebut (*reference-guided*) agar juri tidak tertipu kesalahan fakta.
 
 ### b. Menyetel juri AI (*prompt hillclimbing*) dan format JSON
 
-Juri AI jarang langsung akurat di percobaan pertama. Kita perlu melatih instruksinya pelan-pelan menggunakan data contoh dari manusia. Proses berulang ini disebut **prompt hillclimbing**:
+Juri AI jarang langsung akurat di percobaan pertama. Kita perlu menyempurnakan instruksinya secara bertahap menggunakan data contoh dari manusia. Proses berulang ini disebut **prompt hillclimbing**:
 
 ```mermaid
 flowchart LR
@@ -206,7 +206,7 @@ Alurnya terdiri dari 5 langkah:
 2. Tulis rubrik yang jelas. Suruh juri AI menuliskan alasan singkat dulu (*chain-of-thought*) sebelum memberi skor akhir.
 3. Hitung seberapa kompak keputusan juri AI dengan manusia memakai Cohen's kappa.
 4. Cek soal mana yang masih beda pendapat. Perbaiki rubrik atau tambah contoh soal, lalu ulangi sampai $\kappa$ tidak naik lagi.
-5. Terakhir, uji juri di kumpulan soal baru (*held-out test set*) yang belum pernah dilihat saat menyetel rubrik. Tujuannya agar juri tidak cuma menghafal contoh latihan.
+5. Terakhir, uji juri di kumpulan soal baru (*held-out test set*) yang belum pernah dilihat saat menyetel rubrik. Tujuannya agar juri tidak hanya menghafal contoh latihan.
 
 Agar hasil juri bisa langsung dibaca oleh program komputer tanpa eror, paksa juri menjawab dalam format baku (**structured outputs**), misalnya JSON seperti ini:
 
@@ -226,7 +226,7 @@ Juri AI punya kelemahan. Penelitian Zheng dkk. (2023) menemukan 3 kebiasaan tida
 | Jenis bias | Masalah yang terjadi | Cara mencegahnya |
 |---|---|---|
 | **Position bias (bias urutan)** | Juri cenderung memilih jawaban yang ditaruh di urutan pertama, padahal isinya kalah bagus. | **Tukar posisi (*position swapping*):** uji tiap pasangan 2 kali, `(A, B)` lalu `(B, A)`. Hitung menang hanya jika hasilnya konsisten. Kalau berubah arah, catat sebagai **Seri** dan hitung *flip rate*-nya. |
-| **Verbosity bias (bias panjang)** | Juri memberi nilai lebih tinggi pada jawaban yang panjang, berpoin rapi, dan sok yakin meski isinya berputar-putar. | Tulis larangan tegas di rubrik untuk menghukum pengulangan dan basa-basi, atau bandingkan jawaban yang panjangnya mirip. |
+| **Verbosity bias (bias panjang)** | Juri memberi nilai lebih tinggi pada jawaban yang panjang, berpoin rapi, dan terdengar meyakinkan meski isinya berputar-putar. | Tulis larangan tegas di rubrik untuk menghukum pengulangan dan basa-basi, atau bandingkan jawaban yang panjangnya mirip. |
 | **Self-enhancement bias (bias diri sendiri)** | Juri lebih menyukai jawaban buatan dirinya sendiri atau keluarga model yang sama karena gaya bahasanya mirip. | Pakai juri dari **keluarga model berbeda**, sembunyikan nama model (*blind evaluation*), atau pakai beberapa juri sekaligus lalu ambil suara terbanyak. |
 
 ### Contoh hitungan: mengecek bias urutan
@@ -235,12 +235,12 @@ Misalkan kita mengadu Model A melawan Model B pada 20 pasang pertanyaan:
 
 - Saat urutan `(A, B)`, juri memenangkan A sebanyak 14 kali dan B sebanyak 6 kali.
 - Saat urutan dibalik menjadi `(B, A)`, juri memenangkan A hanya 8 kali dan B sebanyak 12 kali.
-- Ternyata ada 6 pasang soal yang pemenangnya **berubah** cuma gara-gara posisinya ditukar.
+- Ternyata ada 6 pasang soal yang pemenangnya **berubah** hanya karena posisinya ditukar.
 
 Dari sini, **flip rate** (tingkat berubah pikiran) adalah $6 / 20 = 30\%$ (Rumus). Tanpa menukar posisi, kita bisa salah menyimpulkan Model A menang jauh (70% vs 30%). Setelah 6 kasus yang goyang dicatat sebagai Seri, hasilnya ternyata jauh lebih tipis: 8 menang A, 6 menang B, dan 6 Seri.
 
 !!! warning "Jebakan umum"
-    Jangan memakai model yang sama untuk menulis jawaban sekaligus menjadi juri eksperimennya sendiri. Skor bisa terlihat naik cuma karena juri suka gaya bahasanya sendiri, bukan karena jawabannya makin benar.
+    Jangan memakai model yang sama untuk menulis jawaban sekaligus menjadi juri eksperimennya sendiri. Skor bisa terlihat naik hanya karena juri menyukai gaya bahasanya sendiri, bukan karena jawabannya makin benar.
 
 <div class="viz" data-viz="eval-bias"></div>
 
@@ -250,8 +250,8 @@ Pada sistem **agent** (agen AI), tugasnya tidak selesai dalam 1 kali jawab. Agen
 
 Karena itu, menilai agen dibagi menjadi 2 sudut pandang:
 
-1. **Menilai hasil akhir (*outcome-based*):** mengecek apakah tugasnya benar-benar beres di dunia nyata. Pada agen coding seperti SWE-bench, yang dinilai bukan indahnya penjelasan agen, melainkan apakah kode perbaikannya lolos semua *unit test*.
-2. **Menilai jejak langkah (*trajectory-based*):** mengecek cara agen bekerja dari awal sampai akhir. Dua agen bisa sama-sama menjawab benar. Namun, Agen 1 cuma butuh 2 kali panggil alat dalam 1,8 detik, sedangkan Agen 2 muter-muter 9 langkah dan menghabiskan 5× lebih banyak token.
+1. **Menilai hasil akhir (*outcome-based*):** mengecek apakah tugasnya benar-benar tuntas di dunia nyata. Pada agen coding seperti SWE-bench, yang dinilai bukan indahnya penjelasan agen, melainkan apakah kode perbaikannya lolos semua *unit test*.
+2. **Menilai jejak langkah (*trajectory-based*):** mengecek cara agen bekerja dari awal sampai akhir. Dua agen bisa sama-sama menjawab benar. Namun, Agen 1 hanya butuh 2 kali panggil alat dalam 1,8 detik, sedangkan Agen 2 berputar-putar selama 9 langkah dan menghabiskan 5× lebih banyak token.
 
 Ada 4 ukuran utama yang biasa dicatat saat menilai agen (Literatur):
 

@@ -14,9 +14,9 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 | Istilah | Arti sederhana untuk pemula |
 |---|---|
 | **GPU & VRAM (HBM)** | Cip pengolah grafis tempat LLM berjalan. VRAM (atau HBM) adalah gudang memori utamanya yang besar. |
-| **SRAM** | Memori supercepat di dalam cip GPU, tetapi kapasitasnya sangat kecil (seperti meja kerja di depan koki). |
+| **SRAM** | Memori berkecepatan tinggi di dalam cip GPU, tetapi kapasitasnya sangat kecil (memori kerja langsung di samping unit hitung). |
 | **Bandwidth memori** | Lebar jalan untuk memindahkan data dari memori ke mesin hitung GPU setiap detik. |
-| **Prefill & Decode** | Dua fase menjawab: *prefill* membaca seluruh pertanyaanmu sekaligus, lalu *decode* menulis jawaban satu kata demi satu kata. |
+| **Prefill & Decode** | Dua fase menjawab: *prefill* membaca seluruh pertanyaan sekaligus, lalu *decode* menulis jawaban satu kata demi satu kata. |
 | **KV cache** | Catatan simpanan untuk kata-kata lama supaya GPU tidak perlu menghitung ulang saat menulis kata baru. |
 | **Batching** | Melayani beberapa pengguna sekaligus dalam satu kali baca bobot model agar GPU tidak menganggur. |
 | **Speculative decoding** | Trik memakai model kecil untuk menebak cepat, lalu model besar memeriksa banyak tebakan sekaligus. |
@@ -35,7 +35,7 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 
 ## 1. Roofline: menunggu memori atau sibuk menghitung
 
-Bayangkan seorang koki yang tangannya sangat cepat memotong sayur. Jika bahan makanan diantar terlalu pelan dari gudang, koki itu tetap banyak menganggur. GPU bekerja persis seperti itu.
+Kecepatan mesin hitung GPU sangat tinggi. Namun, unit hitung tetap akan menunggu jika data datang terlalu lambat dari memori utama.
 
 Dari lembar spesifikasi GPU, cukup lihat tiga angka utama:
 
@@ -55,15 +55,15 @@ Untuk RTX 4050, hitungannya 21,2 TFLOPS / 192 GB/s ≈ 110 operasi per byte (Rum
 
 Jika sebuah tugas berada di bawah titik belok, tugas itu disebut **memory-bound**. Artinya, GPU lebih banyak menunggu data masuk. Mempercepat mesin hitung tidak akan menolong; yang menolong adalah mengurangi jumlah byte yang dibaca.
 
-Mari lihat contoh nyata: menghasilkan 1 token dengan batch 1. Tiap angka bobot bf16 berukuran 2 byte. Bobot itu dibaca dari memori lalu hanya dipakai untuk 2 hitungan (1 perkalian dan 1 penjumlahan).
+Contoh nyata: menghasilkan 1 token dengan batch 1. Tiap angka bobot bf16 berukuran 2 byte. Bobot itu dibaca dari memori lalu hanya dipakai untuk 2 hitungan (1 perkalian dan 1 penjumlahan).
 
-Artinya, intensitasnya cuma 1 operasi per byte. Di H100, GPU hanya memakai sekitar 1/295 ≈ 0,3% dari kemampuan hitungnya (Rumus). Sisanya habis untuk menunggu memori.
+Artinya, intensitasnya hanya 1 operasi per byte. Di H100, GPU hanya memakai sekitar 1/295 ≈ 0,3% dari kemampuan hitungnya (Rumus). Sisanya habis untuk menunggu memori.
 
 <div class="viz" data-viz="roofline"></div>
 
 ## 2. Prefill, decode, dan metrik latensi
 
-Saat kamu mengirim pesan ke LLM, server mengerjakannya dalam dua tahap yang sifatnya bertolak belakang. Tahap pertama adalah **prefill** (membaca seluruh prompt sekaligus). Tahap kedua adalah **decode** (menulis jawaban satu token demi satu token).
+Saat sebuah prompt dikirim ke LLM, server mengerjakannya dalam dua tahap yang sifatnya bertolak belakang. Tahap pertama adalah **prefill** (membaca seluruh prompt sekaligus). Tahap kedua adalah **decode** (menulis jawaban satu token demi satu token).
 
 Total waktu tunggu satu request mengikuti rumus ini:
 
@@ -152,9 +152,9 @@ Berikut contoh online softmax untuk skor [2, 5, 1] dan nilai v [10, 20, 30] yang
 
 Jika kita hitung dengan softmax biasa, bobotnya adalah [0,0466; 0,9362; 0,0171]. Bobot itu dikalikan v juga memberi hasil 19,7054. Artinya, hasil FlashAttention sama persis, bukan perkiraan. Karena skor selalu dikurangi m sebelum dipangkatkan, nilai eksponensial selalu ≤ 1 sehingga aman dari overflow.
 
-FlashAttention memang menambah sedikit hitungan, tetapi memangkas bolak-balik memori jauh lebih banyak. Di paper FlashAttention untuk GPT-2 medium pada A100, jumlah hitungan naik dari 66,6 ke 75,2 GFLOPs. Namun, lalu lintas HBM anjlok dari 40,3 GB menjadi 4,4 GB, dan waktunya turun dari 41,7 ms menjadi 7,3 ms (Literatur).
+FlashAttention memang menambah sedikit hitungan, tetapi memangkas lalu lintas memori jauh lebih banyak. Di paper FlashAttention untuk GPT-2 medium pada A100, jumlah hitungan naik dari 66,6 ke 75,2 GFLOPs. Namun, lalu lintas HBM anjlok dari 40,3 GB menjadi 4,4 GB, dan waktunya turun dari 41,7 ms menjadi 7,3 ms (Literatur).
 
-Di lab Modul 3 pada T = 2.048, attention manual butuh 112,44 ms dan 3.149 MB. Dengan FlashAttention, waktunya turun menjadi 6,53 ms dan memorinya cuma 169 MB (Terukur).
+Di lab Modul 3 pada T = 2.048, attention manual butuh 112,44 ms dan 3.149 MB. Dengan FlashAttention, waktunya turun menjadi 6,53 ms dan memorinya hanya 169 MB (Terukur).
 
 Versi-versi berikutnya makin mengoptimalkan hardware GPU. FlashAttention-2 membagi kerja antar unit GPU lebih merata dan memparalelkan sepanjang urutan token, sehingga sekitar 2 kali lebih cepat dari versi pertama. FlashAttention-3 memanfaatkan fitur asinkron dan FP8 di GPU Hopper, lalu FlashAttention-4 disetel khusus untuk arsitektur Blackwell (Literatur).
 
@@ -178,14 +178,14 @@ Saat decode dengan batch kecil, GPU banyak menganggur karena *memory-bound*. Mem
 
 **Speculative decoding** memanfaatkan ruang kosong ini dengan memasangkan dua model:
 
-1. **Drafting (menebak cepat):** model kecil yang gesit (Draft $D$, misalnya 0,5B) menebak $K$ token berikutnya satu per satu (misalnya $K = 4$ atau $5$).
+1. **Drafting (menebak cepat):** model kecil yang cepat (Draft $D$, misalnya 0,5B) menebak $K$ token berikutnya satu per satu (misalnya $K = 4$ atau $5$).
 2. **Verifikasi serentak:** model besar (Target $T$, misalnya 32B) memeriksa semua $K$ tebakan sekaligus dalam 1 kali forward pass. Hasilnya adalah distribusi peluang $T_1, \dots, T_{K+1}$.
 3. **Modified rejection sampling:** setiap tebakan dicek dari kiri ke kanan dengan aturan khusus. Aturan ini menjamin distribusi output **100% sama persis (lossless)** dengan sampling langsung dari model Target $T$ (Literatur, Leviathan dkk. 2023; Chen dkk. 2023):
    - Jika $T_i(x) \ge D_i(x)$, token $x$ langsung diterima (peluang terima = 1).
    - Jika $T_i(x) < D_i(x)$, token $x$ diterima dengan peluang $T_i(x) / D_i(x)$.
    - Jika ditolak, buang $x$ beserta semua tebakan setelahnya. Ambil 1 token pengganti dari selisih positif $[T_i - D_i]_+$ yang dinormalisasi: $\max(0, T_i(v) - D_i(v)) / Z$.
 
-Mari buktikan lewat contoh kecil. Misalkan kosakata cuma berisi 2 kata: `bear` dan `cat`. Model Draft memberi peluang $D = (0{,}80;\; 0{,}20)$ dan Target memberi $T = (0{,}50;\; 0{,}50)$ (Rumus):
+Contoh pembuktian numerik berikut memperlihatkan mekanismenya. Misalkan kosakata hanya berisi 2 kata: `bear` dan `cat`. Model Draft memberi peluang $D = (0{,}80;\; 0{,}20)$ dan Target memberi $T = (0{,}50;\; 0{,}50)$ (Rumus):
 
 - **Peluang `bear` keluar:** Draft memilih `bear` dengan peluang 0,80. Karena $T(0{,}50) < D(0{,}80)$, kata ini lolos dengan peluang $0{,}50 / 0{,}80 = 0{,}625$. Peluang diterima menjadi $0{,}80 \times 0{,}625 = 0{,}50$. Jika ditolak (peluang $0{,}80 \times 0{,}375 = 0{,}30$), nilai selisih $[T - D]_+$ untuk `bear` adalah $\max(0,\; 0{,}50 - 0{,}80) = 0$. Jadi total $P(\text{bear}) = 0{,}50$, sama persis dengan $T(\text{bear})$.
 - **Peluang `cat` keluar:** Draft memilih `cat` (0,20) dan langsung diterima karena $T(0{,}50) \ge D(0{,}20)$. Lalu setiap kali `bear` ditolak (0,30), distribusi pengganti $[T - D]_+ = (0;\; 0{,}30)$ dinormalisasi menjadi $(0;\; 1{,}0)$, sehingga penggantinya pasti `cat`. Total $P(\text{cat}) = 0{,}20 + 0{,}30 = 0{,}50$, sama persis dengan $T(\text{cat})$.
@@ -202,7 +202,7 @@ Kelemahan DP biasa adalah boros memori: seluruh isi model diduplikasi di setiap 
 
 **ZeRO** (*Zero Redundancy Optimizer* di DeepSpeed, atau **FSDP** di PyTorch) menghilangkan duplikasi itu (Literatur, Rajbhandari dkk. 2020). Alih-alih menyalin semuanya, ZeRO memecah (*sharding*) data training ke $N$ GPU secara bertahap.
 
-Mari hitung kebutuhan memorinya. Pada training mixed-precision BF16 dengan AdamW, tiap 1 parameter memakai **16 byte** sebelum aktivasi. Rinciannya: 2 byte untuk bobot BF16, 2 byte untuk gradien BF16, dan 12 byte untuk status optimizer FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
+Berikut rincian kebutuhan memorinya. Pada training mixed-precision BF16 dengan AdamW, tiap 1 parameter memakai **16 byte** sebelum aktivasi. Rinciannya: 2 byte untuk bobot BF16, 2 byte untuk gradien BF16, dan 12 byte untuk status optimizer FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
 
 Berikut perbandingan memori untuk model **7B parameter** (total 112 GB) pada **8 GPU** (Rumus):
 

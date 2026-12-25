@@ -27,7 +27,7 @@ Sebelum masuk ke materi, kenali dulu 8 istilah yang sering muncul di halaman ini
 
 | Bagian | Pertanyaan yang dijawab |
 |---|---|
-| 1. Batasan autoregressive (AR) | Kenapa menulis 1 token per langkah bikin AI lambat dan kaku? |
+| 1. Batasan autoregressive (AR) | Kenapa menulis 1 token per langkah membuat AI lambat dan kaku? |
 | 2. Difusi gambar vs difusi teks | Kenapa AI gambar memakai bintik acak, tapi AI teks memakai `[MASK]`? |
 | 3. Masked Diffusion LM | Bagaimana cara kerja menutup teks dan menebaknya kembali? |
 | 4. Rumus ELBO dan bobot 1/t | Kenapa rumus latihan difusi punya pengali $1/t$? |
@@ -43,8 +43,8 @@ $$p_\theta(x_1, \dots, x_T) = \prod_{i=1}^{T} p_\theta(x_i \mid x_1, \dots, x_{i
 Cara ini rapi dan sangat stabil saat dilatih. Namun, di balik kesuksesannya ada 4 batasan bawaan:
 
 1. **Harus antre satu per satu ($O(T)$):** untuk menulis 256 token, model AR wajib menghitung 256 kali secara berurutan. Token ke-100 belum bisa dihitung sebelum token ke-99 selesai dipilih.
-2. **Terhambat lalu lintas memori (*memory-bound*):** saat melayani 1 pengguna (`batch_size=1`), tiap langkah cuma memproses 1 token baru. Namun GPU tetap harus membaca seluruh bobot model dan seluruh KV cache dari memori. Di Modul 7, AR Modern GPT hanya melaju 254,4 `tok/s` pada `batch=1`, jauh di bawah 3.665 `tok/s` pada `batch=16` (Terukur).
-3. **Kaku kiri ke kanan:** begitu kata awal sudah keluar, model AR tidak bisa mundur untuk meralatnya. Model juga canggung saat disuruh mengisi kata yang bolong di tengah kalimat (*infilling*) karena ia dilarang melihat teks di sebelah kanan.
+2. **Terhambat lalu lintas memori (*memory-bound*):** saat melayani 1 pengguna (`batch_size=1`), tiap langkah hanya memproses 1 token baru. Namun GPU tetap harus membaca seluruh bobot model dan seluruh KV cache dari memori. Di Modul 7, AR Modern GPT hanya melaju 254,4 `tok/s` pada `batch=1`, jauh di bawah 3.665 `tok/s` pada `batch=16` (Terukur).
+3. **Kaku kiri ke kanan:** begitu kata awal sudah keluar, model AR tidak bisa mundur untuk meralatnya. Model juga canggung saat diminta mengisi bagian kosong di tengah kalimat (*infilling*) karena ia dilarang melihat teks di sebelah kanan.
 4. **Kutukan terbalik (*reversal curse*):** karena informasi selalu mengalir 1 arah, model AR yang hafal "A adalah B" sering gagal saat ditanya balik "B adalah A" (Literatur).
 
 ### Contoh hitungan: jumlah putaran untuk 256 token
@@ -61,11 +61,11 @@ Bayangkan kita ingin menulis teks sepanjang $T = 256$ token (Rumus):
 Dengan $S = 32$ langkah, jumlah *forward pass* turun 8× dibanding AR. Meski begitu, tiap langkah difusi global menghitung seluruh panjang kalimat tanpa KV cache. Jadi kecepatan nyatanya tetap bergantung pada panjang teks, ukuran batch, dan kekuatan GPU.
 
 !!! warning "Jebakan umum"
-    Banyak pemula mengira **KV cache** membuat model AR menulis banyak kata sekaligus. Itu keliru. KV cache cuma menghemat hitungan kata-kata lama. Model AR tetap wajib menyelesaikan 1 token sebelum mulai menghitung token berikutnya.
+    Banyak pemula mengira **KV cache** membuat model AR menulis banyak kata sekaligus. Itu keliru. KV cache hanya menghemat hitungan kata-kata lama. Model AR tetap wajib menyelesaikan 1 token sebelum mulai menghitung token berikutnya.
 
 ## 2. Difusi gambar (kontinu) vs difusi teks (diskret)
 
-Pada AI gambar (seperti Stable Diffusion), proses difusi berjalan mulus di angka desimal (kontinu). Warna piksel adalah angka yang bisa digeser sedikit demi sedikit. Menambahkan bintik acak (*Gaussian noise*) membuat gambar agak buram, lalu lama-lama jadi semut TV acak. AI lalu belajar menjernihkannya kembali.
+Pada AI gambar (seperti Stable Diffusion), proses difusi berjalan mulus di angka desimal (kontinu). Warna piksel adalah angka yang bisa digeser sedikit demi sedikit. Menambahkan derau acak (*Gaussian noise*) membuat gambar agak buram, lalu lama-lama menjadi derau acak murni. AI lalu belajar menjernihkannya kembali.
 
 Cara bintik acak itu tidak cocok untuk teks karena 3 alasan:
 
@@ -79,7 +79,7 @@ Solusinya adalah **Discrete Diffusion** (difusi diskret), khususnya versi **Mask
 |---|---|---|
 | Jenis data | Angka kontinu ($\mathbb{R}^d$) | Nomor token diskret (kamus ukuran $V + 1$) |
 | Cara merusak | Tambah bintik Gaussian $\mathcal{N}(0, I)$ | Ganti sebagian token menjadi `[MASK]` |
-| Kondisi akhir ($t = 1$) | Semut acak murni | Semua posisi berisi `[MASK]` |
+| Kondisi akhir ($t = 1$) | Derau acak murni | Semua posisi berisi `[MASK]` |
 | Tugas AI | Menebak noise $\epsilon_\theta$ atau gambar asli $x_0$ | Menebak token asli $p_\theta(x_0 \mid x_t)$ |
 
 !!! warning "Jebakan umum"
@@ -128,7 +128,7 @@ Cara ini sudah terbukti berhasil di riset dan produk besar (Literatur):
 
 Di model AR, kita bisa menghitung skor kesalahan (*loss*) $-\log p_\theta(x_0)$ secara persis dalam 1 langkah. Di model difusi, 1 kalimat bisa terbentuk dari jutaan urutan pembukaan `[MASK]` yang berbeda. Menghitung semua kemungkinan urutan itu mustahil dilakukan langsung.
 
-Sebagai gantinya, kita melatih model memakai **ELBO** (*Evidence Lower Bound*). Gampangnya, ELBO adalah batas aman yang memastikan jika skor ini turun, kualitas teks model ikut membaik.
+Sebagai gantinya, kita melatih model memakai **ELBO** (*Evidence Lower Bound*). Singkatnya, ELBO adalah batas aman yang memastikan jika skor ini turun, kualitas teks model ikut membaik.
 
 ### Dari ELBO menjadi cross-entropy berbobot $1/t$
 
@@ -145,7 +145,7 @@ $$-\log p_\theta(x_0) \le \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdo
 Bayangkan 2 situasi latihan yang berbeda:
 
 - Saat $t = 0,8$, sekitar 80% kata ditutup `[MASK]`. Banyak kata yang dihitung kesalahannya, sehingga pengali $1 / 0,8 = 1,25$ dibuat kecil.
-- Saat $t = 0,1$, cuma 10% kata yang ditutup `[MASK]`. Sedikit kata yang dihitung, jadi pengali $1 / 0,1 = 10$ memperbesar bobotnya agar kontribusi tiap tingkat $t$ tetap adil.
+- Saat $t = 0,1$, hanya 10% kata yang ditutup `[MASK]`. Sedikit kata yang dihitung, jadi pengali $1 / 0,1 = 10$ memperbesar bobotnya agar kontribusi tiap tingkat $t$ tetap adil.
 
 Secara hitungan, peluang tiap posisi $i$ masuk ke penjumlahan adalah tepat $t$. Saat dikali $1/t$, rata-rata bobot tiap posisi pas menjadi $t \times \frac{1}{t} = 1$.
 
@@ -218,7 +218,7 @@ Pada tiap langkah dari $t$ ke $s = t - \Delta t$:
 
 ### Kenapa perlu *remasking*?
 
-Saat banyak kata ditebak serentak dalam 1 putaran, dua kata bersebelahan bisa saling tidak nyambung karena belum melihat pilihan satu sama lain. **Remasking** menyaring tebakan yang masih lemah agar bisa diperbaiki di putaran berikutnya:
+Saat banyak kata ditebak serentak dalam 1 putaran, dua kata bersebelahan bisa saling bertabrakan secara tata bahasa karena belum melihat pilihan satu sama lain. **Remasking** menyaring tebakan yang masih lemah agar bisa diperbaiki di putaran berikutnya:
 
 - **Random remasking:** sebagian tebakan ditutup balik secara acak dengan peluang $s / t$. Cara ini sederhana, tapi sering tidak sengaja mengunci kata yang sebenarnya masih ragu-ragu.
 - **Low-confidence remasking (dipakai di LLaDA):** untuk tiap `[MASK]`, cek seberapa yakin model lewat skor probabilitasnya $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Kunci hanya $k$ kata dengan skor $c_i$ tertinggi, lalu tutup balik sisanya. Kata yang tadinya ragu-ragu akan ditebak ulang nanti setelah kata di sekitarnya terbuka (Literatur).
@@ -247,7 +247,7 @@ Difusi penuh juga punya 2 kekurangan praktis: panjang teks $L$ harus ditentukan 
 Saat $L' = 1$, Block Diffusion persis sama dengan GPT biasa. Saat $L' = L$, ia persis sama dengan Masked Diffusion penuh.
 
 !!! warning "Jebakan umum"
-    Jangan kira $S = 16$ langkah difusi penuh otomatis 16× lebih cepat dari AR untuk 256 token. Model AR memakai KV cache sehingga tiap langkah cuma menghitung 1 token baru ($O(T)$), sedangkan difusi penuh menghitung ulang seluruh $L$ token di tiap langkah ($O(L^2)$). Di teks panjang dan batch 1, kecepatan tinggi baru terasa lewat Block Diffusion atau jumlah langkah $S$ yang kecil.
+    Jangan berasumsi $S = 16$ langkah difusi penuh otomatis 16× lebih cepat dari AR untuk 256 token. Model AR memakai KV cache sehingga tiap langkah hanya menghitung 1 token baru ($O(T)$), sedangkan difusi penuh menghitung ulang seluruh $L$ token di tiap langkah ($O(L^2)$). Di teks panjang dan batch 1, kecepatan tinggi baru terasa lewat Block Diffusion atau jumlah langkah $S$ yang kecil.
 
 ## Ringkasan
 

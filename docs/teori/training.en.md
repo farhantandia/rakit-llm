@@ -19,7 +19,7 @@ This page explains how a text completer becomes a working assistant. The process
 
 ## Quick glossary
 
-If some terms on this page feel new, keep this quick table handy before diving in.
+The table below summarizes the key terms used on this page.
 
 | Term | Plain-English meaning |
 |---|---|
@@ -81,7 +81,7 @@ Next, we multiply by minus 1 so a smaller number means a better score. Finally, 
 
 $$L_\text{CE}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t})$$
 
-Let us check the numbers (Formula). If the model gives probability 0.5 to the true token, the loss is \(-\ln(0.5) = 0.69\). When the model grows more confident at 0.9, the loss drops to 0.11.
+Worked example (Formula): if the model gives probability 0.5 to the true token, the loss is \(-\ln(0.5) = 0.69\). When the model grows more confident at 0.9, the loss drops to 0.11.
 
 This loss also maps straight to *perplexity*, defined as \(\text{perplexity} = e^{L_\text{CE}}\). A loss of 2.0 means a perplexity around 7.4. That means the model is effectively torn among roughly ±7 word choices at each step.
 
@@ -180,13 +180,13 @@ $$L_\text{SFT}(\theta) = -\frac{1}{|y|} \sum_{t=1}^{|y|} \log p_\theta(y_t \mid 
 
 Updating every weight in a multi-billion-parameter model takes huge GPU memory. It can also damage prior knowledge.
 
-**LoRA (Low-Rank Adaptation)** takes a neat shortcut. The original weights \(W_0\) (size \(d \times k\)) stay completely frozen. Instead, we attach two thin matrices \(B\) (\(d \times r\)) and \(A\) (\(r \times k\)) with a very small width \(r\). Think of sticking revision notes onto a few pages instead of reprinting the entire book.
+**LoRA (Low-Rank Adaptation)** takes a more efficient approach. The original weights \(W_0\) (size \(d \times k\)) stay completely frozen. Instead, we attach two thin matrices \(B\) (\(d \times r\)) and \(A\) (\(r \times k\)) with a very small width \(r\). As an analogy, instead of reprinting an entire book, we add revision notes only to the pages that need changes.
 
 $$W = W_0 + \frac{\alpha}{r} B A$$
 
 Trainable parameters drop from \(d \cdot k\) down to \(r \cdot (d + k)\).
 
-Let us check the numbers (Formula). One \(4,096 \times 4,096\) weight matrix holds 16,777,216 numbers. With \(r = 16\), LoRA trains only \(16 \times (4,096 + 4,096) = 131,072\) numbers, or just **0.78%**. As a bonus, one shared base model \(W_0\) can serve many tasks by swapping tiny \(B, A\) adapter files.
+Worked example (Formula): one \(4,096 \times 4,096\) weight matrix holds 16,777,216 numbers. With \(r = 16\), LoRA trains only \(16 \times (4,096 + 4,096) = 131,072\) numbers, or just **0.78%**. In addition, one shared base model \(W_0\) can serve many tasks by swapping tiny \(B, A\) adapter files.
 
 The original LoRA paper attached adapters only to attention layers. Recent work (*LoRA Without Regret*, Thinking Machines 2025) shows stronger results when LoRA is also placed on FFN layers, where most parameters live (Literature). If GPU memory is still tight, **QLoRA** shrinks \(W_0\) to 4-bit and trains LoRA on top.
 

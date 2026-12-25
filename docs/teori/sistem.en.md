@@ -14,9 +14,9 @@ New to GPU hardware and LLM systems? Here are plain-English meanings for eight t
 | Term | Plain meaning for beginners |
 |---|---|
 | **GPU & VRAM (HBM)** | The graphics chip where an LLM runs. VRAM (or HBM) is its large main memory warehouse. |
-| **SRAM** | Ultra-fast memory inside the GPU chip, but very small (like the cutting board right in front of a chef). |
+| **SRAM** | High-speed memory inside the GPU chip, with very small capacity (working memory right next to the compute units). |
 | **Memory bandwidth** | How wide the road is for moving data from memory to the GPU's math units each second. |
-| **Prefill & Decode** | Two phases of answering: *prefill* reads your whole prompt at once, then *decode* writes the reply word by word. |
+| **Prefill & Decode** | Two phases of answering: *prefill* reads the whole prompt at once, then *decode* writes the reply word by word. |
 | **KV cache** | Saved notes from earlier words so the GPU does not have to redo old math while writing each new word. |
 | **Batching** | Serving several users together on one read of the model weights so the GPU stays busy. |
 | **Speculative decoding** | A trick where a tiny model guesses fast and the big model checks several guesses at once. |
@@ -35,7 +35,7 @@ New to GPU hardware and LLM systems? Here are plain-English meanings for eight t
 
 ## 1. Roofline: waiting for memory or busy computing
 
-Picture a chef who chops vegetables at lightning speed. If ingredients arrive slowly from the pantry, that chef still spends most of the time waiting. A GPU works the same way.
+A GPU can compute at very high speed. Still, its compute units sit idle when data arrives too slowly from main memory.
 
 From a GPU spec sheet, three numbers tell most of the story:
 
@@ -63,7 +63,7 @@ So the intensity is just 1 operation per byte. On an H100, the GPU uses only abo
 
 ## 2. Prefill, decode, and latency metrics
 
-When you send a prompt to an LLM, the server runs two phases with opposite traits. The first phase is **prefill** (reading the whole prompt at once). The second phase is **decode** (writing the answer one token at a time).
+When a prompt is sent to an LLM, the server runs two phases with opposite traits. The first phase is **prefill** (reading the whole prompt at once). The second phase is **decode** (writing the answer one token at a time).
 
 The total wait time for one request follows this equation:
 
@@ -166,7 +166,7 @@ When the answer turned out short, the leftover space stayed locked away from oth
 
 **PagedAttention** borrows *paging* from operating systems. The KV cache is split into fixed-size small blocks (16 tokens by default in vLLM). Those blocks can live anywhere in memory, tracked by a **block table**.
 
-The server grabs a new block only when the last one fills up. As a result, each request wastes less than one block. The vLLM paper reports waste under 4% and 2–4 times higher throughput (Literature).
+The server allocates a new block only when the last one fills up. As a result, each request wastes less than one block. The vLLM paper reports waste under 4% and 2–4 times higher throughput (Literature).
 
 <div class="viz" data-viz="paged"></div>
 
@@ -185,7 +185,7 @@ During small-batch decode, the GPU sits mostly idle because it is *memory-bound*
    - If $T_i(x) < D_i(x)$, accept token $x$ with probability $T_i(x) / D_i(x)$.
    - If rejected, discard $x$ and all later guesses. Draw 1 replacement token from the normalized positive difference $[T_i - D_i]_+$: $\max(0, T_i(v) - D_i(v)) / Z$.
 
-Let us prove it with a tiny example. Suppose the vocabulary has only 2 words: `bear` and `cat`. Draft assigns $D = (0.80;\; 0.20)$ and Target assigns $T = (0.50;\; 0.50)$ (Formula):
+A small worked example shows how this works. Suppose the vocabulary has only 2 words: `bear` and `cat`. Draft assigns $D = (0.80;\; 0.20)$ and Target assigns $T = (0.50;\; 0.50)$ (Formula):
 
 - **Chance of emitting `bear`:** Draft picks `bear` with probability 0.80. Because $T(0.50) < D(0.80)$, it passes with probability $0.50 / 0.80 = 0.625$. Acceptance probability becomes $0.80 \times 0.625 = 0.50$. On rejection (probability $0.80 \times 0.375 = 0.30$), $[T - D]_+$ for `bear` is $\max(0,\; 0.50 - 0.80) = 0$. So total $P(\text{bear}) = 0.50$, matching $T(\text{bear})$ exactly.
 - **Chance of emitting `cat`:** Draft picks `cat` (0.20) and it always passes because $T(0.50) \ge D(0.20)$. Whenever `bear` is rejected (0.30), the replacement distribution $[T - D]_+ = (0;\; 0.30)$ normalizes to $(0;\; 1.0)$, so the replacement is guaranteed to be `cat`. Total $P(\text{cat}) = 0.20 + 0.30 = 0.50$, matching $T(\text{cat})$ exactly.
@@ -202,7 +202,7 @@ The flaw of plain DP is memory waste: the entire model state is duplicated on ev
 
 **ZeRO** (*Zero Redundancy Optimizer* in DeepSpeed, or **FSDP** in PyTorch) removes that duplication (Literature, Rajbhandari et al. 2020). Instead of copying everything, ZeRO splits (*shards*) training states across $N$ GPUs in stages.
 
-Let us check the memory math. In mixed-precision BF16 training with AdamW, every 1 parameter needs **16 bytes** before activations. That breaks down to 2 bytes for BF16 weights, 2 bytes for BF16 gradients, and 12 bytes for FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
+Here is the memory breakdown. In mixed-precision BF16 training with AdamW, every 1 parameter needs **16 bytes** before activations. That breaks down to 2 bytes for BF16 weights, 2 bytes for BF16 gradients, and 12 bytes for FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
 
 Here is the memory per GPU for a **7B-parameter** model (112 GB total) across **8 GPUs** (Formula):
 

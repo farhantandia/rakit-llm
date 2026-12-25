@@ -1,44 +1,44 @@
 # Rakit LLM
 
-Banyak orang memakai AI setiap hari, tapi jarang melihat cara kerjanya di balik layar. Situs ini dibuat supaya kamu paham cara kerja LLM dari nol. Kita mulai dari intuisi dan ilustrasi interaktif, lalu mengujinya sendiri lewat eksperimen kecil di laptop.
+Banyak orang menggunakan AI setiap hari, tetapi jarang melihat cara kerjanya di balik layar. Situs ini menjelaskan cara kerja LLM dari dasar. Penjelasan dimulai dari intuisi dan ilustrasi interaktif, lalu diuji langsung lewat eksperimen kecil di laptop.
 
-Di bagian Lab, tiap modul berisi tiga hal. Ada penjelasan teori, hasil eksperimen sungguhan, dan notebook gratis yang bisa kamu jalankan. Bagian Teori melengkapinya dengan catatan lengkap kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
+Di bagian Lab, setiap modul terdiri atas tiga bagian. Tersedia penjelasan teori, hasil eksperimen yang diukur langsung, dan notebook gratis yang dapat dijalankan sendiri. Bagian Teori melengkapinya dengan catatan lengkap kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
 
 ## Kamus singkat
 
-Baru pertama kali baca tentang AI? Pegang arti 6 istilah ini dulu:
+Bagi pembaca yang baru mengenal AI, enam istilah dasar ini menjadi fondasi:
 
 | Istilah | Arti singkat |
 |---|---|
-| **LLM** (*Large Language Model*) | program AI yang belajar membaca dan menulis teks dari sangat banyak bacaan |
-| **Prompt** | pertanyaan atau perintah yang kamu ketik ke AI |
+| **LLM** (*Large Language Model*) | program AI yang mempelajari pola bahasa dari korpus teks berukuran besar untuk memahami dan menulis teks |
+| **Prompt** | pertanyaan atau instruksi yang diberikan pengguna kepada model |
 | **Token** | potongan kecil teks (kata atau bagian kata) yang diberi nomor ID |
-| **Vektor (embedding)** | daftar angka seperti koordinat di peta yang mewakili arti sebuah token |
-| **Attention** | cara model "melirik" kata lain di kalimat agar paham konteksnya |
-| **Training & Inference** | *training* = fase belajar dari data; *inference* = fase menjawab pertanyaanmu |
+| **Vektor (embedding)** | daftar angka seperti koordinat di peta yang mewakili makna sebuah token |
+| **Attention** | mekanisme bagi setiap kata untuk merujuk kata lain dalam kalimat guna memahami konteks |
+| **Training & Inference** | *training* adalah tahap belajar dari data; *inference* adalah tahap menghasilkan jawaban |
 
 ## Cara kerja LLM dari nol
 
-Baru pertama kali melihat isi kepala sebuah LLM? Cukup pahami tiga ide dasar ini dulu:
+Tiga konsep dasar berikut merangkum alur kerja sebuah LLM:
 
-- **Token:** komputer hanya paham angka, bukan huruf. Jadi teks dipotong dulu menjadi kepingan kecil yang disebut token, lalu diberi nomor ID. Misalnya, `"kucing tidur"` dipecah menjadi `["kucing", " tidur"]` dengan nomor ID `[412, 908]`.
-- **Vektor (embedding):** nomor ID saja belum punya arti. Supaya komputer tahu *kucing* mirip *anjing* dan jauh dari *meja*, tiap ID diubah menjadi daftar angka. Angka ini bekerja seperti koordinat di peta: kata yang maknanya mirip letaknya berdekatan.
-- **Alur utuh (flow):** setiap kali kamu mengirim pesan, LLM menjalankan 5 langkah ini berulang kali:
-  1. **Tokenisasi:** pesanmu dipotong menjadi token, lalu diubah ke nomor ID.
-  2. **Vektor + posisi:** tiap ID diambil koordinat maknanya, lalu diberi penanda urutan kata.
-  3. **Blok Transformer:** di sinilah model membaca konteks. Tiap kata saling bertukar informasi supaya paham arti kalimat secara utuh.
-  4. **Probabilitas:** hasil akhirnya diubah menjadi daftar peluang untuk semua kata di kamus model.
-  5. **Pilih 1 kata, lalu ulangi:** model memilih 1 token lanjutan dan menempelkannya di belakang teks. Setelah itu, semua langkah diulang lagi sampai jawaban selesai.
+- **Token:** komputer hanya memproses angka, bukan huruf. Teks dipotong menjadi kepingan kecil bernama token, lalu masing-masing diberi nomor ID. Sebagai contoh, `"kucing tidur"` dapat dipecah menjadi `["kucing", " tidur"]` dengan nomor ID `[412, 908]`.
+- **Vektor (embedding):** nomor ID saja belum memuat makna. Agar model mengenali bahwa *kucing* lebih dekat ke *anjing* daripada ke *meja*, setiap ID dipetakan menjadi daftar angka. Daftar angka ini bekerja seperti koordinat peta: kata bermakna mirip berada di area yang berdekatan.
+- **Alur utuh (flow):** setiap kali prompt dikirim, LLM menjalankan 5 langkah ini secara berulang:
+  1. **Tokenisasi:** teks dipotong menjadi urutan token, lalu diubah menjadi nomor ID.
+  2. **Vektor + posisi:** setiap ID diambil vektor maknanya, lalu diberi penanda urutan posisi.
+  3. **Blok Transformer:** di tahap ini model membaca konteks. Setiap token bertukar informasi dengan token lain agar maknanya sesuai dengan keseluruhan kalimat.
+  4. **Probabilitas:** vektor terakhir diubah menjadi daftar peluang bagi seluruh kata di kamus model.
+  5. **Pilih 1 token, lalu ulangi:** model memilih 1 token berikutnya dan menambahkannya di akhir teks. Seluruh langkah kemudian diulang hingga jawaban selesai.
 
-Di dalam Blok Transformer itulah inti situs ini bekerja. Tiap token "melirik" token lain untuk mengambil konteks yang paling nyambung. Coba klik salah satu kata di bawah untuk melihat arah perhatiannya.
+Di dalam Blok Transformer itulah inti situs ini bekerja. Setiap token merujuk token lain untuk mengambil konteks yang paling relevan. Klik salah satu kata di bawah untuk melihat distribusi bobot attention-nya.
 
 <div class="viz" data-viz="attention"></div>
 
 ## Untuk siapa situs ini
 
-- **Bagian Teori:** bisa dibaca siapa saja, termasuk pemula yang baru kenal AI. Semua istilah dijelaskan dari nol.
-- **Bagian Lab:** cocok kalau kamu sudah biasa memakai Python dan kenal dasar machine learning (tensor, loss, training loop). Belum pernah membuat transformer? Tenang, di Modul 2A kita merakit GPT kecil dari nol.
-- **Perangkat:** tidak butuh server mahal. Semua hasil lab di sini diukur di satu GPU laptop, RTX 4050 6 GB.
+- **Bagian Teori:** dapat dibaca oleh siapa saja, termasuk pemula yang baru mengenal AI. Setiap istilah dijelaskan dari dasar.
+- **Bagian Lab:** ditujukan bagi pembaca yang terbiasa dengan Python dan dasar machine learning (tensor, loss, training loop). Pengalaman membangun transformer tidak diperlukan karena GPT mini dirakit dari nol di Modul 2A.
+- **Perangkat:** tidak memerlukan server besar. Seluruh hasil lab di situs ini diukur menggunakan satu GPU laptop, RTX 4050 6 GB.
 
 ## Peta belajar
 
@@ -74,38 +74,38 @@ flowchart TB
   T7 -.-> M9
 ```
 
-Jalur praktikumnya kita bagi menjadi empat tahap supaya gampang diikuti:
+Jalur praktikum dibagi menjadi empat tahap terstruktur:
 
-- **Modul 0–2B:** belajar mengukur kecepatan GPU, membuat tokenizer sendiri, merakit GPT mini, lalu mengatur posisi kata (RoPE, ALiBi, YaRN).
-- **Modul 3–5:** membedah isi blok transformer. Kita menguji biaya attention, normalisasi, dan lapisan FFN (SwiGLU dan MoE).
-- **Modul 6–7:** menyetel resep training (presisi, `torch.compile`, WSD, Chinchilla mini). Di akhir, kita mengadu resep GPT-2 klasik melawan resep modern.
-- **Modul 8–9:** menguji kualitas jawaban model dan mini-agent secara lokal. Setelah itu, kita membandingkan Diffusion LLM melawan GPT modern.
+- **Modul 0–2B:** mengukur kinerja GPU, membangun tokenizer sendiri, merakit GPT mini, dan membandingkan positional encoding (RoPE, ALiBi, YaRN).
+- **Modul 3–5:** membedah komponen blok transformer. Eksperimen mencakup biaya attention, normalisasi, dan lapisan FFN (SwiGLU dan MoE).
+- **Modul 6–7:** menyetel resep training (presisi, `torch.compile`, WSD, Chinchilla mini). Di akhir tahap, resep GPT-2 klasik dibandingkan langsung dengan resep modern.
+- **Modul 8–9:** mengevaluasi kualitas jawaban model dan mini-agent secara lokal. Bagian penutup membandingkan Diffusion LLM melawan GPT modern.
 
-Ingin tahu gambaran besarnya dulu sebelum menyentuh kode? Baca bagian [Teori](teori/index.md) yang merangkum kuliah CME295 L1 sampai L8. Kamu juga bisa melihat daftar pertanyaan tiap praktikum di [peta lab](lab/index.md), atau langsung mulai dari [Modul 0](lab/modul0.md).
+Untuk memahami gambaran utuh sebelum menjalankan kode, baca bagian [Teori](teori/index.md) yang merangkum kuliah CME295 L1 sampai L8. Daftar pertanyaan tiap praktikum tersedia di [peta lab](lab/index.md), atau pembaca dapat langsung memulai dari [Modul 0](lab/modul0.md).
 
 ## Cara memakai lab
 
-1. Baca halaman modul dari atas. Pahami dulu tujuan, teori, dan hasil ukurnya.
-2. Unduh notebook di bagian **Unduh**. Output-nya sengaja dikosongkan supaya kamu benar-benar menjalankannya sendiri.
-3. Mulai Modul 1, notebook butuh data teks. Jalankan [prepare_data.py](downloads/prepare_data.py) di folder notebook untuk mengunduh Wikipedia Indonesia dan Tiny Shakespeare ke `Dataset/`.
-4. Bandingkan hasilmu dengan tabel di halaman ini. GPU lain bisa memberi angka waktu berbeda, tapi pola perbandingannya tetap sama.
+1. Baca halaman modul dari atas untuk memahami tujuan, teori, dan hasil pengukurannya.
+2. Unduh notebook di bagian **Unduh**. Output sengaja dikosongkan agar pembaca menjalankannya sendiri sel demi sel.
+3. Mulai Modul 1, notebook memerlukan data teks. Jalankan [prepare_data.py](downloads/prepare_data.py) di folder notebook untuk mengunduh Wikipedia Indonesia dan Tiny Shakespeare ke `Dataset/`.
+4. Bandingkan hasil eksekusi dengan tabel di halaman. GPU lain dapat menghasilkan waktu eksekusi berbeda, tetapi pola perbandingan antar metode tetap sama.
 
 ## Cara membaca label angka
 
-Setiap angka di situs ini diberi label supaya jelas asal-usulnya:
+Setiap angka di situs ini diberi label agar asal-usulnya transparan:
 
 | Label | Artinya |
 |---|---|
-| Terukur | hasil langsung dari menjalankan notebook lab |
-| Rumus | dihitung di kertas dari rumus, tanpa menjalankan model |
-| Perkiraan | taksiran kasar; asumsinya ditulis di sebelahnya |
+| Terukur | hasil langsung dari eksekusi notebook lab |
+| Rumus | dihitung secara matematis dari rumus, tanpa menjalankan model |
+| Perkiraan | taksiran kasar; asumsinya dicantumkan di sebelahnya |
 | Literatur | dikutip dari paper atau kuliah; sumbernya dicantumkan |
 
 ## Menu lain
 
 - **[Teori](teori/index.md):** 7 halaman teori lengkap dari fondasi transformer sampai Diffusion LLM, disusun dari kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
-- **[News](news/index.md):** ringkasan santai paper LLM pilihan yang terbit tiap bulan.
+- **[News](news/index.md):** ringkasan bulanan paper LLM pilihan.
 
 ## Penulis dan lisensi
 
-Ditulis oleh M Farhan Tandia. Teks dan notebook memakai lisensi CC BY 4.0, jadi bebas dipakai asal menyebut penulis. Script pembantu di repo ini memakai lisensi MIT.
+Ditulis oleh M Farhan Tandia. Teks dan notebook menggunakan lisensi CC BY 4.0, sehingga dapat digunakan kembali dengan mencantumkan nama penulis. Script pembantu di repositori ini menggunakan lisensi MIT.

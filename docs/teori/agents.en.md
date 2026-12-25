@@ -43,7 +43,7 @@ The simplest idea for the first limit is pasting every document into the prompt.
 
 - **Context window limit:** modern models can read up to about 1 million tokens. Even so, that is still too small for a full document archive or a large codebase.
 - **Quality drops on long inputs (*context rot*):** in *needle in a haystack* tests and the *Lost in the Middle* study (Liu et al. 2023), facts buried in the middle of a long prompt are missed far more often than facts near the start or end (Literature).
-- **Cost per input token:** every token you send adds to API bills or prefill time on your own server.
+- **Cost per input token:** every token sent adds to API bills or prefill time on a self-hosted server.
 
 Instead, we pull in only the passages that matter (**RAG**), and give the model access to runnable functions (**tool calling**).
 
@@ -139,7 +139,7 @@ Tools usually fall into three groups. First, live data lookups (web search, data
 
 The model never sees the code inside a function. It sees only the function name, short docstring, and parameter schema (ideally with strict types or fixed enums).
 
-Modern models already learn general tool use during training, so new tools are usually added via the prompt. The best way to refine descriptions is an **expected vs actual** loop. Collect real queries with the tool calls you expect (`expected`), run the system to log what it actually calls (`actual`), and fix descriptions wherever they disagree.
+Modern models already learn general tool use during training, so new tools are usually added via the prompt. The best way to refine descriptions is an **expected vs actual** loop. Collect real queries with the expected tool calls (`expected`), run the system to log actual calls (`actual`), and fix descriptions wherever they disagree.
 
 ### Tool conflicts and routers
 
@@ -153,7 +153,7 @@ Second is **context rot**: tool-calling accuracy drops as the prompt gets crowde
 
 Without a shared standard, every LLM app has to rebuild connectors for every external service. **MCP** splits the work into two sides to avoid repeating it (Literature, MCP specification):
 
-- **MCP server:** wraps the service integration and business logic. You write it once.
+- **MCP server:** wraps the service integration and business logic. It is written once.
 - **MCP client (host):** lives inside the user's app (chatbot, IDE, or agent) and connects to many MCP servers at once.
 
 One MCP server can expose three things: **Tools** (functions the model calls), **Prompts** (workflow shortcuts), and **Resources** (data or documents the client reads).
@@ -197,7 +197,7 @@ For **memory**, the context window serves as short-term memory. Long-term memory
 **Coding agents** are the most mature kind of agent today. The reason is clear: they plug straight into real execution tools like files, a shell, and unit tests. Their main design patterns (Literature, CME295 L6):
 
 - **Use `grep`, not classic RAG:** in code, function and variable names need exact matches. The agent guesses a few name variants and runs `grep`.
-- **Auto-approval:** a smaller model checks if a shell or file-read command is safe to run on its own, without nagging the user at every step.
+- **Auto-approval:** a smaller model checks if a shell or file-read command is safe to run on its own, without prompting the user at every step.
 - **`AGENTS.md` and Skills:** `AGENTS.md` is a Markdown file of project rules and test commands read in every session. *Skills* are folders of prompt guides and scripts for repeating tasks.
 - **Minimal harnesses (such as Pi):** keep the wrapper prompt lean so different models can be compared fairly.
 

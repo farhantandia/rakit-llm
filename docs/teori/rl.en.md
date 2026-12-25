@@ -18,7 +18,7 @@ This page explains how **reinforcement learning (RL)** trains LLMs through struc
 
 ## Quick glossary
 
-This page uses several terms from *reinforcement learning*. Check their plain meanings here before you start reading.
+The table below summarizes the key *reinforcement learning* terms used on this page.
 
 | Term | Plain-English meaning |
 |---|---|
@@ -37,7 +37,7 @@ SFT is like a student copying an answer key without ever trying the exam. RL tur
 
 Patterns that score above average are made more likely. Patterns that score below average are pushed down so the model picks them less often.
 
-In classic RL, an *agent* sees a *state* \(s_t\), picks an *action* \(a_t\) using its *policy* \(\pi_\theta\), and gets a score \(r_t\). For LLMs, you can read this at two levels:
+In classic RL, an *agent* sees a *state* \(s_t\), picks an *action* \(a_t\) using its *policy* \(\pi_\theta\), and gets a score \(r_t\). For LLMs, this mapping applies at two levels:
 
 | Classic RL concept | Token level | Whole-answer level (common in LLMs) |
 |---|---|---|
@@ -88,7 +88,7 @@ Plain REINFORCE is rarely used on its own for three reasons. First, its gradient
 
 The first fix is remarkably simple: subtract a reference score (**baseline** \(b(x)\)) from \(R\), leaving \((R - b)\). The average learning direction stays exact, while the noise drops sharply.
 
-Check the numbers (Formula). For one question, answer A scores 101 and answer B scores 100. Without a baseline, A is pushed up with force +101, and B is also pushed up with force +100. The tiny edge of A over B drowns in equal pushes.
+Worked example (Formula): for one question, answer A scores 101 and answer B scores 100. Without a baseline, A is pushed up with force +101, and B is also pushed up with force +100. The tiny edge of A over B drowns in equal pushes.
 
 Now set baseline \(b = 100.5\). Answer A gets +0.5 (pushed up), while answer B gets −0.5 (pushed down). The signal separates cleanly.
 
@@ -112,7 +112,7 @@ To stop weights from jumping too far in one step, PPO caps the ratio \(\rho_t(\t
 
 $$J_\text{PPO}(\theta) = \mathbb{E}\!\left[ \min\!\left(\rho_t A_t,\; \text{clip}(\rho_t, 1 - \varepsilon, 1 + \varepsilon) A_t\right) - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref}) \right]$$
 
-The \(\min\) operator acts like a smart brake. It stops updates once the model moves too far, yet still lets it turn back if it went the wrong way. Check 3 cases at \(\varepsilon = 0.2\) (Formula):
+The \(\min\) operator acts like a smart brake. It stops updates once the model moves too far, yet still lets it turn back if it went the wrong way. Consider 3 cases at \(\varepsilon = 0.2\) (Formula):
 
 | Case | Advantage \(A\) | Ratio \(\rho\) | \(\rho A\) | \(\text{clip}(\rho) A\) | \(\min\) | Gradient effect |
 |---|---|---|---|---|---|---|
@@ -161,7 +161,7 @@ $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}
 
 Follow-up work uncovered three hidden flaws in this formula (Literature, CME295 L4):
 
-1. **Length bias from \(1/|o_i|\)**: when an answer is wrong (\(\hat{A} < 0\)), longer replies get a much lighter per-token penalty. Worked example (Formula): two wrong answers both get \(\hat{A} = -1.0\). A short 15-token wrong answer loses \(-1.0 / 15 = -0.0667\) per token. A rambling 240-token wrong answer loses only \(-1.0 / 240 = -0.0042\) per token, which is **16 times lighter**. The model accidentally learns to ramble whenever it gets stuck.
+1. **Length bias from \(1/|o_i|\)**: when an answer is wrong (\(\hat{A} < 0\)), longer replies get a much lighter per-token penalty. Worked example (Formula): two wrong answers both get \(\hat{A} = -1.0\). A short 15-token wrong answer loses \(-1.0 / 15 = -0.0667\) per token. A verbose 240-token wrong answer loses only \(-1.0 / 240 = -0.0042\) per token, which is **16 times lighter**. The model inadvertently learns to write verbose replies whenever it gets stuck.
 2. **Difficulty bias from \(\text{std}(r)\)**: very easy prompts (7 right, 1 wrong) or very hard ones (1 right, 7 wrong) have \(\text{std} \approx 0.33\). That is smaller than medium prompts (4 right, 4 wrong, \(\text{std} = 0.50\)). Extreme prompts end up getting the largest updates.
 3. **Zero-signal batches and *entropy collapse***: if all \(G\) answers are right or all are wrong, \(\hat{A}_i = 0\) and GPU work is wasted. Meanwhile, the upper clip \((1 + 0.2)\) suppresses rare words needed to try new ideas, narrowing answer variety.
 
@@ -187,7 +187,7 @@ Put every post-training method in one table and an empty box jumps out. Some met
 
 **On-Policy Distillation (OPD)** combines the best of both worlds. The student \(\pi_\theta\) writes its own answer. Then the teacher \(\pi_\text{teacher}\) checks that answer word by word.
 
-Think of a teacher grading homework line by line instead of writing one red score in the corner. Feedback lands on the exact token where the student slipped, instead of punishing the whole reply.
+As an analogy, a teacher grades homework line by line instead of giving only one final score. Feedback lands on the exact token where the student slipped, instead of punishing the whole reply.
 
 In code, OPD drops straight into GRPO. Simply swap the sentence-level advantage \(\hat{A}_i\) for the teacher-student confidence gap at each token:
 
@@ -208,7 +208,7 @@ The gap between student \(S = \pi_\theta\) and teacher \(T = \pi_\text{teacher}\
 | Effect on small students | Spreads probability thin in the middle, causing blurry replies | Sharp and accurate on one teacher-approved reply |
 | Sample source | From the teacher (*off-policy*, like SFT) | From the student (*on-policy*, fits OPD) |
 
-Check the numbers (Formula). Suppose a student hallucinates a token with probability \(S = 0.40\), while the teacher views it as nearly impossible (\(T = 0.01\)). **Reverse KL** adds \(0.40 \cdot \ln(0.40 / 0.01) = 0.40 \times 3.69 = +1.48\), a steep penalty.
+Worked example (Formula): suppose a student hallucinates a token with probability \(S = 0.40\), while the teacher views it as nearly impossible (\(T = 0.01\)). **Reverse KL** adds \(0.40 \cdot \ln(0.40 / 0.01) = 0.40 \times 3.69 = +1.48\), a steep penalty.
 
 By contrast, **Forward KL** for the exact same mistake is only \(0.01 \times (-3.69) = -0.037\). That is why Reverse KL works far better at curbing hallucinations in small models.
 
@@ -230,7 +230,7 @@ flowchart LR
   end
 ```
 
-1. **OPSD (On-Policy Self-Distillation)**: what if your model is already the strongest available, or licences ban external teachers? One model can play both roles. The student \(\pi_\theta(y \mid x)\) sees only the question \(x\) and writes answer \(y\). The teacher \(\pi_\theta(y \mid x, c^*)\) uses the exact same weights, but receives a hidden key \(c^*\) (such as a solution key or *unit test* log). Because it sees the key, the teacher spots the exact token where the student went off track and sends Reverse KL feedback. The model turns "understands with the key" into "solves without the key".
+1. **OPSD (On-Policy Self-Distillation)**: used when the model being trained is already the strongest available, or when licences prohibit external teachers. One model serves both roles. The student \(\pi_\theta(y \mid x)\) sees only the question \(x\) and writes answer \(y\). The teacher \(\pi_\theta(y \mid x, c^*)\) uses the exact same weights, but receives privileged context \(c^*\) (such as a solution key or *unit test* log). Because it sees the key, the teacher spots the exact token where the student went off track and sends Reverse KL feedback. The model turns "understands with the key" into "solves without the key".
 2. **MOPD (Multi-Teacher On-Policy Distillation)**: training many skills inside one RL loop often makes rewards fight each other. In MOPD, each specialist teacher (math, coding, safety) is trained separately with RL until strong. Then all of them guide one generalist student through OPD. One model gains every skill without forgetting older ones (*catastrophic forgetting*).
 
 ## Summary

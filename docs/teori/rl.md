@@ -18,7 +18,7 @@ Halaman ini membedah cara **reinforcement learning (RL)** melatih LLM lewat coba
 
 ## Kamus singkat
 
-Halaman ini memakai beberapa istilah dari dunia *reinforcement learning*. Lihat arti sederhananya di sini sebelum mulai membaca.
+Tabel berikut merangkum istilah utama *reinforcement learning* yang dipakai pada halaman ini.
 
 | Istilah | Arti sederhana |
 |---|---|
@@ -33,7 +33,7 @@ Halaman ini memakai beberapa istilah dari dunia *reinforcement learning*. Lihat 
 
 ## 1. Memetakan RL ke LLM dan merancang reward
 
-SFT ibarat murid yang menyalin kunci jawaban ujian tanpa mencoba mengerjakan sendiri. RL mengubah pola itu menjadi latihan soal sungguhan. Model menulis jawabannya sendiri, menerima nilai (**reward**), lalu memperbaiki caranya di percobaan berikutnya.
+SFT seperti murid yang menyalin kunci jawaban ujian tanpa mencoba mengerjakan sendiri. RL mengubah pola itu menjadi latihan soal sungguhan. Model menulis jawabannya sendiri, menerima nilai (**reward**), lalu memperbaiki caranya di percobaan berikutnya.
 
 Pola jawaban yang nilainya di atas rata-rata dibuat makin sering muncul. Sebaliknya, pola yang nilainya di bawah rata-rata ditekan agar jarang dipilih lagi.
 
@@ -46,7 +46,7 @@ Di RL klasik, ada pemain (*agent*) yang melihat situasi (*state* \(s_t\)), menga
 | Action (\(a_t\)) | Memilih 1 token \(y_t\) dari kamus | Seluruh urutan token jawaban \(y = (y_1, \dots, y_T)\) |
 | Reward (\(r\)) | Skor tiap token (sangat sulit dibuat) | Satu angka skor \(R(x, y)\) di akhir jawaban (*sparse*) |
 
-Masalahnya, nilai biasanya baru keluar di akhir jawaban (*outcome reward*). Akibatnya muncul masalah **credit assignment**, yaitu sulit menebak kata mana yang sebenarnya salah. Bayangkan jawaban 500 token gagal hanya gara-gara satu salah hitung di token ke-312. Nilai akhir 0 akan menghukum seluruh 500 token secara merata.
+Masalahnya, nilai biasanya baru keluar di akhir jawaban (*outcome reward*). Akibatnya muncul masalah **credit assignment**, yaitu sulit menebak kata mana yang sebenarnya salah. Bayangkan jawaban 500 token gagal karena satu salah hitung di token ke-312. Nilai akhir 0 akan menghukum seluruh 500 token secara merata.
 
 ### Tiga cara merancang reward
 
@@ -112,11 +112,11 @@ Agar bobot model tidak berubah terlalu ekstrem dalam satu langkah, PPO membatasi
 
 $$J_\text{PPO}(\theta) = \mathbb{E}\!\left[ \min\!\left(\rho_t A_t,\; \text{clip}(\rho_t, 1 - \varepsilon, 1 + \varepsilon) A_t\right) - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref}) \right]$$
 
-Operator \(\min\) bekerja seperti rem pintar. Ia menahan perubahan saat model sudah melangkah terlalu jauh, tetapi membiarkan model berbalik arah jika salah jalan. Mari cek 3 kasus pada \(\varepsilon = 0{,}2\) (Rumus):
+Operator \(\min\) bekerja seperti rem pintar. Ia menahan perubahan saat model sudah melangkah terlalu jauh, tetapi membiarkan model berbalik arah jika salah jalan. Berikut 3 kasus pada \(\varepsilon = 0{,}2\) (Rumus):
 
 | Kasus | Advantage \(A\) | Rasio \(\rho\) | \(\rho A\) | \(\text{clip}(\rho) A\) | \(\min\) | Efek gradien |
 |---|---|---|---|---|---|---|
-| 1. Token bagus, sudah naik jauh | +1 | 1,50 | +1,50 | +1,20 | +1,20 | Gradien = 0, update berhenti sebelum kebablasan |
+| 1. Token bagus, sudah naik jauh | +1 | 1,50 | +1,50 | +1,20 | +1,20 | Gradien = 0, update berhenti sebelum melampaui batas |
 | 2. Token buruk, sudah turun jauh | −1 | 0,50 | −0,50 | −0,80 | −0,80 | Gradien = 0, penurunan dihentikan |
 | 3. Token bagus, tetapi melorot | +1 | 0,60 | +0,60 | +0,80 | +0,60 | Gradien tetap aktif mendorong \(\rho\) naik kembali |
 
@@ -128,7 +128,7 @@ Menariknya, rumus RLHF dengan penalti KL punya jawaban optimal yang bisa ditulis
 
 $$\pi^*(y \mid x) = \frac{1}{Z(x)} \, \pi_\text{ref}(y \mid x) \exp\!\left(\frac{r(x, y)}{\beta}\right)$$
 
-Jika persamaan itu dibalik, nilai reward bisa dinyatakan lewat peluang model: \(r(x, y) = \beta \log \frac{\pi^*(y \mid x)}{\pi_\text{ref}(y \mid x)} + \beta \log Z(x)\). Saat dimasukkan ke selisih Bradley-Terry \(r(x, y_w) - r(x, y_l)\), bagian \(\beta \log Z(x)\) yang susah dihitung langsung saling menghapus karena kedua jawaban memakai soal \(x\) yang sama. Itulah asal rumus **DPO** di [Training bertahap](training.md).
+Jika persamaan itu dibalik, nilai reward bisa dinyatakan lewat peluang model: \(r(x, y) = \beta \log \frac{\pi^*(y \mid x)}{\pi_\text{ref}(y \mid x)} + \beta \log Z(x)\). Saat dimasukkan ke selisih Bradley-Terry \(r(x, y_w) - r(x, y_l)\), bagian \(\beta \log Z(x)\) yang sulit dihitung langsung saling menghapus karena kedua jawaban memakai soal \(x\) yang sama. Itulah asal rumus **DPO** di [Training bertahap](training.md).
 
 Di DPO, angka \(\beta\) harus dipilih hati-hati. Misalkan selisih log-rasio \(\Delta = +0{,}5\); besar tenaga belajar DPO sebanding dengan \(w = 1 - \sigma(\beta \Delta)\) (Rumus). Jika \(\beta = 0{,}5\), maka \(\sigma(0{,}25) = 0{,}56\) dan \(w = 0{,}44\), jadi model masih giat belajar. Jika \(\beta = 10\), maka \(\sigma(5{,}0) = 0{,}993\) dan \(w = 0{,}007\), sehingga belajar hampir berhenti. Di praktik, \(\beta\) dijaga kecil sekitar 0,05 sampai 0,5.
 
@@ -161,8 +161,8 @@ $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}
 
 Riset lanjutan menemukan tiga celah tersembunyi pada rumus ini (Literatur, CME295 L4):
 
-1. **Bias panjang (*length bias*) dari \(1/|o_i|\)**: saat jawaban salah (\(\hat{A} < 0\)), jawaban panjang justru dihukum lebih ringan per token. Contoh hitungan (Rumus): dua jawaban sama-sama salah dengan \(\hat{A} = -1{,}0\). Jawaban salah pendek 15 token dihukum \(-1{,}0 / 15 = -0{,}0667\) per token. Jawaban salah melantur 240 token hanya dihukum \(-1{,}0 / 240 = -0{,}0042\) per token, yaitu **16 kali lebih ringan**. Model jadi belajar mengoceh panjang saat buntu.
-2. **Bias kesulitan (*difficulty bias*) dari \(\text{std}(r)\)**: soal sangat mudah (7 benar, 1 salah) atau sangat susah (1 benar, 7 salah) punya \(\text{std} \approx 0{,}33\). Angka itu lebih kecil daripada soal sedang (4 benar, 4 salah, \(\text{std} = 0{,}50\)). Akibatnya, soal ekstrem malah mendapat bobot update paling besar.
+1. **Bias panjang (*length bias*) dari \(1/|o_i|\)**: saat jawaban salah (\(\hat{A} < 0\)), jawaban panjang justru dihukum lebih ringan per token. Contoh hitungan (Rumus): dua jawaban sama-sama salah dengan \(\hat{A} = -1{,}0\). Jawaban salah pendek 15 token dihukum \(-1{,}0 / 15 = -0{,}0667\) per token. Jawaban salah bertele-tele 240 token hanya dihukum \(-1{,}0 / 240 = -0{,}0042\) per token, yaitu **16 kali lebih ringan**. Model jadi belajar menulis jawaban bertele-tele saat buntu.
+2. **Bias kesulitan (*difficulty bias*) dari \(\text{std}(r)\)**: soal sangat mudah (7 benar, 1 salah) atau sangat sulit (1 benar, 7 salah) punya \(\text{std} \approx 0{,}33\). Angka itu lebih kecil daripada soal sedang (4 benar, 4 salah, \(\text{std} = 0{,}50\)). Akibatnya, soal ekstrem malah mendapat bobot update paling besar.
 3. **Batch tanpa sinyal dan *entropy collapse***: jika semua \(G\) jawaban benar atau semua salah, maka \(\hat{A}_i = 0\) dan kerja GPU terbuang. Selain itu, batas atas clipping \((1 + 0{,}2)\) menahan kenaikan peluang kata langka yang penting untuk mencoba ide baru, sehingga variasi jawaban menyempit.
 
 Dua varian modern menutup ketiga celah ini:
@@ -187,7 +187,7 @@ Jika semua metode post-training ditaruh di satu tabel, terlihat satu kotak yang 
 
 **On-Policy Distillation (OPD)** menggabungkan dua sisi terbaiknya. Murid \(\pi_\theta\) menulis jawabannya sendiri. Lalu guru \(\pi_\text{teacher}\) memeriksa jawaban itu kata demi kata.
 
-Ibaratnya, guru mengoreksi PR baris per baris, bukan cuma menulis nilai merah di pojok kanan. Koreksi jatuh tepat di token tempat murid mulai salah, bukan menghukum seluruh kalimat.
+Analogi sederhananya, guru mengoreksi tugas baris per baris, bukan hanya memberi satu nilai akhir. Koreksi jatuh tepat di token tempat murid mulai salah, bukan menghukum seluruh kalimat.
 
 Di kode, OPD mudah dipasang di atas GRPO. Kita cukup mengganti advantage per kalimat \(\hat{A}_i\) dengan selisih keyakinan guru dan murid di setiap token:
 
@@ -208,7 +208,7 @@ Jarak antara tebakan murid \(S = \pi_\theta\) dan guru \(T = \pi_\text{teacher}\
 | Dampak pada murid kecil | Menyebar rata di tengah, rawan jawaban kabur | Tajam dan akurat di satu cara menjawab yang disetujui guru |
 | Sumber sampel | Dari guru (*off-policy*, seperti SFT) | Dari murid (*on-policy*, cocok untuk OPD) |
 
-Mari cek angkanya (Rumus). Misalkan murid mengarang satu token dengan peluang \(S = 0{,}40\), padahal menurut guru nyaris mustahil (\(T = 0{,}01\)). Sumbangan **Reverse KL** adalah \(0{,}40 \cdot \ln(0{,}40 / 0{,}01) = 0{,}40 \times 3{,}69 = +1{,}48\), hukuman yang keras.
+Contoh hitungan (Rumus): misalkan murid mengarang satu token dengan peluang \(S = 0{,}40\), padahal menurut guru nyaris mustahil (\(T = 0{,}01\)). Sumbangan **Reverse KL** adalah \(0{,}40 \cdot \ln(0{,}40 / 0{,}01) = 0{,}40 \times 3{,}69 = +1{,}48\), hukuman yang keras.
 
 Sebaliknya, sumbangan **Forward KL** untuk kesalahan yang persis sama hanya \(0{,}01 \times (-3{,}69) = -0{,}037\). Itulah alasan Reverse KL jauh lebih ampuh menekan halusinasi pada model kecil.
 
@@ -230,7 +230,7 @@ flowchart LR
   end
 ```
 
-1. **OPSD (On-Policy Self-Distillation)**: bagaimana jika model kita sudah yang paling kuat, atau aturan lisensi melarang memakai guru dari luar? Satu model yang sama bisa bermain dua peran. Sisi murid \(\pi_\theta(y \mid x)\) hanya melihat soal \(x\) dan menulis jawaban \(y\). Sisi guru \(\pi_\theta(y \mid x, c^*)\) memakai bobot yang persis sama, tetapi diberi bocoran kunci \(c^*\) (seperti kunci solusi atau log *unit test*). Karena melihat kunci, sisi guru tahu persis di token mana murid mulai melenceng lalu mengirim koreksi Reverse KL. Model belajar mengubah kemampuan "paham kalau melihat kunci" menjadi "bisa menjawab tanpa kunci".
+1. **OPSD (On-Policy Self-Distillation)**: dipakai ketika model yang dilatih sudah yang paling kuat, atau aturan lisensi melarang memakai guru dari luar. Satu model yang sama menjalankan dua peran. Sisi murid \(\pi_\theta(y \mid x)\) hanya melihat soal \(x\) dan menulis jawaban \(y\). Sisi guru \(\pi_\theta(y \mid x, c^*)\) memakai bobot yang persis sama, tetapi diberi konteks kunci \(c^*\) (seperti kunci solusi atau log *unit test*). Karena melihat kunci, sisi guru tahu persis di token mana murid mulai melenceng lalu mengirim koreksi Reverse KL. Model belajar mengubah kemampuan "paham kalau melihat kunci" menjadi "bisa menjawab tanpa kunci".
 2. **MOPD (Multi-Teacher On-Policy Distillation)**: melatih banyak keahlian sekaligus dalam satu loop RL sering membuat reward saling tarik-menarik. Di MOPD, tiap guru spesialis (matematika, coding, keamanan) dilatih terpisah dengan RL sampai matang. Lalu semua guru itu mengawasi satu model murid serbaguna lewat OPD. Hasilnya, satu model menguasai banyak bidang tanpa melupakan ilmu lamanya (*catastrophic forgetting*).
 
 ## Ringkasan

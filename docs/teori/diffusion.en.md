@@ -28,7 +28,7 @@ Before diving in, here are 8 key terms used throughout this page in plain Englis
 | Part | Question answered |
 |---|---|
 | 1. Autoregressive (AR) limits | Why does writing 1 token per step make AI slow and rigid? |
-| 2. Image vs text diffusion | Why does image AI use random static while text AI uses `[MASK]`? |
+| 2. Image vs text diffusion | Why does image AI use random noise while text AI uses `[MASK]`? |
 | 3. Masked Diffusion LMs | How do hiding words and guessing them back work? |
 | 4. ELBO objective and 1/t weight | Why does the diffusion training loss multiply by $1/t$? |
 | 5. Diffusion training vs BERT | Why can Masked Diffusion write text from scratch while BERT cannot? |
@@ -44,7 +44,7 @@ That setup is clean and very stable to train. Behind its success, however, sit 4
 
 1. **One-by-one queue ($O(T)$):** writing 256 tokens requires 256 sequential steps. Token 100 cannot even start until token 99 is finished.
 2. **Stuck waiting on memory (*memory-bound*):** for 1 user (`batch_size=1`), each step handles only 1 new token. Yet the GPU still has to read every model weight and the entire KV cache from memory. In Module 7, AR Modern GPT runs at only 254.4 `tok/s` on `batch=1`, far below 3,665 `tok/s` on `batch=16` (Measured).
-3. **Left-to-right rigidity:** once an early word is printed, an AR model cannot go back to fix it. It also struggles to fill a blank in the middle of a sentence (*infilling*) because it is forbidden to peek at words on the right.
+3. **Left-to-right rigidity:** once an early word is printed, an AR model cannot go back to fix it. It also struggles to fill a blank in the middle of a sentence (*infilling*) because it cannot read words on the right.
 4. **Reversal curse:** because information only flows 1 way, an AR model that learns "A is B" often fails when asked "B is A" (Literature).
 
 ### Worked example: forward passes for 256 tokens
@@ -65,9 +65,9 @@ With $S = 32$ steps, forward passes drop 8× compared to AR. Keep in mind that e
 
 ## 2. Image diffusion (continuous) vs text diffusion (discrete)
 
-In image AI (like Stable Diffusion), diffusion runs smoothly on decimal numbers (continuous space). Pixel colors can shift slightly up or down. Adding random static (*Gaussian noise*) makes a photo blurry, then turns it into pure TV static. The AI then learns to clear up the static.
+In image AI (like Stable Diffusion), diffusion runs smoothly on decimal numbers (continuous space). Pixel colors can shift slightly up or down. Adding random noise (*Gaussian noise*) makes a photo blurry, then turns it into pure random noise. The AI then learns to remove the noise.
 
-Random static fits text poorly for 3 reasons:
+Random noise fits text poorly for 3 reasons:
 
 1. **Tokens are separate whole numbers (discrete):** in our BPE vocabulary, tokens are IDs `0` to `4,000`. IDs `120` and `121` do not have nearby meanings the way pixel values `120` and `121` have nearby colors.
 2. **Rounding errors:** if you add random noise to word vectors and round to the nearest word at the end, a tiny nudge can jump to a completely unrelated word.
@@ -78,8 +78,8 @@ The fix is **Discrete Diffusion**, especially **Masked Diffusion**. Here, adding
 | Aspect | Continuous diffusion (images) | Masked Diffusion (text) |
 |---|---|---|
 | Data type | Continuous numbers ($\mathbb{R}^d$) | Discrete token IDs (vocab size $V + 1$) |
-| Corruption method | Add Gaussian static $\mathcal{N}(0, I)$ | Replace tokens with `[MASK]` |
-| End state ($t = 1$) | Pure random static | Every slot holds `[MASK]` |
+| Corruption method | Add Gaussian noise $\mathcal{N}(0, I)$ | Replace tokens with `[MASK]` |
+| End state ($t = 1$) | Pure random noise | Every slot holds `[MASK]` |
 | AI's job | Predict noise $\epsilon_\theta$ or clean image $x_0$ | Predict original tokens $p_\theta(x_0 \mid x_t)$ |
 
 !!! warning "Common pitfall"
@@ -185,7 +185,7 @@ Compare that with another step where $t = 0.25$ and only 1 token is masked with 
 
 One Masked Diffusion training step needs just 5 simple steps:
 
-1. Grab 1 batch of clean sentences $x_0$ of shape $[B, L]$.
+1. Sample 1 batch of clean sentences $x_0$ of shape $[B, L]$.
 2. For each sentence $b \in \{1, \dots, B\}$, pick 1 evenly spaced random $t_b \sim \mathcal{U}(\epsilon, 1)$.
 3. Hide each word with probability $t_b$ (using mask $M \in \{0, 1\}^{B \times L}$ with $P(M_{b,i} = 1) = t_b$) to build input $x_t$ containing `[MASK]`.
 4. Run the two-way Transformer to produce prediction scores `logits` of shape $[B, L, V + 1]$.
@@ -201,7 +201,7 @@ At first glance, this looks like the older **BERT** model (*Masked Language Mode
 | Probability basis | Exact log-likelihood | Pseudo-likelihood | Valid ELBO on $\log p_\theta(x_0)$ |
 | Need `t` as input? | No | No | Optional (not needed in MDLM/LLaDA; model reads $t$ from `[MASK]` count) |
 
-A neat finding from MDLM and LLaDA is that you do not even need to feed the number $t$ into the model. Because two-way attention sees the whole sentence, the Transformer can tell on its own how many `[MASK]` blanks are present (Literature, Sahoo et al. 2024; Nie et al. 2025).
+A useful finding from MDLM and LLaDA is that you do not even need to feed the number $t$ into the model. Because two-way attention sees the whole sentence, the Transformer can infer on its own how many `[MASK]` blanks are present (Literature, Sahoo et al. 2024; Nie et al. 2025).
 
 !!! warning "Common pitfall"
     Never compute loss on **unmasked** words. Those answers are already sitting in plain sight in the input. Scoring them wastes model capacity on copying and breaks the ELBO formula.
@@ -218,10 +218,10 @@ On each step from $t$ to $s = t - \Delta t$:
 
 ### Why is remasking needed?
 
-When many words are guessed at the same time in 1 round, two neighboring words can clash because neither saw the other's choice. **Remasking** weeds out shaky guesses so they can be fixed in the next round:
+When many words are guessed at the same time in 1 round, two neighboring words can clash because neither saw the other's choice. **Remasking** filters out uncertain guesses so they can be revised in the next round:
 
 - **Random remasking:** some guesses are hidden again at random with probability $s / t$. This is simple, but it often locks in uncertain words too early.
-- **Low-confidence remasking (used in LLaDA):** for each `[MASK]`, check how sure the model is via its probability score $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Lock in only the top $k$ highest-confidence words, and hide the rest again. Uncertain slots get another shot once nearby words are visible (Literature).
+- **Low-confidence remasking (used in LLaDA):** for each `[MASK]`, check how confident the model is via its probability score $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Lock in only the top $k$ highest-confidence words, and hide the rest again. Uncertain slots are predicted again once nearby words are visible (Literature).
 
 ### Worked example: 2 steps with low-confidence remasking
 

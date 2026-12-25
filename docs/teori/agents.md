@@ -18,7 +18,7 @@ Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama d
 | **Chunk & Embedding** | *Chunk* adalah potongan kecil dari dokumen panjang. *Embedding* adalah daftar angka yang mewakili makna potongan itu. |
 | **BM25 & Re-ranker** | BM25 mencari kecocokan kata persis. *Re-ranker* menilai ulang kandidat teratas agar yang paling pas naik ke urutan paling atas. |
 | **Tool calling** | Kemampuan model meminta program luar menjalankan fungsi, seperti mencari di web atau menghitung memakai kalkulator. |
-| **MCP** | *Model Context Protocol*: colokan standar agar satu konektor layanan bisa dipakai oleh banyak aplikasi AI tanpa ditulis ulang. |
+| **MCP** | *Model Context Protocol*: antarmuka standar agar satu konektor layanan bisa dipakai oleh banyak aplikasi AI tanpa ditulis ulang. |
 | **Prompt caching** | Menyimpan hasil baca bagian awal prompt yang selalu sama agar biaya dan waktu tunggu turun drastis. |
 | **Agent & Harness** | *Agent* adalah model yang bisa merencanakan dan bertindak berulang kali. *Harness* adalah program pembungkus yang mengatur alat, memori, dan aturan izinnya. |
 
@@ -37,7 +37,7 @@ Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama d
 LLM dasar punya dua batas bawaan (Literatur, CME295 L6):
 
 1. **Pengetahuan berhenti di tanggal cutoff:** model tidak tahu berita setelah masa training-nya selesai. Ia juga tidak tahu dokumen lokal, arsip SOP, atau kode privat yang belum pernah dibacanya.
-2. **Hanya bisa menjawab, tidak bisa bertindak:** kalau diminta mengecek cuaca hari ini, menjalankan tes kode, atau membuat tiket, model cuma bisa menulis teks balasan.
+2. **Hanya bisa menjawab, tidak bisa bertindak:** jika diminta mengecek cuaca hari ini, menjalankan tes kode, atau membuat tiket, model hanya bisa menulis teks balasan.
 
 Ide paling sederhana untuk batas pertama adalah menempelkan semua dokumen ke dalam prompt. Di praktik, cara ini gagal karena tiga alasan:
 
@@ -65,7 +65,7 @@ Sebelum dicari, dokumen panjang dipotong menjadi bagian kecil (*chunk*). Ada tig
 
 Tahap 1 bertugas menyaring ribuan sampai jutaan chunk menjadi sekitar 100 kandidat secara cepat dan murah:
 
-- **Bi-encoder (cari berdasarkan makna):** pertanyaan dan setiap chunk diubah menjadi vektor secara terpisah oleh model encoder (seperti BERT). Vektor semua chunk cukup dihitung sekali di awal lalu disimpan di *vector database*. Saat ada pertanyaan masuk, sistem cuma perlu mengubah pertanyaan itu menjadi vektor lalu mencari tetangga terdekat (*approximate nearest neighbor*).
+- **Bi-encoder (cari berdasarkan makna):** pertanyaan dan setiap chunk diubah menjadi vektor secara terpisah oleh model encoder (seperti BERT). Vektor semua chunk cukup dihitung sekali di awal lalu disimpan di *vector database*. Saat ada pertanyaan masuk, sistem hanya perlu mengubah pertanyaan itu menjadi vektor lalu mencari tetangga terdekat (*approximate nearest neighbor*).
 - **BM25 (cari kata kunci persis):** pencarian berbasis makna sering meleset pada nama unik, kode alat, atau nomor dokumen. BM25 menutup celah ini dengan mencocokkan kata persis.
 - **Hybrid search + RRF:** menggabungkan hasil bi-encoder dan BM25 biasanya lebih bagus daripada memakai salah satunya saja. Rumus penggabungan yang populer adalah **Reciprocal Rank Fusion (RRF)** (Literatur, Cormack dkk. 2009):
 
@@ -145,7 +145,7 @@ Model modern sudah belajar cara memakai tool sejak training, jadi tool baru cuku
 
 Jika terlalu banyak tool dimasukkan sekaligus ke prompt, muncul dua masalah. Pertama adalah **konflik antar-tool**. Konflik bisa ringan (dua tool sama-sama benar) atau merugikan (salah pilih tool membuat jawaban salah).
 
-Masalah kedua adalah **context rot**: akurasi memilih tool ikut turun saat prompt makin sesak. Solusinya adalah menaruh **router** ringan di depan LLM utama. Router ini memilih sebagian kecil tool yang relevan saja berdasarkan riwayat chat, profil pengguna, dan hak akses.
+Masalah kedua adalah **context rot**: akurasi memilih tool ikut turun saat prompt semakin penuh. Solusinya adalah menaruh **router** ringan di depan LLM utama. Router ini memilih sebagian kecil tool yang relevan saja berdasarkan riwayat percakapan, profil pengguna, dan hak akses.
 
 ## 5. MCP dan prompt caching
 
@@ -167,7 +167,7 @@ Aturan kuncinya sederhana: **cache hanya aktif jika awalan (*prefix*) prompt sam
 Contoh hitungan biaya untuk 1.000 request per hari. Tiap request berisi 3.000 token definisi tool + system prompt, 200 token konteks pengguna, dan 100 token pertanyaan. Harga input $10 per juta token dan harga cache $1 per juta token (Rumus):
 
 - **Urutan salah (pertanyaan atau jam di depan):** tidak ada awalan yang sama. Semua $3.300 \times 1.000 = 3{,}3$ juta token dibayar penuh, jadi biayanya **$33 per hari**.
-- **Urutan benar (definisi tool di depan):** 3,0 juta token dibaca dari cache ($3) dan 0,3 juta token sisanya dibayar penuh ($3). Totalnya cuma **$6 per hari**, hemat sekitar **82%**.
+- **Urutan benar (definisi tool di depan):** 3,0 juta token dibaca dari cache ($3) dan 0,3 juta token sisanya dibayar penuh ($3). Totalnya hanya **$6 per hari**, hemat sekitar **82%**.
 
 !!! warning "Jebakan umum"
     Menaruh jam atau stempel waktu (*timestamp*) yang berubah tiap detik di baris pertama system prompt langsung merusak cache untuk semua request berikutnya. Taruh semua info yang berubah di bagian belakang prompt.
@@ -180,7 +180,7 @@ Jantung kerja agent adalah putaran **ReAct** (*Reason + Act*, Yao dkk. 2023):
 
 1. **Observe:** membaca keadaan saat ini atau hasil dari tool sebelumnya.
 2. **Plan:** menentukan langkah berikutnya.
-3. **Act:** memanggil tool atau menjalankan aksi, lalu kembali ke *Observe* sampai tugas beres.
+3. **Act:** memanggil tool atau menjalankan aksi, lalu kembali ke *Observe* sampai tugas selesai.
 
 ### Compaction dan memori
 
@@ -188,7 +188,7 @@ Pada tugas panjang, jendela konteks lama-kelamaan penuh. Ada tiga cara **compact
 
 - **Hapus (*drop*):** membuang output tool lama yang sudah tidak dibutuhkan lagi.
 - **Sliding window:** menyimpan beberapa giliran percakapan terakhir saja.
-- **Ringkas (*summarize*):** merangkum obrolan lama ke poin tetap (progres saat ini, batasan, sisa kerja, dan daftar file), lalu melanjutkan sesi dari ringkasan itu.
+- **Ringkas (*summarize*):** merangkum percakapan lama ke poin tetap (progres saat ini, batasan, sisa kerja, dan daftar file), lalu melanjutkan sesi dari ringkasan itu.
 
 Untuk **memori**, isi jendela konteks berperan sebagai memori jangka pendek. Sementara itu, memori jangka panjang lintas sesi dibangun dengan dua cara. Pertama, menjalankan RAG atas riwayat percakapan lama. Kedua, memberi model *tool memori* khusus untuk mencatat fakta penting agar bisa dimuat lagi di sesi berikutnya.
 
