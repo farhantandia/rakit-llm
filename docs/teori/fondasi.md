@@ -3,7 +3,7 @@
 !!! info "Sumber"
     Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) dan [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
 
-Mengapa arsitektur transformer menggantikan hampir semua metode bahasa sebelumnya? Apa saja yang berubah sejak paper 2017 hingga LLM modern? Halaman ini menjawab keduanya dari dasar. Topik yang memiliki eksperimen sendiri diringkas di sini dan ditautkan ke halaman lab terkait.
+Mengapa arsitektur transformer menggantikan hampir semua metode bahasa sebelumnya? Apa saja yang berubah sejak arsitektur transformer pertama kali diperkenalkan dalam paper *Attention Is All You Need* (2017) hingga LLM modern? Halaman ini menjawab keduanya dari dasar. Topik yang memiliki eksperimen sendiri diringkas di sini dan ditautkan ke halaman lab terkait.
 
 ## Kamus singkat
 

@@ -3,7 +3,7 @@
 !!! info "Source"
     Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) and [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), plus the papers they cite (listed under [References](#references)). The text is written in our own words.
 
-Why did the transformer replace nearly every earlier language modeling method? What has changed between the 2017 paper and modern LLMs? This page answers both from first principles. Topics with dedicated experiments are summarized here and linked to their lab modules.
+Why did the transformer replace nearly every earlier language modeling method? What has changed since the transformer was first introduced in *Attention Is All You Need* (2017) through to modern LLMs? This page answers both from first principles. Topics with dedicated experiments are summarized here and linked to their lab modules.
 
 ## Quick glossary
 
