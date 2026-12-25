@@ -1,6 +1,6 @@
 # Rakit LLM
 
-Memahami attention dan transformer lewat teori dan eksperimen kecil. Tiap modul punya tiga bagian berurutan: teori dengan ilustrasi interaktif, hasil lab yang diukur sungguhan, dan notebook yang bisa diunduh gratis.
+Memahami attention, transformer, dan sistem LLM modern lewat teori terstruktur dan eksperimen kecil. Tiap modul lab punya tiga bagian berurutan: teori dengan ilustrasi interaktif, hasil lab yang diukur sungguhan, dan notebook yang bisa diunduh gratis. Bagian Teori melengkapinya dengan cakupan penuh kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
 
 Ide yang dibahas di seluruh situs ini: tiap token "melihat" token lain lalu mengambil informasi dari yang paling relevan. Klik token di bawah untuk melihat bobot attention-nya.
 
@@ -16,12 +16,19 @@ Ide yang dibahas di seluruh situs ini: tiap token "melihat" token lain lalu meng
 
 ```mermaid
 flowchart LR
-  M0[Modul 0<br>GPU] --> M1[Modul 1<br>Tokenizer] --> M2A[Modul 2A<br>GPT mini] --> M2B[Modul 2B<br>Posisi] --> M3[Modul 3<br>Attention] --> M4[Modul 4<br>Normalisasi] --> M5[Modul 5<br>FFN] --> M6[Modul 6<br>Training] --> M7[Modul 7<br>Penutup]
-  T1[Teori<br>Fondasi] -.-> M2A
-  T2[Teori<br>Attention saat inference] -.-> M3
+  subgraph Lab["Lab (Modul 0–9)"]
+    M0[Modul 0<br>GPU] --> M1[Modul 1<br>Tokenizer] --> M2A[Modul 2A<br>GPT mini] --> M2B[Modul 2B<br>Posisi] --> M3[Modul 3<br>Attention] --> M4[Modul 4<br>Normalisasi] --> M5[Modul 5<br>FFN] --> M6[Modul 6<br>Training] --> M7[Modul 7<br>Penutup] --> M8[Modul 8<br>Evaluasi] --> M9[Modul 9<br>Diffusion]
+  end
+  subgraph Teori["Teori (CME295 L1–L8)"]
+    T1[Fondasi<br>L1–L2] --> T2[Training bertahap<br>L3] --> T3[RL untuk LLM<br>L4] --> T4[Sistem training & inference<br>L5] --> T5[RAG & Agents<br>L6] --> T6[Evaluasi<br>L7] --> T7[Diffusion LLM<br>L8]
+  end
+  T1 -.-> M2A
+  T4 -.-> M3
+  T6 -.-> M8
+  T7 -.-> M9
 ```
 
-Modul 0 sampai 2B menyiapkan alat ukur, tokenizer, dan GPT mini yang dipakai bersama. Modul 3 adalah tujuan utamanya: mengukur biaya attention, lalu menguji FlashAttention, KV cache, GQA, sliding window, dan QK-norm. Modul 4 dan 5 membahas dua komponen lain di dalam block transformer, yaitu normalisasi dan feed-forward network. Modul 6 membahas resep training, dan Modul 7 menggabungkan semua temuan menjadi satu model. Pertanyaan tiap modul ada di [peta lab](lab/index.md). Mulai dari [Modul 0](lab/modul0.md).
+Modul 0 sampai 2B menyiapkan alat ukur, tokenizer, dan GPT mini yang dipakai bersama. Modul 3 mengukur biaya attention, lalu menguji FlashAttention, KV cache, GQA, sliding window, dan QK-norm. Modul 4 dan 5 membahas normalisasi dan feed-forward network (termasuk SwiGLU dan MoE). Modul 6 membahas resep training dan Chinchilla, lalu Modul 7 menggabungkan semua temuan menjadi satu resep modern. Modul 8 dan 9 melanjutkannya dengan eksperimen evaluasi LLM dan agent serta perbandingan langsung Masked Diffusion LM melawan AR Modern GPT. Bagian [Teori](teori/index.md) melengkapi seluruh rangkaian dengan kuliah CME295 L1 sampai L8. Pertanyaan tiap modul ada di [peta lab](lab/index.md). Mulai dari [Modul 0](lab/modul0.md).
 
 ## Cara memakai lab
 
@@ -43,7 +50,7 @@ Setiap angka diberi label asalnya.
 
 ## Menu lain
 
-- **Teori**: fondasi transformer dan cara attention dijalankan saat inference, disusun dari kuliah Stanford CME295 dan paper rujukannya.
+- **Teori**: 7 halaman teori lengkap dari fondasi transformer sampai Diffusion LLM, disusun dari kuliah Stanford CME295 Lecture 1 sampai Lecture 8 dan paper rujukannya.
 - **News**: ringkasan paper LLM pilihan, terbit tiap bulan.
 
 ## Penulis dan lisensi

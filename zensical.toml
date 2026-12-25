@@ -19,7 +19,12 @@ nav = [
   { "Teori" = [
     "teori/index.md",
     { "Fondasi transformer & LLM" = "teori/fondasi.md" },
-    { "Attention saat inference" = "teori/sistem.md" },
+    { "Training bertahap" = "teori/training.md" },
+    { "Reinforcement learning untuk LLM" = "teori/rl.md" },
+    { "Sistem training dan inference LLM" = "teori/sistem.md" },
+    { "RAG, tool calling, dan AI agents" = "teori/agents.md" },
+    { "Evaluasi LLM dan agent" = "teori/evaluasi.md" },
+    { "Diffusion LLM" = "teori/diffusion.md" },
   ] },
   { "Lab" = [
     "lab/index.md",
@@ -32,6 +37,8 @@ nav = [
     { "Modul 5 · Feed-forward network" = "lab/modul5.md" },
     { "Modul 6 · Resep training" = "lab/modul6.md" },
     { "Modul 7 · Penutup" = "lab/modul7.md" },
+    { "Modul 8 · Evaluasi LLM dan agent" = "lab/modul8.md" },
+    { "Modul 9 · Diffusion LLM" = "lab/modul9.md" },
   ] },
   { "News" = ["news/index.md"] },
 ]

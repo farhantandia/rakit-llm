@@ -1,0 +1,4 @@
+skenario,n_sampel,p_o,p_e,kappa,kategori_landis_koch
+contoh_teori_2x2,50,0.8,0.5504,0.5552,sedang
+rubrik_awal_20sampel,20,0.9,0.495,0.802,hampir sempurna
+rubrik_revisi_20sampel,20,1.0,0.505,1.0,hampir sempurna

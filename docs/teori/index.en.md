@@ -1,12 +1,17 @@
 # Theory
 
-Two theory pages that support the labs: transformer foundations, then how attention runs at inference time. These pages are compiled from the author's study notes on [Stanford CME295: Transformers & Large Language Models](https://cme295.stanford.edu/), plus the papers it cites. The text is written in our own words, with no slide images; the illustrations are interactive and our own.
+Seven theory pages that complement the labs end to end: from transformer foundations, staged training and reinforcement learning, training and inference systems, RAG and AI agents, evaluation, to diffusion LLMs. These pages are compiled from the author's study notes on [Stanford CME295: Transformers & Large Language Models](https://cme295.stanford.edu/) Lectures 1 through 8, plus the papers they cite. The text is written in our own words, with no slide images; the illustrations are our own.
 
-Topics that have a lab are explained in full on the lab page. Here they get a short summary and a link.
+Topics that have a lab are explained in full with measured results on the lab page. Here they get a concise summary and a link to the related module.
 
-| Page | Contents | Lecture | Related lab |
+| Page | Main topics | Lecture | Related lab |
 |---|---|---|---|
-| [Transformer & LLM foundations](fondasi.md) | from one-hot to attention, encoder-decoder, BERT vs GPT, scaling laws, MoE, decoding | L1–L2 | [Module 2A](../lab/modul2a.md), [2B](../lab/modul2b.md) |
-| [Attention at inference time](sistem.md) | roofline, prefill vs decode, KV cache, GQA and MLA, FlashAttention, PagedAttention | L5 | [Module 3](../lab/modul3.md) |
+| [Transformer & LLM foundations](fondasi.md) | from one-hot to attention, encoder-decoder, BERT vs GPT, scaling laws, MoE, decoding, prompting | L1–L2 | [Module 1](../lab/modul1.md), [2A](../lab/modul2a.md), [2B](../lab/modul2b.md), [4](../lab/modul4.md), [5](../lab/modul5.md) |
+| [Staged training](training.md) | 7 training stages, data mixture, document packing, model collapse, mid-training, long-context YaRN, SFT & LoRA, RLHF & DPO | L3 | [Module 2B](../lab/modul2b.md), [Module 6](../lab/modul6.md) |
+| [Reinforcement learning for LLMs](rl.md) | reward design (RM, RLVR, judge), REINFORCE, importance sampling, PPO, GRPO/Dr. GRPO/DAPO, On-Policy Distillation (OPD/OPSD/MOPD) | L4 | [Module 6](../lab/modul6.md), [Module 7](../lab/modul7.md) |
+| [LLM training and inference systems](sistem.md) | roofline, prefill vs decode (TTFT/TPOT/TTLT), KV cache, GQA/MQA/MLA, FlashAttention, PagedAttention, speculative decoding, ZeRO & 5D parallelism | L5 | [Module 0](../lab/modul0.md), [Module 3](../lab/modul3.md), [Module 7](../lab/modul7.md) |
+| [RAG, tool calling, and AI agents](agents.md) | two-stage RAG (BM25 + RRF + cross-encoder), NDCG/RR, tool calling & router, MCP, prompt caching, ReAct, compaction, coding agents & A2A | L6 | [Module 7](../lab/modul7.md) |
+| [Evaluating LLMs and agents](evaluasi.md) | human ratings & Cohen's kappa, `pass@k`, BLEU/ROUGE/METEOR, LLM-as-a-Judge & biases, agent eval, contamination, benchmaxxing, Pareto frontier | L7 | [Module 8](../lab/modul8.md) |
+| [Diffusion LLMs](diffusion.md) | autoregressive limits, masked discrete diffusion (MDLM, LLaDA), 1/t ELBO, training vs BERT MLM, parallel remasking, Block Diffusion | L8 | [Module 9](../lab/modul9.md) |
 
-Every page ends with short exercises and a reference list (papers with links).
+Every page ends with a summary, short exercises, and a reference list (papers with links).

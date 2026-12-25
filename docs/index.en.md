@@ -1,6 +1,6 @@
 # Rakit LLM
 
-Understand attention and the transformer through theory and small experiments. Every module has three parts, in order: theory with interactive illustrations, lab results from real runs, and a notebook you can download for free.
+Understand attention, transformers, and modern LLM systems through structured theory and small experiments. Every lab module has three parts, in order: theory with interactive illustrations, lab results from real runs, and a notebook you can download for free. The Theory section complements it with complete coverage of Stanford CME295 Lectures 1 through 8.
 
 The idea behind the whole site: every token "looks at" the other tokens and takes information from the most relevant ones. Click a token below to see its attention weights.
 
@@ -16,12 +16,19 @@ The idea behind the whole site: every token "looks at" the other tokens and take
 
 ```mermaid
 flowchart LR
-  M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention] --> M4[Module 4<br>Normalization] --> M5[Module 5<br>FFN] --> M6[Module 6<br>Training] --> M7[Module 7<br>Wrap-up]
-  T1[Theory<br>Foundations] -.-> M2A
-  T2[Theory<br>Attention at inference] -.-> M3
+  subgraph Lab["Lab (Modules 0–9)"]
+    M0[Module 0<br>GPU] --> M1[Module 1<br>Tokenizer] --> M2A[Module 2A<br>Mini GPT] --> M2B[Module 2B<br>Position] --> M3[Module 3<br>Attention] --> M4[Module 4<br>Normalization] --> M5[Module 5<br>FFN] --> M6[Module 6<br>Training] --> M7[Module 7<br>Wrap-up] --> M8[Module 8<br>Evaluation] --> M9[Module 9<br>Diffusion]
+  end
+  subgraph Theory["Theory (CME295 L1–L8)"]
+    T1[Foundations<br>L1–L2] --> T2[Staged training<br>L3] --> T3[RL for LLMs<br>L4] --> T4[Training & inference systems<br>L5] --> T5[RAG & Agents<br>L6] --> T6[Evaluation<br>L7] --> T7[Diffusion LLMs<br>L8]
+  end
+  T1 -.-> M2A
+  T4 -.-> M3
+  T6 -.-> M8
+  T7 -.-> M9
 ```
 
-Modules 0 to 2B set up the measuring tools, the tokenizer and the mini GPT that the rest shares. Module 3 is the main goal: measure what attention costs, then test FlashAttention, the KV cache, GQA, sliding windows and QK-norm. Modules 4 and 5 cover the two other parts of a transformer block, normalization and the feed-forward network. Module 6 covers the training recipe, and Module 7 combines every finding into one model. The [lab map](lab/index.md) lists the question each module answers. Start with [Module 0](lab/modul0.md).
+Modules 0 to 2B set up the measuring tools, the tokenizer, and the mini GPT that the rest shares. Module 3 measures what attention costs, then tests FlashAttention, the KV cache, GQA, sliding windows, and QK-norm. Modules 4 and 5 cover normalization and the feed-forward network (including SwiGLU and MoE). Module 6 covers the training recipe and Chinchilla, and Module 7 combines every finding into one modern recipe. Modules 8 and 9 continue with hands-on LLM and agent evaluation plus a head-to-head Masked Diffusion LM vs AR Modern GPT comparison. The [Theory](teori/index.md) section complements the full path with CME295 L1 through L8. The [lab map](lab/index.md) lists the question each module answers. Start with [Module 0](lab/modul0.md).
 
 ## How to use the labs
 
@@ -43,7 +50,7 @@ Every number carries a label that says where it came from.
 
 ## Other sections
 
-- **Theory**: transformer foundations and how attention runs at inference time, compiled from Stanford CME295 and the papers it cites.
+- **Theory**: 7 full theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8 and the papers they cite.
 - **News**: summaries of selected LLM papers, published monthly.
 
 ## Author and licence

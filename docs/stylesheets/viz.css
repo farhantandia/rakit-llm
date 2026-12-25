@@ -73,8 +73,12 @@
 .viz__playhead { stroke: var(--md-accent-fg-color); stroke-width: 2.5; stroke-dasharray: 4 3; }
 .viz__blockline { fill: none; stroke: var(--md-default-fg-color--lighter); stroke-width: 1; stroke-dasharray: 3 3; }
 .viz__cell.is-reserved { fill-opacity: 0.25; }
+.viz__cell.is-bad, .viz__fill.is-bad { fill: #d4507a; }
+.viz__cell.is-mask { fill: var(--md-code-bg-color); stroke: var(--md-default-fg-color--lighter); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.viz__cell.is-fixed { fill: var(--md-default-fg-color--lighter); }
 .viz__cell.req-A { fill: #0f9d8f; } .viz__cell.req-B { fill: #e0902b; }
 .viz__cell.req-C { fill: #6d5bd0; } .viz__cell.req-D { fill: #d4507a; }
+.viz__cell.req-E { fill: #2f7ed8; }
 
 .viz__link { fill: none; stroke: var(--md-default-fg-color--light); stroke-width: 2; }
 .viz__link.is-accent { stroke: var(--md-accent-fg-color); }

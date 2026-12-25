@@ -1,9 +1,9 @@
-# Attention saat inference
+# Sistem training dan inference LLM
 
 !!! info "Sumber"
     Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (sistem dan hardware LLM), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri, dan ilustrasinya dibuat sendiri.
 
-[Modul 3](../lab/modul3.md) mengukur biaya attention di GPU laptop. Halaman ini menjelaskan kenapa angkanya seperti itu, dan teknik apa yang dipakai server LLM sungguhan. Semua bagian kembali ke satu fakta: di GPU modern, memindahkan data di memori lebih mahal daripada menghitungnya.
+[Modul 3](../lab/modul3.md) mengukur biaya attention di GPU laptop. Halaman ini menjelaskan kenapa angkanya seperti itu, bagaimana server LLM melayani banyak pengguna secara efisien, dan bagaimana model besar dilatih lintas banyak GPU. Semua bagian kembali ke satu fakta: di GPU modern, memindahkan data di memori lebih mahal daripada menghitungnya.
 
 | Bagian | Pertanyaan |
 |---|---|
@@ -13,6 +13,8 @@
 | 4. GQA, MQA, MLA | Bagaimana cache diperkecil? |
 | 5. FlashAttention | Bagaimana attention dihitung tanpa tabel T × T di memori? |
 | 6. PagedAttention | Bagaimana banyak request berbagi memori tanpa boros? |
+| 7. Speculative decoding | Bagaimana decode dipercepat 2–3 kali tanpa mengubah distribusi output? |
+| 8. Distributed training | Bagaimana model yang tidak muat di 1 GPU dilatih memakai ZeRO dan 5D parallelism? |
 
 ## 1. Roofline: menunggu memori atau menunggu hitungan
 
@@ -34,23 +36,29 @@ Contoh: membuat 1 token dengan batch 1. Tiap weight bf16 (2 byte) dibaca dari me
 
 <div class="viz" data-viz="roofline"></div>
 
-## 2. Prefill dan decode
+## 2. Prefill, decode, dan metrik latensi
 
 Satu request ke LLM melewati dua fase dengan sifat yang berlawanan:
 
 $$T_\text{request} = T_\text{antre} + T_\text{prefill} + (O - 1) \times \text{TPOT}$$
 
-dengan O jumlah token jawaban. *TTFT* (time to first token) = waktu antre + prefill; *TPOT* (time per output token) = jeda antar token saat jawaban mengalir.
+dengan O jumlah token jawaban. Ada tiga metrik latensi utama yang dipantau di server:
+
+- **TTFT** (*time to first token*): waktu antre ditambah prefill ($T_\text{antre} + T_\text{prefill}$), menentukan seberapa cepat teks mulai muncul di layar.
+- **TPOT** (*time per output token*): jeda antar token saat jawaban mengalir (*streaming*).
+- **TTLT** (*time to last token*): total waktu sampai seluruh jawaban selesai ($T_\text{request}$).
 
 | | Prefill (membaca prompt) | Decode (menulis jawaban) |
 |---|---|---|
 | Cara jalan | semua token prompt sekaligus, perkalian matriks × matriks | satu token per langkah, matriks × vektor |
 | Intensitas | tinggi: weight dibaca sekali, dipakai untuk ribuan token | sangat rendah: weight dibaca penuh untuk 1 token |
 | Dibatasi oleh | kemampuan hitung | bandwidth memori |
-| Menentukan | TTFT | TPOT, dan total waktu kalau jawabannya panjang |
-| Cara mempercepat | FlashAttention, prefix caching | batching, KV cache + GQA, weight lebih kecil (kuantisasi) |
+| Menentukan | TTFT | TPOT, dan TTLT kalau jawabannya panjang |
+| Cara mempercepat | FlashAttention, prefix caching, chunked prefill | continuous batching, KV cache + GQA, kuantisasi weight, speculative decoding |
 
 Batching adalah cara paling murah untuk mempercepat decode: kalau B request di-decode bersama, weight yang sudah dibaca dipakai untuk B token, jadi intensitasnya naik ±B kali. Geser slider batch di ilustrasi roofline di atas untuk melihat titik decode bergerak ke kanan.
+
+Di server produksi, batching dijalankan secara dinamis lewat **continuous batching** (*iteration-level scheduling*): begitu satu request selesai mengeluarkan token akhir, slotnya langsung diisi request baru pada langkah decode berikutnya tanpa menunggu request paling panjang di batch selesai. Supaya satu prompt sangat panjang tidak menahan streaming pengguna lain, server juga memakai **chunked prefill**, yaitu memecah prefill prompt panjang menjadi potongan kecil yang diselipkan di antara langkah decode.
 
 ## 3. KV cache: harga untuk tidak menghitung ulang
 
@@ -105,7 +113,7 @@ Softmax biasa memberi bobot [0,0466; 0,9362; 0,0171], dan bobot itu dikali v jug
 
 FlashAttention menambah sedikit hitungan, tapi memangkas lalu lintas memori jauh lebih banyak. Di paper FlashAttention, untuk attention GPT-2 medium di A100, GFLOPs naik dari 66,6 ke 75,2, tapi baca/tulis HBM turun dari 40,3 GB ke 4,4 GB dan waktunya turun dari 41,7 ms ke 7,3 ms (Literatur). Di lab Modul 3, pada T = 2.048, attention manual butuh 112,44 ms dan 3.149 MB, sedangkan flash 6,53 ms dan 169 MB (Terukur).
 
-Versi berikutnya memakai GPU dengan lebih efisien. FlashAttention-2 membagi kerja antar warp GPU dengan lebih baik dan memparalelkan sepanjang urutan token, sehingga ±2 kali lebih cepat dari versi pertama. FlashAttention-3 memakai fitur asinkron dan FP8 di GPU Hopper (Literatur).
+Versi berikutnya memakai GPU dengan lebih efisien. FlashAttention-2 membagi kerja antar warp GPU dengan lebih baik dan memparalelkan sepanjang urutan token, sehingga ±2 kali lebih cepat dari versi pertama. FlashAttention-3 memakai fitur asinkron dan FP8 di GPU Hopper, dan FlashAttention-4 dioptimalkan untuk arsitektur Blackwell (Literatur).
 
 ## 6. PagedAttention: KV cache dalam blok kecil
 
@@ -117,15 +125,64 @@ PagedAttention meminjam ide *paging* dari sistem operasi. KV cache dipotong menj
 
 Bonusnya *prefix caching*: kalau banyak request memakai system prompt yang sama, block table mereka bisa menunjuk ke blok fisik yang sama. Memori lebih hemat, dan prefill bagian itu tidak perlu diulang.
 
+## 7. Speculative decoding: menebak cepat, memverifikasi paralel
+
+Saat decode batch kecil, GPU menganggur karena *memory-bound*. Memeriksa 5 token sekaligus dalam 1 forward pass model besar butuh waktu hampir sama dengan menghasilkan 1 token, karena bobot model tetap hanya dibaca sekali dari HBM. **Speculative decoding** memanfaatkan kapasitas menganggur ini lewat pasangan dua model:
+
+1. **Drafting:** model kecil dan cepat (Draft $D$, misalnya 0,5B) menebak $K$ token berikutnya secara berurutan (misalnya $K = 4$ atau $5$).
+2. **Verifikasi paralel:** model besar (Target $T$, misalnya 32B) memproses seluruh $K$ token tebakan sekaligus dalam 1 forward pass, menghasilkan distribusi $T_1, \dots, T_{K+1}$.
+3. **Modified rejection sampling:** tebakan diperiksa dari kiri ke kanan dengan aturan berikut agar distribusi output **100% identik (lossless)** dengan sampling langsung dari model Target $T$ (Literatur, Leviathan dkk. 2023; Chen dkk. 2023):
+   - Jika $T_i(x) \ge D_i(x)$, token $x$ langsung diterima (peluang terima = 1).
+   - Jika $T_i(x) < D_i(x)$, token $x$ diterima dengan peluang $T_i(x) / D_i(x)$.
+   - Jika ditolak, buang $x$ dan semua tebakan sesudahnya, lalu ambil 1 token pengganti dari distribusi selisih positif $[T_i - D_i]_+$ yang dinormalisasi: $\max(0, T_i(v) - D_i(v)) / Z$.
+
+Contoh pembuktian numerik pada kosakata 2 kata, `bear` dan `cat`, dengan $D = (0{,}80;\; 0{,}20)$ dan $T = (0{,}50;\; 0{,}50)$ (Rumus):
+
+- **Peluang `bear` keluar:** Draft memilih `bear` dengan peluang 0,80. Karena $T(0{,}50) < D(0{,}80)$, ia lolos dengan peluang $0{,}50 / 0{,}80 = 0{,}625$, sehingga peluang diterima = $0{,}80 \times 0{,}625 = 0{,}50$. Jika ditolak (peluang $0{,}80 \times 0{,}375 = 0{,}30$), selisih $[T - D]_+$ untuk `bear` adalah $\max(0,\; 0{,}50 - 0{,}80) = 0$. Total $P(\text{bear}) = 0{,}50 = T(\text{bear})$.
+- **Peluang `cat` keluar:** Draft memilih `cat` (0,20) dan langsung diterima karena $T(0{,}50) \ge D(0{,}20)$. Ditambah saat `bear` ditolak (0,30), distribusi $[T - D]_+ = (0;\; 0{,}30)$ setelah dinormalisasi menjadi $(0;\; 1{,}0)$, sehingga pengganti yang terpilih pasti `cat`. Total $P(\text{cat}) = 0{,}20 + 0{,}30 = 0{,}50 = T(\text{cat})$.
+
+Speculative decoding mempercepat decode 2–3 kali tanpa mengubah kualitas sedikit pun (Literatur). Manfaatnya paling besar pada batch kecil sampai sedang dan pada tugas yang tebakannya sering cocok (seperti kode dan ringkasan). Pada batch sangat besar di mana GPU sudah *compute-bound*, kerja ekstra memverifikasi $K$ token justru bisa memperlambat server.
+
+<div class="viz" data-viz="speculative"></div>
+
+## 8. Distributed training: ZeRO dan 5 dimensi paralelisme
+
+Ketika model dan batch tidak lagi muat di 1 GPU, beban training dibagi lintas $N$ GPU. Cara paling dasar adalah **Data Parallelism (DP)**: setiap GPU menyimpan salinan model utuh, memproses sebagian batch, lalu menyamakan gradien lewat All-Reduce. Masalahnya, DP biasa menduplikasi memori di setiap GPU.
+
+**ZeRO** (*Zero Redundancy Optimizer*, DeepSpeed; setara **FSDP** di PyTorch) menghapus duplikasi itu dengan memecah (*sharding*) status training ke $N$ GPU secara bertahap (Literatur, Rajbhandari dkk. 2020). Untuk training mixed-precision BF16 dengan AdamW, tiap parameter memakai **16 byte** sebelum aktivasi: 2 byte bobot BF16, 2 byte gradien BF16, dan 12 byte optimizer states FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
+
+Perbandingan memori untuk model **7B parameter** (total 112 GB) pada **8 GPU** (Rumus):
+
+| Metode | Yang dipecah antar GPU | Byte per param per GPU | Memori per GPU (7B, 8 GPU) |
+|---|---|---|---|
+| DP biasa | tidak ada (semua diduplikasi) | 16,00 B | 112,0 GB |
+| ZeRO-1 | optimizer states (12 B) | $2 + 2 + 12/8 = 5{,}50$ B | 38,5 GB |
+| ZeRO-2 | optimizer states + gradien (14 B) | $2 + 14/8 = 3{,}75$ B | 26,25 GB |
+| ZeRO-3 (FSDP) | optimizer + gradien + bobot (16 B) | $16/8 = 2{,}00$ B | 14,0 GB |
+
+Jika satu layer atau konteks yang sangat panjang tetap melampaui 1 GPU, kita memakai empat dimensi **Model Parallelism** tambahan (sehingga bersama DP/ZeRO disebut **5D parallelism**):
+
+| Dimensi | Yang dipecah antar GPU | Pola komunikasi & syarat | Catatan pemakaian |
+|---|---|---|---|
+| **Tensor Parallelism (TP)** | matriks bobot di dalam 1 layer (Megatron-LM) | All-Reduce 2 kali per layer; butuh koneksi cepat (NVLink) | biasanya dibatasi TP ≤ 8 dalam 1 node server |
+| **Pipeline Parallelism (PP)** | kelompok layer berurutan antar GPU | kirim tensor aktivasi antar batas stage (ringan) | muncul *pipeline bubble* (GPU menganggur di awal/akhir batch); cocok antar node |
+| **Context Parallelism (CP)** | panjang urutan token $T$ (misalnya Ring Attention) | kirim blok K, V melingkar antar GPU | dipakai saat training konteks ekstrem (64K–1M token) |
+| **Expert Parallelism (EP)** | expert FFN berbeda ditaruh di GPU berbeda (MoE) | All-to-All dispatch token sesuai router | wajib pada MoE besar; rentan beban tidak seimbang |
+
+!!! warning "Jebakan umum"
+    Jangan menyalakan semua dimensi paralelisme sekaligus. Menyalakan TP di beberapa GPU tanpa interkoneksi cepat sering membuat training lebih lambat daripada 1 GPU karena waktu habis menunggu sinkronisasi. Aturan praktisnya: pakai paralelisme sesedikit mungkin selama model dan batch masih muat di VRAM.
+
 ## Ringkasan
 
 | Masalah | Teknik | Yang dihemat |
 |---|---|---|
-| decode menunggu memori | batching | weight yang sudah dibaca dipakai untuk banyak token |
+| decode menunggu memori | continuous batching | weight yang sudah dibaca dipakai untuk banyak token |
 | menghitung ulang token lama | KV cache | hitungan, dibayar dengan memori |
 | cache terlalu besar | GQA, MQA, MLA | jumlah byte per token |
 | tabel T × T di HBM | FlashAttention | lalu lintas memori, hasil tetap sama persis |
 | memori dipesan tapi kosong | PagedAttention | fragmentasi, sehingga lebih banyak request muat |
+| decode 1 token per langkah | Speculative decoding | latensi TPOT 2–3 kali, hasil 100% identik dengan Target |
+| model tidak muat di 1 GPU | ZeRO 1/2/3 & TP/PP/CP/EP | memori per GPU mendekati 1/N dengan biaya komunikasi terukur |
 
 ## Soal latihan
 
@@ -141,6 +198,12 @@ Bonusnya *prefix caching*: kalau banyak request memakai system prompt yang sama,
 ??? question "4. Dengan blok 16 token, berapa slot paling banyak yang terbuang per request di PagedAttention?"
     Paling banyak 15 slot, yaitu sisa blok terakhir yang belum penuh.
 
+??? question "5. Pada speculative decoding, Draft memberi peluang 0,80 dan Target memberi 0,40 pada token x. Berapa peluang x diterima, dan dari mana token pengganti diambil jika ditolak?"
+    Diterima dengan peluang 0,40 / 0,80 = 0,50 (50%). Jika ditolak, token pengganti diambil dari distribusi [T − D]_+ yang dinormalisasi.
+
+??? question "6. Model 7B (16 byte/param saat training mixed-precision AdamW) dilatih di 4 GPU dengan ZeRO-2. Berapa memori bobot + gradien + optimizer per GPU?"
+    Bobot tetap 2 B/param, sedangkan gradien + optimizer (14 B) dibagi 4 = 3,5 B/param. Total 5,5 B/param × 7B = 38,5 GB per GPU (di luar aktivasi).
+
 ## Referensi
 
 - Stanford CME295, [situs kursus](https://cme295.stanford.edu/), Lecture 5.
@@ -154,3 +217,7 @@ Bonusnya *prefix caching*: kalau banyak request memakai system prompt yang sama,
 - Ainslie dkk. (2023). [GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints](https://arxiv.org/abs/2305.13245).
 - DeepSeek-AI (2024). [DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434).
 - Kwon dkk. (2023). [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180).
+- Leviathan dkk. (2023). [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192).
+- Chen dkk. (2023). [Accelerating Large Language Model Decoding with Speculative Sampling](https://arxiv.org/abs/2302.01318).
+- Rajbhandari dkk. (2020). [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054).
+- Shoeybi dkk. (2019). [Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism](https://arxiv.org/abs/1909.08053).

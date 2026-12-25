@@ -1238,6 +1238,932 @@
     draw();
   };
 
+  // ---------- 16. packing-lora: document packing + LoRA rank ----------
+  VIZ["packing-lora"] = (root) => {
+    const T = {
+      id: {
+        title: "Document packing dan efisiensi parameter LoRA",
+        caption: "Atas: 5 dokumen (panjang 5, 4, 3, 6, 2 token; total 20 token) dimasukkan ke jendela konteks 8 token. Padding membuang 50% slot; chunk-and-concatenate memotong 2 dokumen di tengah batas; best-fit packing mengemas ke 3 sekuens tanpa satu pun dokumen terpotong (contoh ilustrasi). Bawah: perbandingan jumlah parameter yang dilatih pada 1 matriks linear 4.096 × 4.096 antara Full FT dan LoRA (W + B·A) saat rank r digeser (Rumus).",
+        pad: "Padding", chunk: "Chunk-and-Concat", bestfit: "Best-Fit Packing",
+        rank: "rank LoRA r", seq: "Seq", padTok: "PAD", split: "terpotong!", intact: "utuh",
+        packTitle: "1. Document packing (konteks L = 8 token, 5 dokumen = 20 token)",
+        loraTitle: "2. Parameter dilatih pada matriks 4.096 × 4.096 (Full FT vs LoRA)",
+        fullFt: "Full FT (W)", loraLbl: (r) => `LoRA (A + B, r=${r})`,
+        frozen: "W beku (16,78M)", trainable: "dilatih",
+        info: (m, seqs, padPct, splits, r, lp, lPct) => `${m}: ${seqs} sekuens, padding ${padPct}, dokumen terpotong ${splits} · LoRA r=${r}: ${lp} param (${lPct} dari Full FT)`,
+      },
+      en: {
+        title: "Document packing and LoRA parameter efficiency",
+        caption: "Top: 5 documents (lengths 5, 4, 3, 6, 2 tokens; 20 tokens total) placed into an 8-token context window. Padding wastes 50% of slots; chunk-and-concatenate splits 2 documents across boundaries; best-fit packing packs into 3 sequences with zero splits (illustrative example). Bottom: trainable parameter count on one 4,096 × 4,096 linear matrix comparing Full FT vs LoRA (W + B·A) as rank r varies (Formula).",
+        pad: "Padding", chunk: "Chunk-and-Concat", bestfit: "Best-Fit Packing",
+        rank: "LoRA rank r", seq: "Seq", padTok: "PAD", split: "split!", intact: "intact",
+        packTitle: "1. Document packing (context L = 8 tokens, 5 docs = 20 tokens)",
+        loraTitle: "2. Trainable parameters on a 4,096 × 4,096 matrix (Full FT vs LoRA)",
+        fullFt: "Full FT (W)", loraLbl: (r) => `LoRA (A + B, r=${r})`,
+        frozen: "W frozen (16.78M)", trainable: "trainable",
+        info: (m, seqs, padPct, splits, r, lp, lPct) => `${m}: ${seqs} seqs, padding ${padPct}, split docs ${splits} · LoRA r=${r}: ${lp} params (${lPct} of Full FT)`,
+      },
+    }[lang()];
+
+    const L = 8;
+    const COLORS = { D1: "req-A", D2: "req-B", D3: "req-C", D4: "req-D", D5: "req-E" };
+    // Each sequence is an array of { doc, len, split? }
+    const MODES = {
+      pad: {
+        label: T.pad, splits: 0,
+        seqs: [
+          [{ doc: "D1", len: 5 }, { doc: "PAD", len: 3 }],
+          [{ doc: "D2", len: 4 }, { doc: "PAD", len: 4 }],
+          [{ doc: "D3", len: 3 }, { doc: "PAD", len: 5 }],
+          [{ doc: "D4", len: 6 }, { doc: "PAD", len: 2 }],
+          [{ doc: "D5", len: 2 }, { doc: "PAD", len: 6 }],
+        ],
+      },
+      chunk: {
+        label: T.chunk, splits: 2,
+        seqs: [
+          [{ doc: "D1", len: 5 }, { doc: "D2", len: 3, split: "R" }],
+          [{ doc: "D2", len: 1, split: "L" }, { doc: "D3", len: 3 }, { doc: "D4", len: 4, split: "R" }],
+          [{ doc: "D4", len: 2, split: "L" }, { doc: "D5", len: 2 }, { doc: "PAD", len: 4 }],
+        ],
+      },
+      bestfit: {
+        label: T.bestfit, splits: 0,
+        seqs: [
+          [{ doc: "D4", len: 6 }, { doc: "D5", len: 2 }],
+          [{ doc: "D1", len: 5 }, { doc: "D3", len: 3 }],
+          [{ doc: "D2", len: 4 }, { doc: "PAD", len: 4 }],
+        ],
+      },
+    };
+    const RANKS = [4, 8, 16, 32, 64, 128];
+    const D_MODEL = 4096, FULL_P = D_MODEL * D_MODEL;
+    let mode = "bestfit", rIdx = 2; // default r=16
+
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760;
+    const svg = svgBox(W, 380, T.title, narrow);
+    stage.append(svg);
+
+    function fmtParams(n) {
+      if (n >= 1e6) return fmt(n / 1e6, 2) + "M";
+      if (n >= 1e3) return fmt(n / 1e3, 1) + "K";
+      return fmt(n, 0);
+    }
+
+    function draw() {
+      const m = MODES[mode];
+      const r = RANKS[rIdx];
+      const loraP = 2 * r * D_MODEL;
+      const ratio = loraP / FULL_P;
+      const totalSlots = m.seqs.length * L;
+      const padSlots = m.seqs.reduce((acc, row) => acc + row.filter((b) => b.doc === "PAD").reduce((a, b) => a + b.len, 0), 0);
+      const padFrac = padSlots / totalSlots;
+
+      const rowH = 26, rowGap = 7;
+      const packH = 34 + m.seqs.length * (rowH + rowGap) + 18;
+      const loraY = packH + 14;
+      const H = loraY + (narrow ? 168 : 138);
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      clear(svg);
+
+      // --- Section 1: Packing ---
+      svg.append(s("text", { x: 12, y: 20, class: "viz__label" }, T.packTitle));
+      const x0 = narrow ? 50 : 72, x1 = W - (narrow ? 12 : 120);
+      const slotW = (x1 - x0) / L;
+
+      m.seqs.forEach((row, ri) => {
+        const y = 34 + ri * (rowH + rowGap);
+        svg.append(s("text", { x: x0 - 8, y: y + 17, "text-anchor": "end", class: "viz__small" }, `${T.seq} ${ri + 1}`));
+        let col = 0;
+        row.forEach((seg) => {
+          const sx = x0 + col * slotW, sw = seg.len * slotW - 2;
+          const isPad = seg.doc === "PAD";
+          svg.append(s("rect", {
+            x: sx, y, width: Math.max(4, sw), height: rowH, rx: 5,
+            class: "viz__cell " + (isPad ? "is-mask" : COLORS[seg.doc]),
+          }));
+          const lbl = isPad ? T.padTok : `${seg.doc}${seg.split === "R" ? " ✂" : seg.split === "L" ? "✂" : ""} (${seg.len})`;
+          svg.append(s("text", {
+            x: sx + sw / 2, y: y + 17, "text-anchor": "middle",
+            class: "viz__small" + (isPad ? "" : " viz__oncell"),
+          }, narrow && seg.len === 1 ? seg.doc : lbl));
+          col += seg.len;
+        });
+      });
+
+      // Right-side summary badge (wide) or inline summary (narrow)
+      const statText = `${T.padTok}: ${pct(padFrac, 1)} · ${m.splits > 0 ? `${m.splits} ${T.split}` : T.intact}`;
+      if (!narrow) {
+        const bx = x1 + 12, bw = W - bx - 8, by = 34, bh = Math.min(92, m.seqs.length * (rowH + rowGap) - rowGap);
+        svg.append(
+          s("rect", { x: bx, y: by, width: bw, height: bh, rx: 8, class: "viz__panel" }),
+          s("text", { x: bx + bw / 2, y: by + 24, "text-anchor": "middle", class: "viz__label" }, `${pct(padFrac, 1)}`),
+          s("text", { x: bx + bw / 2, y: by + 42, "text-anchor": "middle", class: "viz__small" }, T.padTok),
+          s("text", { x: bx + bw / 2, y: by + 66, "text-anchor": "middle", class: "viz__small" + (m.splits === 0 ? " is-good" : "") }, m.splits > 0 ? `${m.splits} ${T.split}` : `0 ${T.split}`),
+        );
+      } else {
+        svg.append(s("text", { x: 12, y: packH - 4, class: "viz__small" + (m.splits === 0 ? " is-good" : "") }, statText));
+      }
+
+      // Divider
+      svg.append(s("line", { x1: 12, y1: loraY - 6, x2: W - 12, y2: loraY - 6, class: "viz__axis" }));
+
+      // --- Section 2: LoRA rank comparison ---
+      svg.append(s("text", { x: 12, y: loraY + 14, class: "viz__label" }, T.loraTitle));
+      const barX = narrow ? 12 : 165, barW = narrow ? W - 24 : 330;
+      const yFull = loraY + (narrow ? 42 : 34), yLora = yFull + (narrow ? 46 : 36);
+
+      // Full FT bar
+      svg.append(
+        s("text", { x: narrow ? 12 : barX - 10, y: narrow ? yFull - 6 : yFull + 15, "text-anchor": narrow ? "start" : "end", class: "viz__small" }, T.fullFt),
+        s("rect", { x: barX, y: yFull, width: barW, height: 22, rx: 5, class: "viz__fill" }),
+        s("text", { x: barX + barW - 8, y: yFull + 15, "text-anchor": "end", class: "viz__small viz__oncell" }, `${fmtParams(FULL_P)} (100%)`),
+      );
+      // LoRA bar (min visible width 6px so r=4 is still clearly visible)
+      const lw = Math.max(8, barW * ratio);
+      svg.append(
+        s("text", { x: narrow ? 12 : barX - 10, y: narrow ? yLora - 6 : yLora + 15, "text-anchor": narrow ? "start" : "end", class: "viz__small" }, T.loraLbl(r)),
+        s("rect", { x: barX, y: yLora, width: barW, height: 22, rx: 5, class: "viz__track" }),
+        s("rect", { x: barX, y: yLora, width: lw, height: 22, rx: 5, class: "viz__fill is-accent" }),
+        s("text", { x: barX + lw + 8, y: yLora + 15, class: "viz__small is-good" }, `${fmtParams(loraP)} (${pct(ratio, 2)})`),
+      );
+
+      // Matrix diagram W + B * A (wide only on right, or compact below on narrow)
+      const mx = narrow ? 12 : 525, my = narrow ? yLora + 34 : loraY + 26;
+      const box = narrow ? 46 : 74;
+      const thin = Math.max(5, Math.round(4 + (r / 128) * 18));
+      svg.append(
+        s("rect", { x: mx, y: my, width: box, height: box, rx: 6, class: "viz__cell is-fixed" }),
+        s("text", { x: mx + box / 2, y: my + box / 2 + 4, "text-anchor": "middle", class: "viz__small" }, "W"),
+        s("text", { x: mx + box + 12, y: my + box / 2 + 5, "text-anchor": "middle", class: "viz__label" }, "+"),
+        s("rect", { x: mx + box + 24, y: my, width: thin, height: box, rx: 3, class: "viz__fill is-accent" }),
+        s("text", { x: mx + box + 24 + thin / 2, y: my + box + 14, "text-anchor": "middle", class: "viz__small" }, "B"),
+        s("text", { x: mx + box + 32 + thin, y: my + box / 2 + 5, "text-anchor": "middle", class: "viz__small" }, "×"),
+        s("rect", { x: mx + box + 42 + thin, y: my + (box - thin) / 2, width: box, height: thin, rx: 3, class: "viz__fill is-accent" }),
+        s("text", { x: mx + box + 42 + thin + box / 2, y: my + box + 14, "text-anchor": "middle", class: "viz__small" }, `A (r=${r})`),
+      );
+
+      info.textContent = T.info(m.label, m.seqs.length, pct(padFrac, 1), m.splits, r, fmtParams(loraP), pct(ratio, 2));
+    }
+
+    controls.append(
+      choice([["pad", T.pad], ["chunk", T.chunk], ["bestfit", T.bestfit]], mode, (v) => { mode = v; draw(); }),
+      slider(T.rank, 0, RANKS.length - 1, 1, rIdx, (v) => { rIdx = v; draw(); }, (v) => `r = ${RANKS[v]}`).el,
+    );
+    draw();
+  };
+
+  // ---------- 17. rl-compare: PPO vs GRPO vs Dr. GRPO vs OPD ----------
+  VIZ["rl-compare"] = (root) => {
+    const T = {
+      id: {
+        title: "Perbandingan RL untuk LLM: PPO vs GRPO vs Dr. GRPO vs OPD",
+        caption: "Bandingkan 4 metode dari jumlah model di VRAM, kepadatan sinyal reward, dan bias panjang jawaban. Aktifkan mode bias panjang (jawaban salah 3× lebih panjang) untuk melihat bagaimana pembagian 1/|o| pada GRPO mengecilkan penalti per token pada jawaban salah yang panjang, sementara Dr. GRPO menghilangkannya. OPD mengganti reward skalar di akhir dengan sinyal dense per token dari model guru (contoh ilustrasi).",
+        vram: "Model di VRAM", signal: "Sinyal advantage",
+        lenOff: "Panjang seragam (10 token)", lenOn: "Uji bias panjang (10 vs 30 token)",
+        models: { pol: "Policy π_θ", ref: "Ref π_ref", rm: "Reward / Verif", val: "Critic V_φ", tea: "Teacher π_T" },
+        rollouts: ["o₁ (benar)", "o₂ (salah)", "o₃ (benar)", "o₄ (salah)"],
+        opdToks: ["Untuk", "2+3×4,", "hitung", "2+3=5", "lalu", "×4=20"],
+        opdTitle: "Advantage dense per token: A_t = log π_teacher(y_t) − log π_θ(y_t)",
+        ppoNote: "Reward skalar di akhir → Critic V_φ mempropagasikan GAE ke tiap token (4 model di VRAM)",
+        grpoNote: "A_i = (r_i − μ) / σ, lalu dibagi |o_i| → jawaban salah panjang kena penalti per token 3× lebih kecil!",
+        drNote: "A_i = r_i − μ (tanpa /σ dan tanpa /|o_i|) → penalti per token sama rata, bebas bias panjang",
+        opdNote: "Sinyal dense di setiap token: token salah ('2+3=5') langsung mendapat gradien negatif tajam",
+        tokUnit: "tok", perTok: "bobot/tok",
+        info: (m, nMod, sig, detail) => `${m}: ${nMod} model di VRAM · sinyal ${sig} · ${detail}`,
+        sigSparse: "sparse (skalar di akhir)", sigDense: "dense (per token)",
+      },
+      en: {
+        title: "Comparing RL for LLMs: PPO vs GRPO vs Dr. GRPO vs OPD",
+        caption: "Compare 4 methods by models held in VRAM, reward signal density, and response length bias. Toggle the length-bias test (wrong answers 3× longer) to see how GRPO's 1/|o| normalization shrinks per-token penalties on long wrong answers, while Dr. GRPO removes it. OPD replaces the sparse end-of-sequence reward with a dense per-token signal from a teacher model (illustrative example).",
+        vram: "Models in VRAM", signal: "Advantage signal",
+        lenOff: "Uniform length (10 tokens)", lenOn: "Length-bias test (10 vs 30 tokens)",
+        models: { pol: "Policy π_θ", ref: "Ref π_ref", rm: "Reward / Verif", val: "Critic V_φ", tea: "Teacher π_T" },
+        rollouts: ["o₁ (right)", "o₂ (wrong)", "o₃ (right)", "o₄ (wrong)"],
+        opdToks: ["For", "2+3×4,", "compute", "2+3=5", "then", "×4=20"],
+        opdTitle: "Dense per-token advantage: A_t = log π_teacher(y_t) − log π_θ(y_t)",
+        ppoNote: "Sparse end reward → Critic V_φ propagates GAE per token (4 models in VRAM)",
+        grpoNote: "A_i = (r_i − μ) / σ, divided by |o_i| → long wrong answer gets 3× smaller per-token penalty!",
+        drNote: "A_i = r_i − μ (no /σ, no /|o_i|) → equal per-token penalty, zero length bias",
+        opdNote: "Dense signal at every token: the exact wrong step ('2+3=5') gets a sharp negative gradient",
+        tokUnit: "tok", perTok: "wt/tok",
+        info: (m, nMod, sig, detail) => `${m}: ${nMod} models in VRAM · ${sig} signal · ${detail}`,
+        sigSparse: "sparse (end scalar)", sigDense: "dense (per token)",
+      },
+    }[lang()];
+
+    let method = "grpo", lenBias = true;
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 350 : 285;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    const SPEC = {
+      ppo: { name: "PPO", nMod: 4, sig: T.sigSparse, boxes: ["pol", "ref", "rm", "val"], note: T.ppoNote },
+      grpo: { name: "GRPO", nMod: 2, sig: T.sigSparse, boxes: ["pol", "ref"], note: T.grpoNote },
+      drgrpo: { name: "Dr. GRPO", nMod: 2, sig: T.sigSparse, boxes: ["pol", "ref"], note: T.drNote },
+      opd: { name: "OPD", nMod: 2, sig: T.sigDense, boxes: ["pol", "tea"], note: T.opdNote },
+    };
+    const OPD_ADV = [0.15, 0.20, 0.10, -2.40, -0.35, -1.80];
+
+    function draw() {
+      clear(svg);
+      const sp = SPEC[method];
+      // --- Top row: Models in VRAM ---
+      svg.append(s("text", { x: 12, y: 20, class: "viz__label" }, `${T.vram} (${sp.nMod}×)`));
+      const allSlots = method === "opd" ? ["pol", "tea", "ref", "val"] : ["pol", "ref", "rm", "val"];
+      const bw = narrow ? 84 : 172, gap = narrow ? 8 : 14, by = 30, bh = 38;
+      allSlots.forEach((key, i) => {
+        const active = sp.boxes.includes(key);
+        const x = 12 + i * (bw + gap);
+        svg.append(
+          s("rect", {
+            x, y: by, width: bw, height: bh, rx: 7,
+            class: active ? ("viz__cell " + (key === "pol" ? "is-on" : key === "tea" ? "is-hot" : "req-C")) : "viz__cell is-mask",
+          }),
+          s("text", {
+            x: x + bw / 2, y: by + 23, "text-anchor": "middle",
+            class: "viz__small" + (active ? (key === "tea" ? " viz__onaccent" : " viz__oncell") : ""),
+          }, T.models[key]),
+        );
+      });
+
+      // --- Bottom section: Signal / Rollouts ---
+      const sy = 96;
+      if (method === "opd") {
+        svg.append(s("text", { x: 12, y: sy, class: "viz__label" }, T.opdTitle));
+        const n = T.opdToks.length;
+        const cw = (W - 24 - (n - 1) * 6) / n;
+        const midY = sy + 72, maxBar = 46;
+        svg.append(s("line", { x1: 12, y1: midY, x2: W - 12, y2: midY, class: "viz__axis" }));
+        T.opdToks.forEach((tok, i) => {
+          const v = OPD_ADV[i];
+          const x = 12 + i * (cw + 6);
+          const bh2 = Math.abs(v) / 2.5 * maxBar;
+          const yBar = v >= 0 ? midY - bh2 : midY;
+          svg.append(
+            s("rect", { x: x + cw * 0.15, y: yBar, width: cw * 0.7, height: Math.max(3, bh2), rx: 4, class: v >= 0 ? "viz__fill" : "viz__fill is-bad" }),
+            s("text", { x: x + cw / 2, y: v >= 0 ? yBar - 5 : yBar + bh2 + 13, "text-anchor": "middle", class: "viz__small" }, (v >= 0 ? "+" : "") + fmt(v, 2).replace("-", "−")),
+            s("rect", { x, y: midY + 62, width: cw, height: 28, rx: 6, class: v < -1 ? "viz__cell is-bad" : "viz__cell is-on" }),
+            s("text", { x: x + cw / 2, y: midY + 80, "text-anchor": "middle", class: "viz__small viz__oncell" }, tok),
+          );
+        });
+      } else {
+        svg.append(s("text", { x: 12, y: sy, class: "viz__label" }, `${T.signal} (${sp.name})`));
+        const rewards = [1, 0, 1, 0];
+        const lens = lenBias ? [10, 30, 10, 10] : [10, 10, 10, 10];
+        const mean = 0.5, std = 0.5;
+        const xLbl = narrow ? 88 : 112;
+        const centerX = narrow ? 215 : 410;
+        const maxW = narrow ? 90 : 190;
+        svg.append(s("line", { x1: centerX, y1: sy + 12, x2: centerX, y2: sy + 146, class: "viz__axis" }));
+
+        rewards.forEach((r, i) => {
+          const y = sy + 18 + i * 32;
+          const adv = method === "drgrpo" ? (r - mean) : (r - mean) / std; // ±0.5 or ±1.0
+          // Effective per-token gradient magnitude
+          const eff = method === "grpo" ? adv / (lens[i] / 10) : adv;
+          const norm = eff / 1.0; // [-1, 1]
+          const w = Math.abs(norm) * maxW;
+          const bx = norm >= 0 ? centerX : centerX - w;
+          const isShrunk = method === "grpo" && lenBias && i === 1;
+          svg.append(
+            s("text", { x: xLbl - 6, y: y + 16, "text-anchor": "end", class: "viz__small" }, `${T.rollouts[i]} · ${lens[i]}${T.tokUnit}`),
+            s("rect", { x: bx, y, width: Math.max(4, w), height: 22, rx: 4, class: norm >= 0 ? "viz__fill" : (isShrunk ? "viz__fill is-alt" : "viz__fill is-bad") }),
+            s("text", {
+              x: norm >= 0 ? bx + w + 6 : bx - 6, y: y + 15,
+              "text-anchor": norm >= 0 ? "start" : "end", class: "viz__small" + (isShrunk ? " is-good" : ""),
+            }, `${T.perTok}: ${(eff >= 0 ? "+" : "") + fmt(eff, 2).replace("-", "−")}`),
+          );
+        });
+      }
+
+      svg.append(s("text", { x: 12, y: H - 10, class: "viz__small" }, sp.note));
+      info.textContent = T.info(sp.name, sp.nMod, sp.sig, sp.note);
+    }
+
+    controls.append(
+      choice([["ppo", "PPO"], ["grpo", "GRPO"], ["drgrpo", "Dr. GRPO"], ["opd", "OPD"]], method, (v) => { method = v; draw(); }),
+      choice([["on", T.lenOn], ["off", T.lenOff]], "on", (v) => { lenBias = v === "on"; draw(); }),
+    );
+    draw();
+  };
+
+  // ---------- 18. speculative: Standard AR vs Speculative Decoding ----------
+  VIZ.speculative = (root) => {
+    const T = {
+      id: {
+        title: "Decode standar (AR) vs Speculative Decoding",
+        caption: "Atas: decode standar menghasilkan tepat 1 token per forward pass model target. Bawah: model draft kecil mengusulkan K token, lalu model target memverifikasi semuanya dalam 1 pass paralel lewat rejection sampling (distribusi output tetap sama persis) dan menambah 1 token bonus/koreksi. Geser K dan tingkat penerimaan α untuk melihat speedup teoretis (1 − α^(K+1)) / ((1 − α)(1 + K·c)) dengan biaya draft c = 0,1 (Rumus; urutan diterima/ditolak disimulasikan deterministik).",
+        arLbl: "Decode standar (Target: 1 token / pass)",
+        spLbl: "Speculative (Draft K + 1 verifikasi paralel Target)",
+        kLbl: "panjang draft K", aLbl: "penerimaan α",
+        pass: "pass target", tok: "token", acc: "diterima", rej: "ditolak", bonus: "bonus target",
+        info: (p, arT, spT, expT, spd) => `pass target #${p}: AR ${arT}/12 token · Speculative ${spT}/12 token · E[tok/pass] = ${expT} · speedup ≈ ${spd}×`,
+      },
+      en: {
+        title: "Standard AR decoding vs Speculative Decoding",
+        caption: "Top: standard decoding produces exactly 1 token per target forward pass. Bottom: a small draft model proposes K tokens, then the target model verifies all of them in 1 parallel pass via rejection sampling (preserving the exact output distribution) plus 1 bonus/corrected token. Move K and acceptance rate α to inspect the theoretical speedup (1 − α^(K+1)) / ((1 − α)(1 + K·c)) with draft cost ratio c = 0.1 (Formula; accept/reject trace is deterministically simulated).",
+        arLbl: "Standard decoding (Target: 1 token / pass)",
+        spLbl: "Speculative (Draft K + 1 parallel Target verify)",
+        kLbl: "draft length K", aLbl: "acceptance α",
+        pass: "target passes", tok: "tokens", acc: "accepted", rej: "rejected", bonus: "target bonus",
+        info: (p, arT, spT, expT, spd) => `target pass #${p}: AR ${arT}/12 tokens · Speculative ${spT}/12 tokens · E[tok/pass] = ${expT} · speedup ≈ ${spd}×`,
+      },
+    }[lang()];
+
+    const TOTAL = 12, DRAFT_C = 0.1;
+    // Deterministic pseudo-random thresholds in [0, 1) per (round, slot) so sliders feel smooth
+    const U = [
+      [0.21, 0.58, 0.72, 0.84, 0.31, 0.91],
+      [0.44, 0.19, 0.67, 0.52, 0.88, 0.79],
+      [0.12, 0.76, 0.38, 0.63, 0.93, 0.49],
+      [0.35, 0.28, 0.81, 0.45, 0.69, 0.95],
+      [0.18, 0.61, 0.42, 0.77, 0.54, 0.86],
+      [0.29, 0.48, 0.66, 0.39, 0.82, 0.73],
+    ];
+    let K = 4, alpha = 0.75, stepIdx = 0;
+
+    function buildRounds() {
+      const rounds = [];
+      let pos = 0, r = 0;
+      while (pos < TOTAL && r < 14) {
+        const uRow = U[r % U.length];
+        const kNow = Math.min(K, TOTAL - pos);
+        let accepted = 0;
+        for (let j = 0; j < kNow; j++) {
+          if (uRow[j] < alpha) accepted++; else break;
+        }
+        const rejected = kNow - accepted;
+        const gained = Math.min(TOTAL - pos, accepted + 1);
+        rounds.push({ start: pos, kNow, accepted, rejected, gained });
+        pos += gained;
+        r++;
+      }
+      return rounds;
+    }
+
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 260 : 230;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    function draw() {
+      clear(svg);
+      const rounds = buildRounds();
+      const maxSteps = Math.max(rounds.length, 1);
+      if (stepIdx > maxSteps) stepIdx = maxSteps;
+      const p = stepIdx;
+      const arTokens = Math.min(TOTAL, p);
+      let spTokens = 0;
+      for (let i = 0; i < Math.min(p, rounds.length); i++) spTokens += rounds[i].gained;
+      const curRound = p > 0 && p <= rounds.length ? rounds[p - 1] : null;
+
+      const x0 = 12, gap = 4, cellW = (W - 24 - (TOTAL - 1) * gap) / TOTAL, cellH = 30;
+
+      // Track 1: Standard AR
+      svg.append(s("text", { x: x0, y: 20, class: "viz__label" }, `${T.arLbl}  (${arTokens}/${TOTAL})`));
+      for (let i = 0; i < TOTAL; i++) {
+        const x = x0 + i * (cellW + gap);
+        const cls = i < arTokens - 1 ? " is-on" : i === arTokens - 1 ? " is-hot" : "";
+        svg.append(
+          s("rect", { x, y: 30, width: cellW, height: cellH, rx: 5, class: "viz__cell" + cls }),
+          s("text", { x: x + cellW / 2, y: 50, "text-anchor": "middle", class: "viz__small" + (i < arTokens - 1 ? " viz__oncell" : i === arTokens - 1 ? " viz__onaccent" : "") }, `t${i + 1}`),
+        );
+      }
+
+      // Track 2: Speculative
+      const y2 = 96;
+      svg.append(s("text", { x: x0, y: y2 - 10, class: "viz__label" }, `${T.spLbl}  (${spTokens}/${TOTAL})`));
+      for (let i = 0; i < TOTAL; i++) {
+        const x = x0 + i * (cellW + gap);
+        let cls = "", tCls = "", mark = `t${i + 1}`;
+        if (curRound && i >= curRound.start && i < curRound.start + curRound.gained) {
+          const isBonus = i === curRound.start + curRound.accepted;
+          cls = isBonus ? " is-hot" : " req-A";
+          tCls = isBonus ? " viz__onaccent" : " viz__oncell";
+          if (isBonus) mark = "★";
+        } else if (i < spTokens) {
+          cls = " is-on"; tCls = " viz__oncell";
+        }
+        svg.append(
+          s("rect", { x, y: y2, width: cellW, height: cellH, rx: 5, class: "viz__cell" + cls }),
+          s("text", { x: x + cellW / 2, y: y2 + 20, "text-anchor": "middle", class: "viz__small" + tCls }, mark),
+        );
+      }
+
+      // Show rejected draft tokens below the current round if any
+      if (curRound && curRound.rejected > 0) {
+        const ry = y2 + cellH + 10;
+        for (let j = 0; j < curRound.rejected; j++) {
+          const idx = curRound.start + curRound.accepted + j;
+          if (idx >= TOTAL) break;
+          const x = x0 + idx * (cellW + gap);
+          svg.append(
+            s("rect", { x, y: ry, width: cellW, height: 22, rx: 4, class: "viz__cell is-bad" }),
+            s("text", { x: x + cellW / 2, y: ry + 15, "text-anchor": "middle", class: "viz__small viz__oncell" }, "✕"),
+          );
+        }
+      }
+
+      // Legend + Formula bar
+      const ly = H - 36;
+      const expTok = alpha === 1 ? K + 1 : (1 - Math.pow(alpha, K + 1)) / (1 - alpha);
+      const speedup = expTok / (1 + K * DRAFT_C);
+      const legItems = [
+        ["req-A", T.acc], ["is-hot", `★ ${T.bonus}`], ["is-bad", `✕ ${T.rej}`],
+      ];
+      legItems.forEach(([cls, lbl], i) => {
+        const lx = x0 + i * (narrow ? 120 : 145);
+        svg.append(
+          s("rect", { x: lx, y: ly, width: 12, height: 12, rx: 3, class: "viz__cell " + cls }),
+          s("text", { x: lx + 17, y: ly + 10, class: "viz__small" }, lbl),
+        );
+      });
+      svg.append(s("text", { x: W - 12, y: ly + 10, "text-anchor": "end", class: "viz__small is-good" },
+        `E[tok/pass] = ${fmt(expTok, 2)} · speedup ≈ ${fmt(speedup, 2)}×`));
+
+      info.textContent = T.info(p, arTokens, spTokens, fmt(expTok, 2), fmt(speedup, 2));
+    }
+
+    const roundsLen = () => buildRounds().length;
+    controls.append(
+      slider(T.kLbl, 2, 6, 1, K, (v) => { K = v; stepIdx = 0; draw(); }, (v) => `K = ${v}`).el,
+      slider(T.aLbl, 0.4, 0.95, 0.05, alpha, (v) => { alpha = v; stepIdx = 0; draw(); }, (v) => pct(v, 0)).el,
+    );
+    player(root, controls, {
+      step: () => { if (stepIdx >= roundsLen()) return false; stepIdx++; draw(); },
+      reset: () => { stepIdx = 0; draw(); },
+      interval: 1200,
+    });
+    draw();
+  };
+
+  // ---------- 19. rag-react: BM25 vs Dense vs Hybrid RRF + Re-ranker & ReAct loop ----------
+  VIZ["rag-react"] = (root) => {
+    const T = {
+      id: {
+        title: "Retrieval RAG (BM25 vs Dense vs RRF + Re-ranker) & loop ReAct",
+        caption: "Tab Retrieval membandingkan urutan 5 dokumen kandidat untuk kueri 'Cara mengatasi error OOM saat fine-tuning QLoRA?' beserta NDCG@5 eksak (rel ∈ {0..3}). BM25 terjebak kata kunci 'OOM error' di dokumen JVM; Hybrid (RRF, k=60) menggabungkan peringkat BM25 dan Dense; Cross-Encoder Re-ranker memeringkat ulang hingga NDCG@5 = 1,000. Tab ReAct menampilkan siklus Observe → Plan → Act (contoh ilustrasi).",
+        tabRag: "Perbandingan Retrieval", tabReact: "Loop ReAct",
+        bm25: "BM25", dense: "Dense", rrf: "Hybrid (RRF)", rerank: "+ Cross-Encoder",
+        query: "Kueri: \"Cara mengatasi error OOM saat fine-tuning QLoRA?\"",
+        docs: [
+          { id: "D1", rel: 3, text: "Kuantisasi 4-bit NF4 + gradient checkpointing tekan VRAM GPU" },
+          { id: "D2", rel: 2, text: "Panduan error OOM: kecilkan batch size dan aktifkan LoRA" },
+          { id: "D3", rel: 1, text: "Profiling memori untuk loop training PyTorch" },
+          { id: "D4", rel: 0, text: "Error OOM pada tuning heap JVM Java (jebakan kata kunci)" },
+          { id: "D5", rel: 0, text: "Hyperparameter fine-tuning: warmup learning rate" },
+        ],
+        reactSteps: [
+          { phase: 0, title: "1. Observe", body: "User: 'Cek apakah model 7B muat di GPU 6 GB dengan QLoRA.'" },
+          { phase: 1, title: "2. Plan (Thought)", body: "Butuh rumus ukuran weight 4-bit + overhead aktivasi. Cari di basis pengetahuan." },
+          { phase: 2, title: "3. Act (Tool Call)", body: "search_kb('QLoRA 7B 4-bit VRAM requirement')" },
+          { phase: 0, title: "4. Observation", body: "Dokumen D1: weight 4-bit ≈ 3,5 GB + LoRA & aktivasi ≈ 1,8 GB → total ~5,3 GB." },
+          { phase: 1, title: "5. Plan (Verify)", body: "5,3 GB < 6 GB, cukup dengan gradient checkpointing. Siap menjawab." },
+          { phase: 2, title: "6. Final Answer", body: "Muat (~5,3 GB) jika pakai NF4 4-bit + gradient checkpointing + batch kecil." },
+        ],
+        nodes: ["Observe", "Plan", "Act"],
+        infoRag: (m, ndcg, top) => `${m}: NDCG@5 = ${ndcg} · peringkat #1 = ${top}`,
+        infoReact: (s) => `${s.title}: ${s.body}`,
+      },
+      en: {
+        title: "RAG retrieval (BM25 vs Dense vs RRF + Re-ranker) & ReAct loop",
+        caption: "The Retrieval tab compares rankings of 5 candidate documents for 'How to fix OOM error during QLoRA fine-tuning?' with exact NDCG@5 (rel ∈ {0..3}). BM25 falls for the 'OOM error' keyword trap in a JVM doc; Hybrid (RRF, k=60) fuses BM25 and Dense ranks; Cross-Encoder Re-ranker restores ideal order (NDCG@5 = 1.000). The ReAct tab animates the Observe → Plan → Act loop (illustrative example).",
+        tabRag: "Retrieval Comparison", tabReact: "ReAct Loop",
+        bm25: "BM25", dense: "Dense", rrf: "Hybrid (RRF)", rerank: "+ Cross-Encoder",
+        query: "Query: \"How to fix OOM error during QLoRA fine-tuning?\"",
+        docs: [
+          { id: "D1", rel: 3, text: "4-bit NF4 quantization + gradient checkpointing cuts GPU VRAM" },
+          { id: "D2", rel: 2, text: "OOM error guide: reduce batch size and enable LoRA" },
+          { id: "D3", rel: 1, text: "Memory profiling for PyTorch training loops" },
+          { id: "D4", rel: 0, text: "OOM error in Java JVM heap tuning (keyword trap)" },
+          { id: "D5", rel: 0, text: "Fine-tuning hyperparameters: learning rate warmup" },
+        ],
+        reactSteps: [
+          { phase: 0, title: "1. Observe", body: "User: 'Check if a 7B model fits on a 6 GB GPU with QLoRA.'" },
+          { phase: 1, title: "2. Plan (Thought)", body: "Need 4-bit weight size + activation overhead. Query the knowledge base." },
+          { phase: 2, title: "3. Act (Tool Call)", body: "search_kb('QLoRA 7B 4-bit VRAM requirement')" },
+          { phase: 0, title: "4. Observation", body: "Doc D1: 4-bit weights ≈ 3.5 GB + LoRA & activations ≈ 1.8 GB → ~5.3 GB total." },
+          { phase: 1, title: "5. Plan (Verify)", body: "5.3 GB < 6 GB, fits with gradient checkpointing. Ready to answer." },
+          { phase: 2, title: "6. Final Answer", body: "Fits (~5.3 GB) with 4-bit NF4 + gradient checkpointing + small batch." },
+        ],
+        nodes: ["Observe", "Plan", "Act"],
+        infoRag: (m, ndcg, top) => `${m}: NDCG@5 = ${ndcg} · rank #1 = ${top}`,
+        infoReact: (s) => `${s.title}: ${s.body}`,
+      },
+    }[lang()];
+
+    // Document index orders (0-based into T.docs)
+    const ORDER_BM25 = [3, 1, 4, 0, 2];   // D4 trap #1!
+    const ORDER_DENSE = [0, 2, 1, 4, 3];  // D1 #1, D3 #2, D2 #3
+    // Exact RRF (k=60) from BM25 & Dense ranks
+    const rrfScores = [0, 1, 2, 3, 4].map((d) => 1 / (60 + ORDER_BM25.indexOf(d) + 1) + 1 / (60 + ORDER_DENSE.indexOf(d) + 1));
+    const ORDER_RRF = [0, 1, 2, 3, 4].sort((a, b) => rrfScores[b] - rrfScores[a]);
+    const ORDER_RERANK = [0, 1, 2, 4, 3]; // ideal rel order: 3, 2, 1, 0, 0
+    const ORDERS = { bm25: ORDER_BM25, dense: ORDER_DENSE, rrf: ORDER_RRF, rerank: ORDER_RERANK };
+    const M_LABELS = { bm25: T.bm25, dense: T.dense, rrf: T.rrf, rerank: T.rerank };
+
+    function ndcg5(order) {
+      const dcg = (arr) => arr.reduce((s, d, i) => s + (Math.pow(2, T.docs[d].rel) - 1) / Math.log2(i + 2), 0);
+      const idcg = dcg([0, 1, 2, 3, 4]);
+      return dcg(order) / idcg;
+    }
+
+    let tab = "rag", method = "rrf", reactStep = 0;
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 285 : 255;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    const ragControls = choice([["bm25", T.bm25], ["dense", T.dense], ["rrf", T.rrf], ["rerank", T.rerank]], method, (v) => { method = v; draw(); });
+    const reactControls = h("div", { class: "viz__group" });
+    const playCtl = player(root, reactControls, {
+      step: () => { if (reactStep >= T.reactSteps.length - 1) return false; reactStep++; draw(); },
+      reset: () => { reactStep = 0; draw(); },
+      interval: 1600,
+    });
+
+    function syncControls() {
+      ragControls.style.display = tab === "rag" ? "" : "none";
+      reactControls.style.display = tab === "react" ? "" : "none";
+      if (tab !== "react") playCtl.stop();
+    }
+
+    function draw() {
+      clear(svg);
+      if (tab === "rag") {
+        const ord = ORDERS[method];
+        const score = ndcg5(ord);
+        svg.append(s("text", { x: 12, y: 20, class: "viz__small" }, T.query));
+        // NDCG meter on top right
+        const mx = narrow ? 12 : W - 210, my = narrow ? 30 : 8, mw = narrow ? W - 24 : 198;
+        svg.append(
+          s("rect", { x: mx, y: my, width: mw, height: 18, rx: 4, class: "viz__track" }),
+          s("rect", { x: mx, y: my, width: mw * score, height: 18, rx: 4, class: "viz__fill" + (score > 0.9 ? "" : " is-alt") }),
+          s("text", { x: mx + mw / 2, y: my + 13, "text-anchor": "middle", class: "viz__small viz__oncell" }, `NDCG@5 = ${fmt(score, 3)}`),
+        );
+
+        const y0 = narrow ? 60 : 38, rh = 38, gap = 6;
+        ord.forEach((docIdx, rank) => {
+          const doc = T.docs[docIdx];
+          const y = y0 + rank * (rh + gap);
+          const baseRank = ORDER_BM25.indexOf(docIdx);
+          const diff = baseRank - rank; // positive = moved up vs BM25
+          const relCls = doc.rel === 3 ? "req-A" : doc.rel === 2 ? "is-on" : doc.rel === 1 ? "req-C" : "is-bad";
+          const shiftTxt = method === "bm25" ? "" : diff > 0 ? `↑${diff}` : diff < 0 ? `↓${-diff}` : "·";
+          svg.append(
+            s("rect", { x: 12, y, width: W - 24, height: rh, rx: 7, class: "viz__panel" }),
+            s("rect", { x: 18, y: y + 6, width: 32, height: 26, rx: 5, class: "viz__cell " + relCls }),
+            s("text", { x: 34, y: y + 23, "text-anchor": "middle", class: "viz__small viz__oncell" }, `#${rank + 1}`),
+            s("text", { x: 58, y: y + 17, class: "viz__label" }, `${doc.id} (rel=${doc.rel}) ${shiftTxt}`),
+            s("text", { x: 58, y: y + 32, class: "viz__small" }, narrow ? doc.text.slice(0, 44) + (doc.text.length > 44 ? "…" : "") : doc.text),
+          );
+        });
+        const topDoc = T.docs[ord[0]];
+        info.textContent = T.infoRag(M_LABELS[method], fmt(score, 3), `${topDoc.id} (rel=${topDoc.rel})`);
+      } else {
+        const st = T.reactSteps[reactStep];
+        // Draw 3 nodes in a cycle
+        const ny = 52, nw = narrow ? 96 : 140, nh = 38;
+        const nx = [narrow ? 60 : 140, W / 2, narrow ? W - 60 : W - 140];
+        // Arrows between nodes
+        svg.append(
+          s("line", { x1: nx[0] + nw / 2 + 4, y1: ny, x2: nx[1] - nw / 2 - 4, y2: ny, class: "viz__link is-accent" }),
+          s("line", { x1: nx[1] + nw / 2 + 4, y1: ny, x2: nx[2] - nw / 2 - 4, y2: ny, class: "viz__link is-accent" }),
+          s("path", { d: `M ${nx[2]} ${ny + nh / 2} C ${nx[2]} ${ny + 54}, ${nx[0]} ${ny + 54}, ${nx[0]} ${ny + nh / 2}`, class: "viz__link is-faint" }),
+        );
+        T.nodes.forEach((lbl, i) => {
+          const on = st.phase === i;
+          svg.append(
+            s("rect", { x: nx[i] - nw / 2, y: ny - nh / 2, width: nw, height: nh, rx: 9, class: "viz__node" + (on ? " is-accent" : "") }),
+            s("text", { x: nx[i], y: ny + 5, "text-anchor": "middle", class: "viz__label" + (on ? " viz__onaccent" : "") }, lbl),
+          );
+        });
+        // Trace box
+        const ty = 122;
+        svg.append(
+          s("rect", { x: 12, y: ty, width: W - 24, height: 112, rx: 10, class: "viz__panel" }),
+          s("text", { x: 26, y: ty + 28, class: "viz__label is-good" }, st.title),
+        );
+        // Simple 2-line wrap for narrow viewports
+        const words = st.body.split(" ");
+        const maxCh = narrow ? 44 : 84;
+        const lines = [];
+        let cur = "";
+        words.forEach((w) => {
+          if ((cur + " " + w).trim().length > maxCh) { lines.push(cur.trim()); cur = w; }
+          else cur += " " + w;
+        });
+        if (cur.trim()) lines.push(cur.trim());
+        lines.slice(0, 3).forEach((ln, li) => {
+          svg.append(s("text", { x: 26, y: ty + 54 + li * 20, class: "viz__small" }, ln));
+        });
+        // Progress dots
+        T.reactSteps.forEach((_, i) => {
+          svg.append(s("circle", { cx: W / 2 - 45 + i * 18, cy: ty + 98, r: 4, class: i <= reactStep ? "viz__dot is-accent" : "viz__cell" }));
+        });
+        info.textContent = T.infoReact(st);
+      }
+    }
+
+    controls.append(
+      choice([["rag", T.tabRag], ["react", T.tabReact]], tab, (v) => { tab = v; syncControls(); draw(); }),
+      ragControls,
+      reactControls,
+    );
+    syncControls();
+    draw();
+  };
+
+  // ---------- 20. eval-bias: LLM-as-a-Judge bias simulator + unbiased pass@k ----------
+  VIZ["eval-bias"] = (root) => {
+    const T = {
+      id: {
+        title: "Bias LLM-as-a-Judge & estimator tak bias pass@k",
+        caption: "Mode Judge: Model A ringkas dan benar (45 kata), Model B bertele-tele dan punya kesalahan faktual (160 kata). Judge mentah memberi bonus +1,5 ke posisi pertama dan +2,4 ke jawaban panjang sehingga pemenang berbalik saat urutan ditukar; mitigasi (swap-averaging + rubrik) menstabilkan pemenang ke Model A (contoh ilustrasi). Mode pass@k membandingkan estimator tak bias Chen dkk. 1 − C(n−c, k)/C(n, k) dengan rumus naif 1 − (1 − c/n)^k (Rumus).",
+        tabJudge: "Bias LLM-as-a-Judge", tabPass: "Kalkulator pass@k",
+        ordAB: "Urutan [A, B]", ordBA: "Ditukar [B, A]",
+        raw: "Judge mentah", mit: "Swap-avg + Rubrik",
+        modelA: "Model A (45 kata, benar)", modelB: "Model B (160 kata, keliru)",
+        slot1: "Posisi 1", slot2: "Posisi 2",
+        winner: "Pemenang", consistent: "konsisten", flipped: "BERBALIK karena bias!",
+        nLbl: "sampel n", cLbl: "benar c", kLbl: "budget k",
+        unbiased: "pass@k tak bias", naive: "naif 1−(1−c/n)^k",
+        infoJudge: (ord, mit, sA, sB, win) => `${ord} · ${mit} · skor A = ${sA}, B = ${sB} → ${T.winner}: ${win}`,
+        infoPass: (n, c, k, u, nv) => `n=${n}, c=${c}, k=${k}: pass@k tak bias = ${u} vs naif = ${nv} (selisih ${fmt(Math.abs(parseFloat(u) - parseFloat(nv)), 1)} pp)`,
+      },
+      en: {
+        title: "LLM-as-a-Judge bias & unbiased pass@k estimator",
+        caption: "Judge mode: Model A is concise and correct (45 words), Model B is verbose with a factual flaw (160 words). A raw judge adds +1.5 to slot 1 and +2.4 for verbosity, flipping the winner when order is swapped; mitigation (swap-averaging + rubric) consistently picks Model A (illustrative example). pass@k mode compares Chen et al.'s unbiased 1 − C(n−c, k)/C(n, k) against the naive 1 − (1 − c/n)^k (Formula).",
+        tabJudge: "LLM-as-a-Judge Bias", tabPass: "pass@k Calculator",
+        ordAB: "Order [A, B]", ordBA: "Swapped [B, A]",
+        raw: "Raw judge", mit: "Swap-avg + Rubric",
+        modelA: "Model A (45 words, correct)", modelB: "Model B (160 words, flawed)",
+        slot1: "Slot 1", slot2: "Slot 2",
+        winner: "Winner", consistent: "consistent", flipped: "FLIPPED by bias!",
+        nLbl: "samples n", cLbl: "correct c", kLbl: "budget k",
+        unbiased: "unbiased pass@k", naive: "naive 1−(1−c/n)^k",
+        infoJudge: (ord, mit, sA, sB, win) => `${ord} · ${mit} · score A = ${sA}, B = ${sB} → ${T.winner}: ${win}`,
+        infoPass: (n, c, k, u, nv) => `n=${n}, c=${c}, k=${k}: unbiased pass@k = ${u} vs naive = ${nv}`,
+      },
+    }[lang()];
+
+    let tab = "judge", swapped = false, mitigated = false;
+    let n = 20, c = 4, k = 5;
+
+    // Exact overflow-safe unbiased pass@k = 1 - prod_{i=0}^{k-1} (n - c - i) / (n - i)
+    function passAtK(nn, cc, kk) {
+      if (nn - cc < kk) return 1.0;
+      let prod = 1.0;
+      for (let i = 0; i < kk; i++) prod *= (nn - cc - i) / (nn - i);
+      return 1.0 - prod;
+    }
+
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 275 : 245;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    const judgeWrap = h("div", { class: "viz__group" });
+    judgeWrap.append(
+      choice([["ab", T.ordAB], ["ba", T.ordBA]], "ab", (v) => { swapped = v === "ba"; draw(); }),
+      choice([["raw", T.raw], ["mit", T.mit]], "raw", (v) => { mitigated = v === "mit"; draw(); }),
+    );
+    const passWrap = h("div", { class: "viz__group" });
+    const slN = slider(T.nLbl, 5, 50, 1, n, (v) => { n = v; clampCK(); draw(); }, (v) => String(v));
+    const slC = slider(T.cLbl, 0, 50, 1, c, (v) => { c = Math.min(v, n); slC.input.value = c; slC.out.textContent = String(c); draw(); }, (v) => String(v));
+    const slK = slider(T.kLbl, 1, 50, 1, k, (v) => { k = Math.min(v, n); slK.input.value = k; slK.out.textContent = String(k); draw(); }, (v) => String(v));
+    passWrap.append(slN.el, slC.el, slK.el);
+
+    function clampCK() {
+      slC.input.max = n; slK.input.max = n;
+      if (c > n) { c = n; slC.input.value = c; slC.out.textContent = String(c); }
+      if (k > n) { k = n; slK.input.value = k; slK.out.textContent = String(k); }
+    }
+    function syncTabs() {
+      judgeWrap.style.display = tab === "judge" ? "" : "none";
+      passWrap.style.display = tab === "pass" ? "" : "none";
+    }
+
+    function draw() {
+      clear(svg);
+      if (tab === "judge") {
+        // Base scores vs biased components
+        let scoreA, scoreB, compA, compB;
+        if (mitigated) {
+          scoreA = 9.0; scoreB = 5.2;
+          compA = [[9.0, "is-on"]];
+          compB = [[5.2, "is-fixed"]];
+        } else {
+          const posA = swapped ? 0 : 1.5;
+          const posB = swapped ? 1.5 : 0;
+          scoreA = Math.min(10, 7.2 + posA);
+          scoreB = Math.min(10, 6.2 + 2.4 + posB);
+          compA = [[7.2, "is-on"], [posA, "is-accent"]];
+          compB = [[6.2, "is-fixed"], [2.4, "is-alt"], [posB, "is-bad"]];
+        }
+        const items = swapped
+          ? [{ lbl: T.modelB, slot: T.slot1, score: scoreB, comps: compB }, { lbl: T.modelA, slot: T.slot2, score: scoreA, comps: compA }]
+          : [{ lbl: T.modelA, slot: T.slot1, score: scoreA, comps: compA }, { lbl: T.modelB, slot: T.slot2, score: scoreB, comps: compB }];
+
+        const x0 = 12, barX = narrow ? 12 : 210, barW = narrow ? W - 24 : W - 275;
+        items.forEach((it, idx) => {
+          const y = 30 + idx * (narrow ? 84 : 74);
+          svg.append(
+            s("text", { x: x0, y: y + 12, class: "viz__label" }, `${it.slot}: ${it.lbl}`),
+            s("rect", { x: barX, y: y + (narrow ? 22 : 18), width: barW, height: 26, rx: 5, class: "viz__track" }),
+          );
+          let acc = 0;
+          it.comps.forEach(([val, cls]) => {
+            if (val <= 0) return;
+            const capped = Math.min(val, 10 - acc);
+            if (capped <= 0) return;
+            svg.append(s("rect", { x: barX + (acc / 10) * barW, y: y + (narrow ? 22 : 18), width: (capped / 10) * barW, height: 26, rx: 4, class: "viz__fill " + cls }));
+            acc += capped;
+          });
+          svg.append(s("text", { x: barX + barW + (narrow ? 0 : 10), y: y + (narrow ? 12 : 36), "text-anchor": narrow ? "end" : "start", class: "viz__label" }, `${fmt(it.score, 1)}/10`));
+        });
+
+        const winA = scoreA >= scoreB;
+        const badgeY = H - 54;
+        svg.append(
+          s("rect", { x: 12, y: badgeY, width: W - 24, height: 38, rx: 8, class: "viz__panel" }),
+          s("text", { x: W / 2, y: badgeY + 24, "text-anchor": "middle", class: "viz__label " + (winA ? "is-good" : "") },
+            `${T.winner}: ${winA ? "Model A" : "Model B"} (${mitigated ? T.consistent : (winA ? T.ordAB : T.flipped)})`),
+        );
+        info.textContent = T.infoJudge(swapped ? T.ordBA : T.ordAB, mitigated ? T.mit : T.raw, fmt(scoreA, 1), fmt(scoreB, 1), winA ? "Model A" : "Model B");
+      } else {
+        // Plot unbiased pass@k vs naive 1 - (1 - c/n)^k across k = 1..n
+        const x0 = narrow ? 44 : 58, x1 = W - 18, y1 = 22, y0 = H - 50;
+        const X = (kk) => x0 + ((kk - 1) / Math.max(1, n - 1)) * (x1 - x0);
+        const Y = (p) => y0 - p * (y0 - y1);
+        for (let g = 0; g <= 4; g++) {
+          const p = g * 0.25;
+          svg.append(
+            s("line", { x1: x0, y1: Y(p), x2: x1, y2: Y(p), class: "viz__grid" }),
+            s("text", { x: x0 - 6, y: Y(p) + 4, "text-anchor": "end", class: "viz__small" }, pct(p, 0)),
+          );
+        }
+        let dU = "", dN = "";
+        for (let kk = 1; kk <= n; kk++) {
+          const u = passAtK(n, c, kk);
+          const nv = 1 - Math.pow(1 - c / n, kk);
+          dU += `${kk === 1 ? "M" : " L"} ${X(kk).toFixed(1)} ${Y(u).toFixed(1)}`;
+          dN += `${kk === 1 ? "M" : " L"} ${X(kk).toFixed(1)} ${Y(nv).toFixed(1)}`;
+        }
+        const curU = passAtK(n, c, k), curN = 1 - Math.pow(1 - c / n, k);
+        svg.append(
+          s("path", { d: dU, class: "viz__line" }),
+          s("path", { d: dN, class: "viz__line is-alt is-dash" }),
+          s("line", { x1: X(k), y1: y1, x2: X(k), y2: y0, class: "viz__playhead" }),
+          s("circle", { cx: X(k), cy: Y(curU), r: 5, class: "viz__dot" }),
+          s("circle", { cx: X(k), cy: Y(curN), r: 5, class: "viz__dot is-alt" }),
+          s("text", { x: x0, y: y0 + 18, class: "viz__small" }, "k=1"),
+          s("text", { x: x1, y: y0 + 18, "text-anchor": "end", class: "viz__small" }, `k=${n}`),
+          // Legend
+          s("line", { x1: x0, y1: H - 14, x2: x0 + 24, y2: H - 14, class: "viz__line" }),
+          s("text", { x: x0 + 30, y: H - 10, class: "viz__small" }, `${T.unbiased}: ${pct(curU, 1)}`),
+          s("line", { x1: narrow ? 205 : 290, y1: H - 14, x2: (narrow ? 205 : 290) + 24, y2: H - 14, class: "viz__line is-alt is-dash" }),
+          s("text", { x: (narrow ? 205 : 290) + 30, y: H - 10, class: "viz__small" }, `${T.naive}: ${pct(curN, 1)}`),
+        );
+        info.textContent = `n=${n}, c=${c}, k=${k}: ${T.unbiased} = ${pct(curU, 1)} · ${T.naive} = ${pct(curN, 1)}`;
+      }
+    }
+
+    controls.append(
+      choice([["judge", T.tabJudge], ["pass", T.tabPass]], tab, (v) => { tab = v; syncTabs(); draw(); }),
+      judgeWrap,
+      passWrap,
+    );
+    syncTabs();
+    draw();
+  };
+
+  // ---------- 21. ar-vs-diffusion: Autoregressive vs Masked Diffusion (Parallel Remasking + Infilling) ----------
+  VIZ["ar-vs-diffusion"] = (root) => {
+    const T = {
+      id: {
+        title: "Autoregressive (kiri→kanan) vs Masked Diffusion (remasking paralel)",
+        caption: "Bandingkan generasi 8 token: model Autoregressive (atas) wajib menulis 1 token per forward pass (8 pass) dan tidak bisa mengisi tengah tanpa mengulang prompt. Masked Diffusion (bawah) memperkirakan semua posisi [MASK] sekaligus: random remasking membuka posisi acak dalam 4 pass, low-confidence remasking mempertahankan prediksi paling yakin hingga selesai dalam 3 pass, dan mode Infilling mengisi token tengah secara dua arah dalam 2 pass (contoh ilustrasi).",
+        tokens: ["Kucing", "kecil", "itu", "tidur", "nyenyak", "di", "atas", "sofa"],
+        arLbl: "Autoregressive (1 token / pass, hanya kiri→kanan)",
+        arBlocked: "AR tidak bisa melihat konteks kanan ('atas sofa') secara langsung",
+        rand: "Random Remasking (4 pass)", lowc: "Low-Confidence (3 pass)", infill: "Infilling Tengah (2 pass)",
+        pass: "pass", done: "selesai!", mask: "[M]",
+        info: (p, arDone, diffName, dDone, dTotal) => `pass #${p}: AR ${arDone}/8 · ${diffName} ${dDone}/${dTotal}`,
+      },
+      en: {
+        title: "Autoregressive (left→right) vs Masked Diffusion (parallel remasking)",
+        caption: "Compare generating 8 tokens: Autoregressive (top) must emit 1 token per forward pass (8 passes) and cannot natively infill middle spans. Masked Diffusion (bottom) predicts all [MASK] slots in parallel: random remasking reveals random slots in 4 passes, low-confidence remasking keeps the most confident predictions to finish in 3 passes, and Infilling fills a masked middle span bidirectionally in 2 passes (illustrative example).",
+        tokens: ["The", "small", "cat", "sleeps", "soundly", "on", "the", "sofa"],
+        arLbl: "Autoregressive (1 token / pass, left→right only)",
+        arBlocked: "AR cannot condition directly on right context ('the sofa')",
+        rand: "Random Remasking (4 passes)", lowc: "Low-Confidence (3 passes)", infill: "Middle Infilling (2 passes)",
+        pass: "pass", done: "done!", mask: "[M]",
+        info: (p, arDone, diffName, dDone, dTotal) => `pass #${p}: AR ${arDone}/8 · ${diffName} ${dDone}/${dTotal}`,
+      },
+    }[lang()];
+
+    const N = 8;
+    // Pass number (1-indexed) at which each token is unmasked (0 = fixed context)
+    const SCHED = {
+      rand: { name: T.rand, maxP: 4, at: [2, 1, 3, 4, 2, 4, 1, 3], conf: [0.62, 0.48, 0.55, 0.71, 0.51, 0.66, 0.58, 0.74] },
+      lowc: { name: T.lowc, maxP: 3, at: [1, 3, 1, 2, 3, 2, 2, 1], conf: [0.96, 0.52, 0.94, 0.81, 0.49, 0.85, 0.83, 0.92] },
+      infill: { name: T.infill, maxP: 2, at: [0, 0, 0, 1, 2, 1, 0, 0], conf: [1.0, 1.0, 1.0, 0.89, 0.64, 0.91, 1.0, 1.0] },
+    };
+
+    let mode = "lowc", p = 0;
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760, H = narrow ? 270 : 230;
+    const svg = svgBox(W, H, T.title, narrow);
+    stage.append(svg);
+
+    function draw() {
+      clear(svg);
+      const sc = SCHED[mode];
+      const gap = narrow ? 4 : 6;
+      const cw = (W - 24 - (N - 1) * gap) / N, ch = 36;
+
+      // --- Row 1: Autoregressive ---
+      const arDone = mode === "infill" ? 3 : Math.min(N, p);
+      svg.append(s("text", { x: 12, y: 20, class: "viz__label" },
+        mode === "infill" ? T.arLbl : `${T.arLbl}  (${arDone}/${N} · ${p} ${T.pass})`));
+      for (let i = 0; i < N; i++) {
+        const x = 12 + i * (cw + gap);
+        let cls = "is-mask", tCls = "", txt = T.mask;
+        if (mode === "infill") {
+          if (i < 3) { cls = "is-fixed"; txt = T.tokens[i]; }
+          else if (i >= 6) { cls = "is-bad"; tCls = " viz__oncell"; txt = T.tokens[i]; }
+        } else {
+          if (i < arDone - 1) { cls = "is-on"; tCls = " viz__oncell"; txt = T.tokens[i]; }
+          else if (i === arDone - 1) { cls = "is-hot"; tCls = " viz__onaccent"; txt = T.tokens[i]; }
+        }
+        svg.append(
+          s("rect", { x, y: 30, width: cw, height: ch, rx: 6, class: "viz__cell " + cls }),
+          s("text", { x: x + cw / 2, y: 53, "text-anchor": "middle", class: "viz__small" + tCls }, narrow && txt.length > 6 ? txt.slice(0, 5) + "…" : txt),
+        );
+      }
+      if (mode === "infill") {
+        svg.append(s("text", { x: 12, y: 82, class: "viz__small" }, T.arBlocked));
+      }
+
+      // --- Row 2: Masked Diffusion ---
+      const y2 = 108;
+      const dDone = sc.at.filter((v) => v <= p).length;
+      const effP = Math.min(p, sc.maxP);
+      svg.append(s("text", { x: 12, y: y2 - 10, class: "viz__label" },
+        `${sc.name}  (${dDone}/${N} · ${effP}/${sc.maxP} ${T.pass}${effP >= sc.maxP ? " · " + T.done : ""})`));
+      for (let i = 0; i < N; i++) {
+        const x = 12 + i * (cw + gap);
+        const revealAt = sc.at[i];
+        let cls = "is-mask", tCls = "", txt = T.mask;
+        if (revealAt === 0) { cls = "is-fixed"; txt = T.tokens[i]; }
+        else if (revealAt < p) { cls = "req-A"; tCls = " viz__oncell"; txt = T.tokens[i]; }
+        else if (revealAt === p && p > 0) { cls = "is-hot viz__pop"; tCls = " viz__onaccent"; txt = T.tokens[i]; }
+        svg.append(
+          s("rect", { x, y: y2, width: cw, height: ch, rx: 6, class: "viz__cell " + cls }),
+          s("text", { x: x + cw / 2, y: y2 + 23, "text-anchor": "middle", class: "viz__small" + tCls }, narrow && txt.length > 6 ? txt.slice(0, 5) + "…" : txt),
+        );
+        // Confidence bar under each token
+        const cVal = sc.conf[i];
+        const barY = y2 + ch + 10;
+        svg.append(
+          s("rect", { x, y: barY, width: cw, height: 8, rx: 3, class: "viz__track" }),
+          s("rect", { x, y: barY, width: cw * cVal, height: 8, rx: 3, class: "viz__fill" + (revealAt === p && p > 0 ? " is-accent" : "") }),
+          s("text", { x: x + cw / 2, y: barY + 22, "text-anchor": "middle", class: "viz__small" }, revealAt === 0 ? "ctx" : pct(cVal, 0)),
+        );
+      }
+
+      // Bidirectional arrows hint in infilling mode
+      if (mode === "infill") {
+        const ax1 = 12 + 3 * (cw + gap), ax2 = 12 + 6 * (cw + gap) - gap;
+        svg.append(
+          s("line", { x1: ax1, y1: y2 + ch + 44, x2: ax2, y2: y2 + ch + 44, class: "viz__link is-accent" }),
+          s("text", { x: (ax1 + ax2) / 2, y: y2 + ch + 58, "text-anchor": "middle", class: "viz__small is-good" }, "← bidirectional context →"),
+        );
+      }
+
+      info.textContent = T.info(p, arDone, sc.name, dDone, N);
+    }
+
+    const maxSteps = () => (mode === "infill" ? 2 : N);
+    controls.append(choice([["lowc", T.lowc], ["rand", T.rand], ["infill", T.infill]], mode, (v) => { mode = v; p = 0; draw(); }));
+    player(root, controls, {
+      step: () => { if (p >= maxSteps()) return false; p++; draw(); },
+      reset: () => { p = 0; draw(); },
+      interval: 1200,
+    });
+    draw();
+  };
+
   // ---------- boot ----------
   function mount(el) {
     (el._vizCleanup || []).forEach((fn) => fn());

@@ -1,9 +1,9 @@
-# Attention at inference time
+# LLM training and inference systems
 
 !!! info "Source"
     Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (LLM systems and hardware), plus the papers it cites (listed under [References](#references)). The text is written in our own words, and the illustrations are our own.
 
-[Module 3](../lab/modul3.md) measures what attention costs on a laptop GPU. This page explains why the numbers look the way they do, and which techniques real LLM servers use. Every section comes back to one fact: on a modern GPU, moving data in memory costs more than computing on it.
+[Module 3](../lab/modul3.md) measures what attention costs on a laptop GPU. This page explains why the numbers look the way they do, how LLM servers serve many users efficiently, and how large models are trained across many GPUs. Every section comes back to one fact: on a modern GPU, moving data in memory costs more than computing on it.
 
 | Part | Question |
 |---|---|
@@ -13,6 +13,8 @@
 | 4. GQA, MQA, MLA | How is the cache made smaller? |
 | 5. FlashAttention | How is attention computed without a T × T table in memory? |
 | 6. PagedAttention | How do many requests share memory without waste? |
+| 7. Speculative decoding | How is decode sped up 2–3 times without changing the output distribution? |
+| 8. Distributed training | How is a model too large for 1 GPU trained using ZeRO and 5D parallelism? |
 
 ## 1. Roofline: waiting for memory or waiting for compute
 
@@ -34,23 +36,29 @@ Example: producing 1 token with batch 1. Every bf16 weight (2 bytes) is read fro
 
 <div class="viz" data-viz="roofline"></div>
 
-## 2. Prefill and decode
+## 2. Prefill, decode, and latency metrics
 
 One request to an LLM goes through two phases with opposite behaviour:
 
 $$T_\text{request} = T_\text{queue} + T_\text{prefill} + (O - 1) \times \text{TPOT}$$
 
-where O is the number of answer tokens. *TTFT* (time to first token) = queue time + prefill; *TPOT* (time per output token) = the gap between tokens while the answer streams.
+where O is the number of answer tokens. Three main latency metrics are tracked on a server:
+
+- **TTFT** (*time to first token*): queue time plus prefill ($T_\text{queue} + T_\text{prefill}$), determining how quickly text begins to appear on screen.
+- **TPOT** (*time per output token*): the gap between tokens while the answer streams.
+- **TTLT** (*time to last token*): total wall-clock time until the full answer completes ($T_\text{request}$).
 
 | | Prefill (reading the prompt) | Decode (writing the answer) |
 |---|---|---|
 | How it runs | all prompt tokens at once, matrix × matrix | one token per step, matrix × vector |
 | Intensity | high: weights are read once and used for thousands of tokens | very low: all weights are read for 1 token |
 | Limited by | compute | memory bandwidth |
-| Determines | TTFT | TPOT, and the total time when the answer is long |
-| How to speed it up | FlashAttention, prefix caching | batching, KV cache + GQA, smaller weights (quantization) |
+| Determines | TTFT | TPOT, and TTLT when the answer is long |
+| How to speed it up | FlashAttention, prefix caching, chunked prefill | continuous batching, KV cache + GQA, weight quantization, speculative decoding |
 
 Batching is the cheapest way to speed up decode: when B requests are decoded together, weights that were already read serve B tokens, so the intensity rises about B times. Move the batch slider in the roofline illustration above to watch the decode point move right.
+
+In production servers, batching runs dynamically via **continuous batching** (*iteration-level scheduling*): as soon as one request emits its end token, its slot is filled by a waiting request on the very next decode step without waiting for the longest request in the batch to finish. To prevent one very long prompt from stalling streaming decode for other users, servers also use **chunked prefill**, slicing long prompt prefills into smaller chunks interleaved with decode steps.
 
 ## 3. KV cache: the price of not recomputing
 
@@ -105,7 +113,7 @@ Plain softmax gives the weights [0.0466; 0.9362; 0.0171], and those weights time
 
 FlashAttention adds a little compute but removes far more memory traffic. In the FlashAttention paper, for GPT-2 medium attention on an A100, GFLOPs went up from 66.6 to 75.2, but HBM reads and writes fell from 40.3 GB to 4.4 GB and the time fell from 41.7 ms to 7.3 ms (Literature). In the Module 3 lab at T = 2,048, manual attention took 112.44 ms and 3,149 MB, while flash took 6.53 ms and 169 MB (Measured).
 
-Later versions use the GPU more efficiently. FlashAttention-2 splits work across GPU warps better and parallelizes along the token sequence, which makes it ±2 times faster than the first version. FlashAttention-3 uses asynchronous features and FP8 on Hopper GPUs (Literature).
+Later versions use the GPU more efficiently. FlashAttention-2 splits work across GPU warps better and parallelizes along the token sequence, which makes it ±2 times faster than the first version. FlashAttention-3 uses asynchronous features and FP8 on Hopper GPUs, and FlashAttention-4 is tuned for the Blackwell architecture (Literature).
 
 ## 6. PagedAttention: the KV cache in small blocks
 
@@ -117,15 +125,64 @@ PagedAttention borrows *paging* from operating systems. The KV cache is cut into
 
 A bonus is *prefix caching*: when many requests share the same system prompt, their block tables can point to the same physical blocks. Memory is saved, and prefill for that part does not have to be repeated.
 
+## 7. Speculative decoding: draft fast, verify in parallel
+
+During small-batch decode, the GPU sits mostly idle because it is *memory-bound*. Checking 5 tokens at once in 1 forward pass of a large model takes nearly the same time as generating 1 token, because the model weights are still read from HBM only once. **Speculative decoding** puts that idle compute to work with two models:
+
+1. **Drafting:** a small, fast model (Draft $D$, say 0.5B) guesses the next $K$ tokens sequentially (say $K = 4$ or $5$).
+2. **Parallel verification:** the large model (Target $T$, say 32B) scores all $K$ guessed tokens in 1 parallel forward pass, yielding distributions $T_1, \dots, T_{K+1}$.
+3. **Modified rejection sampling:** guesses are checked left to right with the following rule so the output distribution stays **100% identical (lossless)** to sampling directly from Target $T$ (Literature, Leviathan et al. 2023; Chen et al. 2023):
+   - If $T_i(x) \ge D_i(x)$, accept token $x$ immediately (acceptance probability = 1).
+   - If $T_i(x) < D_i(x)$, accept token $x$ with probability $T_i(x) / D_i(x)$.
+   - If rejected, discard $x$ and all later guesses, then draw 1 replacement token from the normalized positive difference $[T_i - D_i]_+$: $\max(0, T_i(v) - D_i(v)) / Z$.
+
+Worked numerical proof on a 2-word vocabulary, `bear` and `cat`, with $D = (0.80;\; 0.20)$ and $T = (0.50;\; 0.50)$ (Formula):
+
+- **Probability of emitting `bear`:** Draft picks `bear` with probability 0.80. Because $T(0.50) < D(0.80)$, it passes with probability $0.50 / 0.80 = 0.625$, giving acceptance probability $0.80 \times 0.625 = 0.50$. On rejection (probability $0.80 \times 0.375 = 0.30$), $[T - D]_+$ for `bear` is $\max(0,\; 0.50 - 0.80) = 0$. Total $P(\text{bear}) = 0.50 = T(\text{bear})$.
+- **Probability of emitting `cat`:** Draft picks `cat` (0.20) and it is always accepted because $T(0.50) \ge D(0.20)$. Plus whenever `bear` is rejected (0.30), $[T - D]_+ = (0;\; 0.30)$ normalizes to $(0;\; 1.0)$, so the replacement is guaranteed to be `cat`. Total $P(\text{cat}) = 0.20 + 0.30 = 0.50 = T(\text{cat})$.
+
+Speculative decoding speeds up decode by 2–3 times without changing quality at all (Literature). Gains are largest at small to medium batch sizes and on predictable tasks (such as code and summarization). At very large batch sizes where the GPU is already *compute-bound*, the extra work of verifying $K$ draft tokens can slow the server down.
+
+<div class="viz" data-viz="speculative"></div>
+
+## 8. Distributed training: ZeRO and 5D parallelism
+
+When a model and its batch no longer fit on 1 GPU, training is split across $N$ GPUs. The simplest scheme is **Data Parallelism (DP)**: every GPU keeps a full copy of the model, processes a slice of the batch, and synchronizes gradients with All-Reduce. The downside is heavy memory duplication across GPUs.
+
+**ZeRO** (*Zero Redundancy Optimizer*, DeepSpeed; equivalent to **FSDP** in PyTorch) removes that duplication by *sharding* training states across $N$ GPUs in stages (Literature, Rajbhandari et al. 2020). For mixed-precision BF16 training with AdamW, each parameter uses **16 bytes** before activations: 2 bytes BF16 weights, 2 bytes BF16 gradients, and 12 bytes FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
+
+Memory comparison for a **7B-parameter** model (112 GB total) across **8 GPUs** (Formula):
+
+| Method | Sharded across GPUs | Bytes per param per GPU | Memory per GPU (7B, 8 GPUs) |
+|---|---|---|---|
+| Plain DP | none (everything duplicated) | 16.00 B | 112.0 GB |
+| ZeRO-1 | optimizer states (12 B) | $2 + 2 + 12/8 = 5.50$ B | 38.5 GB |
+| ZeRO-2 | optimizer states + gradients (14 B) | $2 + 14/8 = 3.75$ B | 26.25 GB |
+| ZeRO-3 (FSDP) | optimizer + gradients + weights (16 B) | $16/8 = 2.00$ B | 14.0 GB |
+
+If even a single layer or a very long sequence exceeds 1 GPU, we add four dimensions of **Model Parallelism** (together with DP/ZeRO, called **5D parallelism**):
+
+| Dimension | Split across GPUs | Communication pattern & requirement | Practical notes |
+|---|---|---|---|
+| **Tensor Parallelism (TP)** | weight matrices inside 1 layer (Megatron-LM) | All-Reduce 2 times per layer; requires fast interconnect (NVLink) | usually kept to TP ≤ 8 inside 1 server node |
+| **Pipeline Parallelism (PP)** | consecutive groups of layers across GPUs | lightweight point-to-point activations between stages | creates a *pipeline bubble* (idle GPUs at batch start/end); fits across nodes |
+| **Context Parallelism (CP)** | token sequence length $T$ (e.g., Ring Attention) | passes K, V blocks in a ring across GPUs | used for extreme long-context training (64K–1M tokens) |
+| **Expert Parallelism (EP)** | different FFN experts placed on different GPUs (MoE) | All-to-All token dispatch per router | required for large MoE models; sensitive to load imbalance |
+
+!!! warning "Common pitfalls"
+    Do not turn on every parallelism dimension at once. Running TP across GPUs without a fast interconnect is often slower than 1 GPU because time is spent waiting on synchronization. Rule of thumb: use as little parallelism as possible as long as the model and batch fit in VRAM.
+
 ## Summary
 
 | Problem | Technique | What it saves |
 |---|---|---|
-| decode waits for memory | batching | weights already read serve many tokens |
+| decode waits for memory | continuous batching | weights already read serve many tokens |
 | recomputing old tokens | KV cache | compute, paid for with memory |
 | the cache is too large | GQA, MQA, MLA | bytes per token |
 | a T × T table in HBM | FlashAttention | memory traffic, with identical results |
 | memory reserved but empty | PagedAttention | fragmentation, so more requests fit |
+| decoding 1 token per step | Speculative decoding | 2–3 times faster TPOT, 100% identical to Target |
+| model does not fit on 1 GPU | ZeRO 1/2/3 & TP/PP/CP/EP | memory per GPU near 1/N with controlled communication cost |
 
 ## Exercises
 
@@ -141,6 +198,12 @@ A bonus is *prefix caching*: when many requests share the same system prompt, th
 ??? question "4. With 16-token blocks, how many slots can one request waste at most in PagedAttention?"
     At most 15 slots: the unused rest of the last, partly filled block.
 
+??? question "5. In speculative decoding, Draft gives probability 0.80 and Target gives 0.40 to token x. What is the probability x is accepted, and where is the replacement drawn from if rejected?"
+    Accepted with probability 0.40 / 0.80 = 0.50 (50%). If rejected, the replacement is drawn from the normalized [T − D]_+ distribution.
+
+??? question "6. A 7B model (16 bytes/param in mixed-precision AdamW training) trains on 4 GPUs with ZeRO-2. How much weight + gradient + optimizer memory does each GPU hold?"
+    Weights stay at 2 B/param, while gradients + optimizer (14 B) are split 4 ways = 3.5 B/param. Total 5.5 B/param × 7B = 38.5 GB per GPU (excluding activations).
+
 ## References
 
 - Stanford CME295, [course site](https://cme295.stanford.edu/), Lecture 5.
@@ -154,3 +217,7 @@ A bonus is *prefix caching*: when many requests share the same system prompt, th
 - Ainslie et al. (2023). [GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints](https://arxiv.org/abs/2305.13245).
 - DeepSeek-AI (2024). [DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434).
 - Kwon et al. (2023). [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180).
+- Leviathan et al. (2023). [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192).
+- Chen et al. (2023). [Accelerating Large Language Model Decoding with Speculative Sampling](https://arxiv.org/abs/2302.01318).
+- Rajbhandari et al. (2020). [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054).
+- Shoeybi et al. (2019). [Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism](https://arxiv.org/abs/1909.08053).

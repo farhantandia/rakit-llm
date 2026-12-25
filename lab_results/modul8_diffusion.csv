@@ -1,0 +1,2 @@
+waktu,nama,n_kv_head,params,steps,elbo_val_loss,bpb,tok_per_s,peak_mb,menit,seed
+2026-12-25T19:58:51,mdlm_modern,2,10979712,3000,4.4611,1.9415,86520,1386,4.7,42

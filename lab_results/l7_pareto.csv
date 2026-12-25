@@ -1,0 +1,7 @@
+nama,params,val_loss,bpb,inv_bpb,tok_s_cache_b16,kv_cache_b16_mb_fp32,pareto_optimal
+modul2_learned,12256512,2.9932,1.3027,0.7677,5449.3,72.0,False
+modul2_rope,12158208,2.9034,1.2636,0.7914,3844.3,72.0,False
+modul3_gqa2,10978560,2.8961,1.2604,0.7934,4284.4,24.0,True
+modul3_qknorm,12158976,2.8557,1.2428,0.8046,3562.4,72.0,True
+modul7_gpt2,12256512,2.9932,1.3027,0.7677,6225.9,72.0,True
+modul7_modern,10979328,2.8546,1.2423,0.8049,2922.9,24.0,True

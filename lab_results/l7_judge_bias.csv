@@ -1,0 +1,5 @@
+uji,n_pasangan,menang_a_awal,menang_a_tukar,flip_rate,konsisten_a,konsisten_b,seri
+position_bias_aktif,20,6,4,0.1,4,14,2
+position_netral,20,4,4,0.0,4,16,0
+verbosity_rubrik_polos,10,1,1,0.9,1,9,0
+verbosity_rubrik_anti_ulang,10,5,5,0.5,5,5,0

@@ -13,7 +13,9 @@ Each module answers one question with a small experiment on one GPU. From Module
 | [Module 5 · Feed-forward network](modul5.md) | Do SwiGLU and Mixture of Experts beat a plain GELU MLP, and what do they cost? | published |
 | [Module 6 · Training recipe](modul6.md) | What does training cost, and how do precision, learning rate, schedule and model size change the result? | published |
 | [Module 7 · Wrap-up](modul7.md) | When every finding is combined, how far does a modern recipe beat the GPT-2 recipe? | published |
+| [Module 8 · Evaluating LLMs and agents](modul8.md) | How do you measure output quality, judge bias, mini-agent performance, and the Pareto frontier locally? | published |
+| [Module 9 · Diffusion LLMs](modul9.md) | How does a Masked Diffusion LM compare directly against AR Modern GPT on the same data and budget? | published |
 
-Module 3 is the main goal of this site. The KV cache, FlashAttention and PagedAttention on servers are explained in more depth in [Theory: Attention at inference time](../teori/sistem.md).
+Module 3 is the attention core of this site. The KV cache, FlashAttention, PagedAttention, speculative decoding, and distributed training are explained in more depth in [Theory: LLM training and inference systems](../teori/sistem.md).
 
 Every module page follows the same order: what the topic is, goals, prerequisites, glossary, the steps with their lab results, summary, exercises, further reading, then the notebook download.

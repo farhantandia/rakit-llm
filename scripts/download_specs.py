@@ -38,5 +38,7 @@ _SPECS = [
     ("modul5", "modul5_ffn.ipynb", "Modul 5 · Feed-forward network"),
     ("modul6", "modul6_training.ipynb", "Modul 6 · Resep training"),
     ("modul7", "modul7_penutup.ipynb", "Modul 7 · Penutup"),
+    ("modul8", "modul_eval_l7.ipynb", "Modul 8 · Evaluasi LLM dan agent"),
+    ("modul9", "modul8_diffusion.ipynb", "Modul 9 · Diffusion LLM"),
 ]
 DOWNLOADS: list[Download] = [Download(n, nb, t, _R.get(n, {})) for n, nb, t in _SPECS]

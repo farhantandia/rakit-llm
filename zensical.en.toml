@@ -19,7 +19,12 @@ nav = [
   { "Theory" = [
     "teori/index.md",
     { "Transformer & LLM foundations" = "teori/fondasi.md" },
-    { "Attention at inference time" = "teori/sistem.md" },
+    { "Staged training" = "teori/training.md" },
+    { "Reinforcement learning for LLMs" = "teori/rl.md" },
+    { "LLM training and inference systems" = "teori/sistem.md" },
+    { "RAG, tool calling, and AI agents" = "teori/agents.md" },
+    { "Evaluating LLMs and agents" = "teori/evaluasi.md" },
+    { "Diffusion LLMs" = "teori/diffusion.md" },
   ] },
   { "Lab" = [
     "lab/index.md",
@@ -32,6 +37,8 @@ nav = [
     { "Module 5 · Feed-forward network" = "lab/modul5.md" },
     { "Module 6 · Training recipe" = "lab/modul6.md" },
     { "Module 7 · Wrap-up" = "lab/modul7.md" },
+    { "Module 8 · Evaluating LLMs and agents" = "lab/modul8.md" },
+    { "Module 9 · Diffusion LLMs" = "lab/modul9.md" },
   ] },
   { "News" = ["news/index.md"] },
 ]

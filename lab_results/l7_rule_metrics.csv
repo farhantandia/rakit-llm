@@ -1,0 +1,3 @@
+resep,n_prompt,rouge1_f1,rougel_f1,bleu1,rerata_panjang_kata
+resep_gpt2,30,0.2114,0.1947,0.1687,23.07
+resep_modern,30,0.2118,0.2001,0.1693,23.33
