@@ -3,6 +3,8 @@
 [project]
 site_name = "Rakit LLM"
 site_url = "https://farhantandia.github.io/rakit-llm/en/"
+repo_url = "https://github.com/farhantandia/rakit-llm"
+repo_name = "farhantandia/rakit-llm"
 site_description = "Understand attention and the transformer through theory and small experiments."
 site_author = "M Farhan Tandia"
 copyright = "Author: M Farhan Tandia · Content CC BY 4.0 · Code MIT"
@@ -62,6 +64,9 @@ features = [
 [project.theme.font]
 text = "Inter"
 code = "JetBrains Mono"
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
 
 # Tombol tema untuk pengunjung: ikut sistem, terang, gelap.
 [[project.theme.palette]]
