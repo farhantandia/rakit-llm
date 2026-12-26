@@ -37,7 +37,18 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Roofline: terhambat memori atau terhambat hitungan
 
-Kecepatan mesin hitung GPU sangat tinggi. Namun, unit hitung tetap akan menunggu jika data datang terlalu lambat dari memori utama.
+**Pengertian sederhana:** Model Roofline adalah cara cepat untuk mengecek penghambat utama di GPU. Ia menjawab apakah GPU sedang lambat karena aliran data dari memori kurang lebar (*memory-bound*), atau karena mesin hitungnya sudah bekerja penuh (*compute-bound*).
+
+Kecepatan mesin hitung GPU sangat tinggi. Namun, unit hitung tetap akan menganggur jika data datang terlalu lambat dari memori utama.
+
+Langkah demi langkah mengecek apakah satu tugas terhambat memori (contoh: membuat 1 token untuk 1 pengguna):
+
+1. GPU membaca 1 angka bobot `bf16` (*bfloat16*, format angka desimal 16-bit yang umum dipakai GPU AI) dari memori utama. Ukurannya 2 byte.
+2. Angka itu langsung dipakai untuk 2 hitungan (1 perkalian dan 1 penjumlahan), lalu selesai.
+3. Kita bagi jumlah hitungan dengan jumlah byte: 2 operasi dibagi 2 byte = 1 operasi per byte. Nilai ini disebut **arithmetic intensity**.
+4. Kita bandingkan nilai 1 itu dengan **titik belok** GPU (batas di mana GPU baru bekerja di kecepatan penuh). Di H100, titik beloknya 295 operasi per byte. Karena 1 jauh di bawah 295, GPU hanya memakai sekitar 1/295 ≈ 0,3% kemampuan hitungnya (Rumus).
+
+Artinya, tugas tersebut **memory-bound**. Menambah kecepatan hitung GPU tidak akan menolong; yang menolong adalah mengurangi jumlah byte yang dibaca dari memori.
 
 Dari lembar spesifikasi GPU, cukup lihat tiga angka utama:
 
@@ -47,25 +58,24 @@ Dari lembar spesifikasi GPU, cukup lihat tiga angka utama:
 | Kapasitas memori | 6 GB | 80 GB |
 | Bandwidth memori | 192 GB/s (spesifikasi) | 3,35 TB/s (Literatur) |
 
-Untuk tahu apakah GPU sedang terhambat memori atau terhambat hitungan, kita memakai **arithmetic intensity**. Ini adalah jumlah hitungan yang dilakukan untuk setiap 1 byte data yang dibaca dari memori.
-
-GPU baru bisa berlari di kecepatan puncak jika nilai ini berada di atas **titik belok**:
+Rumus titik belok untuk GPU apa pun:
 
 $$\text{titik belok} = \frac{\text{kecepatan hitung}}{\text{bandwidth}}$$
 
 Untuk RTX 4050, hitungannya 21,2 TFLOPS / 192 GB/s ≈ 110 operasi per byte (Rumus). Untuk H100, angkanya 989 / 3,35 ≈ 295 operasi per byte (Rumus).
 
-Jika sebuah tugas berada di bawah titik belok, tugas itu disebut **memory-bound**. Artinya, GPU lebih banyak menunggu data masuk. Mempercepat mesin hitung tidak akan menolong; yang menolong adalah mengurangi jumlah byte yang dibaca.
-
-Contoh nyata: menghasilkan 1 token dengan batch 1. Tiap angka bobot bf16 berukuran 2 byte. Bobot itu dibaca dari memori lalu hanya dipakai untuk 2 hitungan (1 perkalian dan 1 penjumlahan).
-
-Artinya, intensitasnya hanya 1 operasi per byte. Di H100, GPU hanya memakai sekitar 1/295 ≈ 0,3% dari kemampuan hitungnya (Rumus). Sisanya habis karena terhambat aliran data dari memori.
-
 <div class="viz" data-viz="roofline"></div>
 
 ## 2. Prefill, decode, dan metrik latensi
 
-Saat sebuah prompt dikirim ke LLM, server mengerjakannya dalam dua tahap yang sifatnya bertolak belakang. Tahap pertama adalah **prefill** (membaca seluruh prompt sekaligus). Tahap kedua adalah **decode** (menulis jawaban satu token demi satu token).
+**Pengertian sederhana:** Setiap kali sebuah prompt dikirim ke LLM, server memprosesnya dalam dua tahap berbeda. Tahap **prefill** membaca seluruh prompt sekaligus, lalu tahap **decode** menulis jawaban satu token demi satu token.
+
+Langkah demi langkah jalannya satu request (misalnya prompt 10 kata dengan jawaban 5 kata):
+
+1. **Antre:** request menunggu giliran singkat di server ($T_\text{antre}$).
+2. **Prefill:** server membaca semua 10 kata prompt sekaligus dalam satu perkalian matriks besar ($T_\text{prefill}$). Bobot dibaca sekali lalu dipakai untuk banyak token, sehingga GPU bekerja efisien (*compute-bound*).
+3. **Decode:** server menghasilkan 5 kata jawaban satu per satu. Setiap 1 kata memaksa GPU membaca seluruh bobot model dari memori (*memory-bound*).
+4. **Selesai:** total waktu tunggu adalah gabungan antre, prefill, dan seluruh langkah decode.
 
 Total waktu tunggu satu request mengikuti rumus ini:
 
@@ -85,17 +95,24 @@ Huruf O adalah jumlah token pada jawaban. Di server produksi, ada tiga metrik wa
 | Menentukan | TTFT | TPOT, serta TTLT jika jawaban panjang |
 | Cara mempercepat | FlashAttention, prefix caching, chunked prefill | continuous batching, KV cache + GQA, kuantisasi bobot, speculative decoding |
 
-Cara paling murah untuk mempercepat decode adalah **batching**. Jika B pengguna dilayani bersamaan, bobot yang sudah dibaca dari memori langsung dipakai untuk B token sekaligus. Intensitas hitungnya pun naik sekitar B kali. Geser slider batch di ilustrasi roofline di atas untuk melihat titik decode bergeser ke kanan.
+Cara paling murah untuk mempercepat decode adalah **batching**. Jika B pengguna dilayani bersamaan, bobot yang sudah dibaca dari memori langsung dipakai untuk B token sekaligus, sehingga intensitas hitungnya naik sekitar B kali. Geser slider batch di ilustrasi roofline di atas untuk melihat titik decode bergeser ke kanan.
 
-Di server produksi, batching tidak menunggu semua jawaban selesai bersamaan. Server memakai **continuous batching**. Begitu satu pengguna selesai menerima token terakhir, slot kosongnya langsung diisi pengguna baru pada langkah berikutnya.
+Di server produksi, batching dijalankan secara dinamis lewat dua teknik:
 
-Lalu bagaimana jika ada satu pengguna mengirim prompt yang sangat panjang? Proses prefill-nya bisa membuat pengguna lain macet saat decode. Untuk mencegah hal itu, server memakai **chunked prefill**: prompt panjang dipotong menjadi bagian-bagian kecil lalu diselipkan di sela langkah decode.
+1. **Continuous batching:** begitu satu pengguna selesai menerima token terakhir, slot kosongnya langsung diisi pengguna baru pada langkah berikutnya tanpa menunggu jawaban terpanjang di batch selesai.
+2. **Chunked prefill:** jika ada satu prompt sangat panjang, server memotong prefill-nya menjadi bagian kecil lalu menyelipkannya di sela langkah decode agar pengguna lain tidak macet.
 
 ## 3. KV cache: biaya memori untuk menghindari hitung ulang
 
-Saat fase decode, setiap token baru perlu melihat vektor k dan v dari semua token sebelumnya. Karena model memakai causal mask, nilai k dan v token lama tidak pernah berubah. Jadi, nilai itu cukup disimpan saja.
+**Pengertian sederhana:** **KV cache** adalah memori penyimpanan sementara untuk vektor key (k) dan value (v) dari token-token yang sudah lewat. Tujuannya agar model tidak perlu menghitung ulang token lama setiap kali menulis satu token baru.
 
-Tanpa penyimpanan ini, membuat token ke-1.000 berarti menghitung ulang k dan v untuk 999 token lama. Dengan **KV cache**, model cukup menghitung k dan v untuk 1 token baru saja.
+Langkah demi langkah bedanya saat model sedang menulis token ke-5 dari sebuah kalimat:
+
+1. **Tanpa KV cache:** untuk membuat token ke-5, model menghitung ulang k dan v bagi token 1, 2, 3, dan 4 dari awal. Semakin panjang kalimat, semakin besar kerja yang diulang.
+2. **Dengan KV cache:** karena causal mask memastikan nilai k dan v token lama tidak pernah berubah, hasil token 1 sampai 4 cukup diambil dari memori.
+3. Model hanya menghitung k dan v untuk token ke-5, lalu menempelkannya ke belakang cache.
+
+Pada kalimat panjang, penghematannya sangat besar. Tanpa cache, membuat token ke-1.000 berarti menghitung ulang k dan v untuk 999 token lama. Dengan cache, hanya 1 token baru yang dihitung.
 
 <div class="viz" data-viz="kvcache"></div>
 
@@ -118,29 +135,33 @@ Karena itulah di server produksi, KV cache sering menjadi penentu berapa banyak 
 
 ## 4. Memperkecil cache: GQA, MQA, dan MLA
 
-Cara paling langsung untuk mengecilkan KV cache adalah mengurangi jumlah head k/v ($n_{kv}$). Ada tiga desain utama:
+**Pengertian sederhana:** Karena KV cache cepat memenuhi memori GPU, arsitektur modern mengecilkan jumlah data yang disimpan per token tanpa mengorbankan kualitas bahasa.
 
-- **MHA** (*multi-head attention*): tiap head query punya pasangan k dan v sendiri.
-- **GQA** (*grouped-query attention*): beberapa head query berbagi satu pasangan k dan v.
-- **MQA** (*multi-query attention*): seluruh head query berbagi satu pasangan k dan v saja.
+Langkah demi langkah perbandingan empat cara mengatur penyimpanan k dan v (misalnya pada model dengan 32 head query):
+
+1. **MHA (*multi-head attention*):** setiap 1 head query punya 1 pasangan k dan v sendiri (total 32 pasang). Hasilnya paling ekspresif, tetapi cache-nya paling besar.
+2. **GQA (*grouped-query attention*):** beberapa head query berbagi satu pasangan k dan v. Pada Qwen3-4B, 32 head query dibagi menjadi 8 kelompok (hanya 8 pasang k dan v), sehingga cache turun 4 kali lipat (Rumus).
+3. **MQA (*multi-query attention*):** seluruh 32 head query berbagi hanya 1 pasangan k dan v. Cache menjadi sangat kecil, tetapi risiko penurunan kualitas sedikit lebih tinggi.
+4. **MLA (*multi-head latent attention*):** dipakai DeepSeek-V2. Alih-alih menyimpan k dan v per head, MLA meringkas keduanya menjadi 1 vektor kecil per token, lalu membentuk ulang k dan v saat dibutuhkan.
 
 <div class="viz" data-viz="gqa"></div>
 
-Sebagai contoh, Qwen3-4B memakai 32 head query dan 8 head k/v. Hasilnya, ukuran cache-nya 4 kali lebih kecil daripada versi MHA (Rumus).
-
 Di lab Modul 3, GQA-2 dan MQA mencapai val loss 2,8961 dan 2,8944. Angka itu setara dengan MHA di 2,9034 (Terukur). Paper GQA melaporkan hasil serupa pada model besar: kualitasnya mendekati MHA, sementara kecepatannya mendekati MQA (Literatur).
 
-Ada juga pendekatan berbeda bernama **MLA** (*multi-head latent attention*) yang dipakai DeepSeek-V2. Alih-alih menyimpan k dan v tiap head, MLA meringkas keduanya menjadi satu vektor kecil per token. Saat dibutuhkan, k dan v dibentuk ulang dari vektor itu. Paper DeepSeek-V2 mencatat ukuran KV cache turun 93,3% dibanding DeepSeek 67B (Literatur).
+Untuk MLA, paper DeepSeek-V2 mencatat ukuran KV cache turun 93,3% dibanding DeepSeek 67B (Literatur).
 
 ## 5. FlashAttention: tabel T × T tidak pernah ditulis ke memori
 
-Attention standar bekerja dengan cara yang boros lalu lintas memori. Ia menghitung tabel skor S = QKᵀ berukuran T × T per head, lalu menulisnya ke memori utama GPU (HBM). Setelah itu, tabel tersebut dibaca lagi untuk menghitung bobot P = softmax(S), lalu ditulis lagi ke HBM.
+**Pengertian sederhana:** **FlashAttention** adalah cara menghitung attention yang hasilnya 100% sama dengan attention biasa, tetapi jauh lebih cepat dan hemat memori. Kuncinya adalah menghindari menulis tabel skor berukuran T × T ke memori utama GPU (HBM).
 
-Padahal, di dalam chip GPU ada memori bernama **SRAM**. Kapasitas SRAM kecil, tetapi kecepatannya jauh melampaui HBM. **FlashAttention** memanfaatkan SRAM lewat tiga trik:
+Attention standar boros lalu lintas memori. Ia menghitung tabel skor S = QKᵀ berukuran T × T per head, menulisnya ke HBM, membacanya lagi untuk softmax, lalu menulis bobot P = softmax(S) kembali ke HBM.
 
-1. **Tiling (memotong per blok):** matriks Q, K, dan V dipotong menjadi blok kecil yang muat di SRAM. Skor dihitung per blok lalu langsung dipakai.
-2. **Online softmax:** softmax biasanya butuh seluruh baris skor sekaligus, padahal blok datang bergantian. Solusinya, simpan nilai maksimum sementara m, penyebut D, dan pembilang N. Jika blok baru punya nilai lebih besar, nilai lama cukup dikalikan faktor koreksi \(\alpha = e^{m_\text{lama} - m_\text{baru}}\).
-3. **Recompute (hitung ulang saat backward):** tabel P tidak disimpan di memori. Model hanya menyimpan m dan D yang ukurannya T, lalu menghitung ulang P per blok saat backward.
+Padahal, di dalam cip GPU ada **SRAM** yang jauh lebih cepat meski kecil. Langkah demi langkah cara FlashAttention memanfaatkannya:
+
+1. **Tiling (memotong per blok):** matriks Q, K, dan V dipotong menjadi blok kecil yang muat di SRAM.
+2. **Online softmax:** blok skor diproses satu per satu di dalam SRAM tanpa menunggu seluruh baris selesai. Model menjaga nilai maksimum sementara m, penyebut D, dan pembilang N. Jika blok baru punya nilai lebih besar, nilai lama dikalikan faktor koreksi \(\alpha = e^{m_\text{lama} - m_\text{baru}}\).
+3. **Langsung tulis hasil akhir:** begitu semua blok selesai, hasil akhir langsung ditulis ke HBM. Tabel T × T tidak pernah ditulis ke HBM.
+4. **Recompute saat backward:** saat latihan (backward), model tidak menyimpan tabel P. Ia cukup menyimpan m dan D berukuran T, lalu menghitung ulang P per blok di SRAM.
 
 <div class="viz" data-viz="flash"></div>
 
@@ -152,7 +173,7 @@ Berikut contoh online softmax untuk skor [2, 5, 1] dan nilai v [10, 20, 30] yang
 | 2 | 5 | 5 | 0,0498 | 1,0498 | 20,4979 | 19,5257 |
 | 3 | 1 | 5 | 1,0000 | 1,0681 | 21,0473 | 19,7054 |
 
-Jika kita hitung dengan softmax biasa, bobotnya adalah [0,0466; 0,9362; 0,0171]. Bobot itu dikalikan v juga memberi hasil 19,7054. Artinya, hasil FlashAttention sama persis, bukan perkiraan. Karena skor selalu dikurangi m sebelum dipangkatkan, nilai eksponensial selalu ≤ 1 sehingga aman dari overflow.
+Jika dihitung dengan softmax biasa, bobotnya adalah [0,0466; 0,9362; 0,0171]. Bobot itu dikalikan v juga memberi hasil 19,7054. Artinya, hasil FlashAttention sama persis, bukan perkiraan. Karena skor selalu dikurangi m sebelum dipangkatkan, nilai eksponensial selalu ≤ 1 sehingga aman dari overflow.
 
 FlashAttention memang menambah sedikit hitungan, tetapi memangkas lalu lintas memori jauh lebih banyak. Di paper FlashAttention untuk GPT-2 medium pada A100, jumlah hitungan naik dari 66,6 ke 75,2 GFLOPs. Namun, lalu lintas HBM anjlok dari 40,3 GB menjadi 4,4 GB, dan waktunya turun dari 41,7 ms menjadi 7,3 ms (Literatur).
 
@@ -162,13 +183,17 @@ Versi-versi berikutnya makin mengoptimalkan hardware GPU. FlashAttention-2 memba
 
 ## 6. PagedAttention: KV cache dalam blok kecil
 
-Saat sebuah request baru masuk, server belum tahu seberapa panjang jawabannya nanti. Server model lama memilih cara aman: langsung memesan satu blok memori utuh sepanjang batas maksimum token.
+**Pengertian sederhana:** **PagedAttention** adalah cara mengatur memori KV cache menjadi blok-blok kecil yang diambil secukupnya. Teknik ini mencegah memori GPU terbuang percuma ketika jawaban model ternyata lebih pendek dari batas maksimum.
 
-Jika jawabannya ternyata pendek, sisa memori itu tetap terkunci dan tidak bisa dipakai orang lain. Paper vLLM mencatat sistem lama membuang 60–80% memori KV cache karena cara ini (Literatur).
+Saat sebuah request masuk, server belum tahu panjang jawabannya. Sistem lama langsung memesan satu blok memori bersambung sepanjang batas maksimum token. Jika jawabannya pendek, sisa ruang itu terkunci dan terbuang. Paper vLLM mencatat sistem lama membuang 60–80% memori KV cache dengan cara ini (Literatur).
 
-**PagedAttention** meniru sistem *paging* pada memori komputer. KV cache dipecah menjadi blok-blok kecil berukuran tetap (bawaan vLLM adalah 16 token). Blok ini boleh ditaruh terpencar di mana saja, lalu alamatnya dicatat di sebuah **block table**.
+Langkah demi langkah cara PagedAttention (dipakai di vLLM) meniru sistem *paging* memori komputer:
 
-Server baru mengambil blok tambahan jika blok terakhir sudah penuh. Dengan cara ini, ruang yang terbuang paling banyak kurang dari satu blok per request. Paper vLLM melaporkan pemborosan memori turun di bawah 4%, sementara throughput server naik 2–4 kali (Literatur).
+1. **Bagi memori jadi blok tetap:** ruang KV cache dipecah menjadi blok kecil (bawaan vLLM: 16 token per blok) yang boleh ditaruh terpencar di mana saja.
+2. **Ambil sesuai kebutuhan:** saat request baru mulai, server hanya mengambil 1 blok pertama. Ketika token ke-17 muncul, barulah server mengambil 1 blok baru di lokasi memori mana pun yang kosong.
+3. **Catat di block table:** peta lokasi semua blok milik request tersebut disimpan di sebuah tabel kecil bernama **block table**.
+
+Dengan cara ini, ruang yang terbuang paling banyak kurang dari satu blok per request. Paper vLLM melaporkan pemborosan memori turun di bawah 4%, sementara throughput server naik 2–4 kali (Literatur).
 
 <div class="viz" data-viz="paged"></div>
 
@@ -176,13 +201,15 @@ Ada bonus menarik bernama **prefix caching**. Jika banyak pengguna memakai syste
 
 ## 7. Speculative decoding: tebak cepat, periksa serentak
 
-Saat decode dengan batch kecil, GPU banyak menganggur karena *memory-bound*. Memeriksa 5 token sekaligus dalam 1 langkah model besar butuh waktu hampir sama dengan membuat 1 token. Penyebabnya sama: bobot model tetap hanya dibaca sekali dari HBM.
+**Pengertian sederhana:** **Speculative decoding** mempercepat penulisan jawaban dengan memasangkan dua model: model kecil menebak beberapa kata sekaligus, lalu model besar memeriksa semua tebakan itu dalam satu kali jalan. Hasil akhirnya dijamin 100% sama dengan jika model besar bekerja sendiri.
 
-**Speculative decoding** memanfaatkan ruang kosong ini dengan memasangkan dua model:
+Saat decode batch kecil, GPU banyak menganggur karena terhambat memori. Memeriksa 5 token sekaligus dalam 1 langkah model besar butuh waktu hampir sama dengan membuat 1 token, karena bobot model tetap hanya dibaca sekali dari HBM.
+
+Langkah demi langkah cara kerjanya:
 
 1. **Drafting (menebak cepat):** model kecil yang cepat (Draft $D$, misalnya 0,5B) menebak $K$ token berikutnya satu per satu (misalnya $K = 4$ atau $5$).
-2. **Verifikasi serentak:** model besar (Target $T$, misalnya 32B) memeriksa semua $K$ tebakan sekaligus dalam 1 kali forward pass. Hasilnya adalah distribusi peluang $T_1, \dots, T_{K+1}$.
-3. **Modified rejection sampling:** setiap tebakan dicek dari kiri ke kanan dengan aturan khusus. Aturan ini menjamin distribusi output **100% sama persis (lossless)** dengan sampling langsung dari model Target $T$ (Literatur, Leviathan dkk. 2023; Chen dkk. 2023):
+2. **Verifikasi serentak:** model besar (Target $T$, misalnya 32B) memeriksa semua $K$ tebakan sekaligus dalam 1 kali forward pass, menghasilkan distribusi peluang $T_1, \dots, T_{K+1}$.
+3. **Modified rejection sampling:** setiap tebakan dicek dari kiri ke kanan dengan aturan khusus agar distribusi output **100% sama persis (lossless)** dengan sampling langsung dari Target $T$ (Literatur, Leviathan dkk. 2023; Chen dkk. 2023):
    - Jika $T_i(x) \ge D_i(x)$, token $x$ langsung diterima (peluang terima = 1).
    - Jika $T_i(x) < D_i(x)$, token $x$ diterima dengan peluang $T_i(x) / D_i(x)$.
    - Jika ditolak, buang $x$ beserta semua tebakan setelahnya. Ambil 1 token pengganti dari selisih positif $[T_i - D_i]_+$ yang dinormalisasi: $\max(0, T_i(v) - D_i(v)) / Z$.
@@ -198,13 +225,18 @@ Speculative decoding mempercepat decode 2–3 kali tanpa menurunkan kualitas sed
 
 ## 8. Distributed training: ZeRO dan 5 dimensi paralelisme
 
-Ketika model dan batch tidak lagi muat di 1 GPU, proses training harus dibagi ke $N$ GPU. Cara paling sederhana adalah **Data Parallelism (DP)**. Setiap GPU menyimpan salinan model lengkap, memproses sebagian batch, lalu menyamakan gradien lewat operasi All-Reduce.
+**Pengertian sederhana:** **Distributed training** adalah cara membagi beban latihan model raksasa ke banyak GPU ketika bobot dan datanya tidak lagi muat di memori 1 GPU.
 
-Kelemahan DP biasa adalah boros memori: seluruh isi model diduplikasi di setiap GPU.
+Cara paling dasar adalah **Data Parallelism (DP)**: setiap GPU menyimpan salinan model lengkap, memproses sebagian data, lalu menyamakan gradien lewat **All-Reduce** (mengumpulkan dan merata-ratakan gradien dari semua GPU, lalu mengirim hasil yang sama ke tiap GPU). Kelemahannya adalah boros memori karena seluruh isi model diduplikasi di setiap GPU.
 
-**ZeRO** (*Zero Redundancy Optimizer* di DeepSpeed, atau **FSDP** / *Fully Sharded Data Parallel* di PyTorch) menghilangkan duplikasi itu (Literatur, Rajbhandari dkk. 2020). Alih-alih menyalin semuanya, ZeRO memecah (*sharding*) data training ke $N$ GPU secara bertahap.
+**ZeRO** (*Zero Redundancy Optimizer* di DeepSpeed, atau **FSDP** / *Fully Sharded Data Parallel* di PyTorch) menghilangkan duplikasi itu (Literatur, Rajbhandari dkk. 2020). Pada training mixed-precision BF16 dengan AdamW, tiap 1 parameter memakai **16 byte** sebelum **aktivasi** (hasil hitungan sementara tiap lapisan yang disimpan untuk menghitung gradien): 2 byte bobot BF16, 2 byte gradien BF16, dan 12 byte status optimizer FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
 
-Berikut rincian kebutuhan memorinya. Pada training mixed-precision BF16 dengan AdamW, tiap 1 parameter memakai **16 byte** sebelum aktivasi. Rinciannya: 2 byte untuk bobot BF16, 2 byte untuk gradien BF16, dan 12 byte untuk status optimizer FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
+Langkah demi langkah cara ZeRO memecah 16 byte tersebut lintas $N$ GPU:
+
+1. **DP biasa:** semua GPU menyimpan 16 byte utuh per parameter.
+2. **ZeRO-1:** status optimizer (12 byte) dipecah ke $N$ GPU. Tiap GPU tetap menyimpan bobot dan gradien penuh.
+3. **ZeRO-2:** status optimizer dan gradien (14 byte) dipecah ke $N$ GPU. Tiap GPU hanya menyimpan salinan bobot penuh.
+4. **ZeRO-3 (FSDP):** seluruh 16 byte (optimizer, gradien, dan bobot) dipecah rata ke $N$ GPU, lalu bagian bobot dikumpulkan sementara saat dibutuhkan untuk satu layer.
 
 Berikut perbandingan memori untuk model **7B parameter** (total 112 GB) pada **8 GPU** (Rumus):
 

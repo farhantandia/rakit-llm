@@ -38,7 +38,15 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Keterbatasan cara kerja autoregressive (AR)
 
-Model GPT menghitung peluang sebuah kalimat $x = (x_1, x_2, \dots, x_T)$ secara berantai dari kiri ke kanan:
+Model **autoregressive (AR)** adalah model bahasa yang menulis teks secara berurutan, 1 token demi satu token dari kiri ke kanan. Model ini menjadi standar sejak GPT karena mudah dilatih, tetapi sifat berurutannya membatasi kecepatan.
+
+Cara kerjanya dapat dilihat dalam 3 langkah pada kalimat `"Jakarta adalah ibu kota"`:
+
+1. Model membaca `"Jakarta"`, lalu menghitung peluang semua kata di kamus untuk memilih `"adalah"`.
+2. Model membaca `"Jakarta adalah"`, lalu memilih `"ibu"`.
+3. Model membaca `"Jakarta adalah ibu"`, lalu memilih `"kota"`.
+
+Secara matematis, peluang seluruh kalimat $x = (x_1, x_2, \dots, x_T)$ dihitung berantai dari kiri ke kanan:
 
 $$p_\theta(x_1, \dots, x_T) = \prod_{i=1}^{T} p_\theta(x_i \mid x_1, \dots, x_{i-1})$$
 
@@ -67,7 +75,9 @@ Dengan $S = 32$ langkah, jumlah *forward pass* turun 8× dibanding AR. Meski beg
 
 ## 2. Difusi gambar (kontinu) vs difusi teks (diskret)
 
-Pada AI gambar (seperti Stable Diffusion), proses difusi berjalan mulus di angka desimal (kontinu). Warna piksel adalah angka yang bisa digeser sedikit demi sedikit. Menambahkan derau acak (*Gaussian noise*) membuat gambar agak buram, lalu lama-lama menjadi derau acak murni. AI lalu belajar menjernihkannya kembali.
+**Difusi** adalah cara kerja AI yang belajar membalikkan proses perusakan data, dari data yang rusak penuh kembali menjadi data utuh. Pada gambar, perusakannya memakai derau halus (kontinu), sedangkan pada teks memakai tanda kosong `[MASK]` (diskret).
+
+Pada AI gambar (seperti Stable Diffusion), warna piksel adalah angka desimal yang bisa digeser sedikit demi sedikit. Menambahkan derau acak (*Gaussian noise*) membuat gambar agak buram, lalu lama-lama menjadi derau acak murni. AI lalu belajar menjernihkannya kembali.
 
 Cara bintik acak itu tidak cocok untuk teks karena 3 alasan:
 
@@ -89,7 +99,14 @@ Solusinya adalah **Discrete Diffusion** (difusi diskret), khususnya versi **Mask
 
 ## 3. Masked Diffusion Language Models
 
-Masked Diffusion memakai 2 proses berlawanan yang diatur oleh angka waktu $t \in [0, 1]$. Angka $t$ menunjukkan seberapa parah teks ditutup:
+**Masked Diffusion** adalah model bahasa yang menghasilkan teks dengan mengisi banyak tanda `[MASK]` secara serentak dalam beberapa putaran. Model ini memakai 2 proses berlawanan yang diatur oleh angka waktu $t \in [0, 1]$, yaitu tingkat kerusakan teks.
+
+Sebelum melihat rumusnya, ikuti alur konkret pada kalimat `"Jakarta adalah ibu kota Indonesia"` dalam 4 langkah:
+
+1. **Mulai utuh ($t = 0$):** kalimat asli masih lengkap, belum ada kata yang ditutup.
+2. **Tutup sebagian ($t = 0,5$):** sekitar separuh kata diganti menjadi `[MASK]`, misalnya `"Jakarta [MASK] ibu [MASK] Indonesia"`.
+3. **Tutup penuh ($t = 1$):** seluruh kata berubah menjadi `[MASK]`.
+4. **Balikkan prosesnya:** saat menghasilkan teks, model mulai dari 100% `[MASK]`, lalu membuka kata-kata yang paling ia yakini secara serentak dalam $S$ langkah hingga kalimat kembali utuh.
 
 ```mermaid
 flowchart LR
@@ -99,6 +116,8 @@ flowchart LR
 ```
 
 ### Proses maju: menutup teks secara acak
+
+Proses maju (*forward masking*) adalah tahap membuat soal latihan dengan menutup sebagian token secara acak. Tujuannya agar model terbiasa menebak teks dari segala tingkat kerusakan.
 
 Ambil kalimat asli $x_0 = (x_0^{(1)}, \dots, x_0^{(L)})$ dan pilih tingkat tutup $t \in [0, 1]$. Tiap posisi $i$ dibiarkan utuh dengan peluang $\alpha(t)$, atau ditutup jadi `[MASK]` dengan peluang $1 - \alpha(t)$:
 
@@ -112,9 +131,13 @@ Jadwal paling sederhana dan populer adalah jadwal linear $\alpha(t) = 1 - t$. Ar
 
 ### Proses balik: menebak serentak dari dua arah
 
-Untuk membalikkan proses itu, kita melatih model Transformer $p_\theta(x_0 \mid x_t)$. Model membaca kalimat yang berisi bagian kosong `[MASK]`, lalu menebak semua bagian kosong itu sekaligus dalam 1 *forward pass*.
+Proses balik (*reverse denoising*) adalah tahap saat model membaca kalimat bertanda `[MASK]` dan menebak kembali kata-kata aslinya. Berbeda dengan GPT yang hanya membaca dari kiri, model difusi membaca konteks dari kiri dan kanan sekaligus.
 
-Mengubah kode GPT Modul 7 menjadi Masked Diffusion cukup 1 perubahan kecil: **matikan causal mask**. Di PyTorch, kita cukup mengganti `is_causal=True` menjadi `is_causal=False` pada `scaled_dot_product_attention`. Dengan **bidirectional attention** (baca dua arah), tiap `[MASK]` bisa melihat konteks di kiri sekaligus di kanan.
+Langkahnya terdiri dari 3 tahap:
+
+1. Masukkan kalimat yang berisi bagian kosong `[MASK]` ke model Transformer $p_\theta(x_0 \mid x_t)$.
+2. Matikan *causal mask* (ubah `is_causal=True` menjadi `is_causal=False` di PyTorch) agar perhatian bekerja dua arah (*bidirectional attention*).
+3. Model mengeluarkan peluang kata asli untuk semua posisi `[MASK]` secara serentak dalam 1 *forward pass*.
 
 Cara ini sudah terbukti berhasil di riset dan produk besar (Literatur):
 
@@ -128,9 +151,13 @@ Cara ini sudah terbukti berhasil di riset dan produk besar (Literatur):
 
 ## 4. Rumus latihan ELBO dan bobot 1/t
 
-Di model AR, kita bisa menghitung skor kesalahan (*loss*) $-\log p_\theta(x_0)$ secara persis dalam 1 langkah. Di model difusi, 1 kalimat bisa terbentuk dari jutaan urutan pembukaan `[MASK]` yang berbeda. Menghitung semua kemungkinan urutan itu mustahil dilakukan langsung.
+**ELBO** (*Evidence Lower Bound*) adalah rumus skor kesalahan (*loss*) yang dipakai untuk melatih model difusi. Kita memerlukannya karena 1 kalimat bisa terbentuk dari jutaan urutan pembukaan `[MASK]` yang berbeda, sehingga nilai kesalahan eksak seperti di model AR tidak bisa dihitung langsung.
 
-Sebagai gantinya, kita melatih model memakai **ELBO** (*Evidence Lower Bound*). Singkatnya, ELBO adalah batas aman yang memastikan jika skor ini turun, kualitas teks model ikut membaik.
+Cara kerja perhitungan ELBO pada 1 kalimat mengikuti 3 langkah inti:
+
+1. Pilih tingkat tutup acak $t \in (0, 1]$, lalu ganti sebagian token menjadi `[MASK]` dengan peluang $t$.
+2. Hitung kesalahan tebak (*cross-entropy*) **hanya pada posisi `[MASK]`**, karena kata yang tidak ditutup sudah terlihat di input.
+3. Kalikan total kesalahan itu dengan bobot $1/t$ agar contoh yang sedikit tertutup dan banyak tertutup memiliki kontribusi latihan yang seimbang.
 
 ### Dari ELBO menjadi cross-entropy berbobot $1/t$
 
@@ -138,7 +165,7 @@ Dalam teori Masked Diffusion waktu-kontinu (Sahoo dkk., 2024; Nie dkk., 2025), r
 
 $$-\log p_\theta(x_0) \le \mathcal{L}_{\text{ELBO}}(\theta) = \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{\alpha'(t)}{1 - \alpha(t)} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
-Jika kita memakai jadwal linear $\alpha(t) = 1 - t$, turunannya adalah $\alpha'(t) = -1$ dan $1 - \alpha(t) = t$. Faktor di depan tanda jumlah pun menyederhana menjadi $\frac{1}{t}$:
+Di sini, $\mathcal{U}(0, 1)$ berarti memilih angka $t$ secara acak merata antara 0 dan 1, sedangkan penanda $\mathbf{1}[x_t^{(i)} = \text{[MASK]}]$ bernilai 1 jika posisi $i$ berupa `[MASK]` dan 0 jika tidak. Jika kita memakai jadwal linear $\alpha(t) = 1 - t$, turunannya adalah $\alpha'(t) = -1$ dan $1 - \alpha(t) = t$. Faktor di depan tanda jumlah pun menyederhana menjadi $\frac{1}{t}$:
 
 $$-\log p_\theta(x_0) \le \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{1}{t} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
@@ -161,7 +188,7 @@ Misalkan pada 1 langkah latihan kita memilih $t = 0,5$, jadi bobotnya $1 / t = 2
 
 `x_t = ["Jakarta", "[MASK]", "ibu", "[MASK]", "negara", "[MASK]"]`
 
-Model membaca `x_t` lalu menebak peluang kata asli di tiap posisi (Rumus):
+Model membaca `x_t` lalu menebak peluang kata asli di tiap posisi. Makin kecil peluang tebakan benar $p_\theta$, makin besar skor kesalahannya ($-\ln p_\theta$) dalam satuan **nat**, yaitu satuan informasi berbasis logaritma natural $\ln$ (Rumus):
 
 | Posisi $i$ | Kata asli $x_0^{(i)}$ | Input $x_t^{(i)}$ | Dihitung di loss? | $p_\theta(x_0^{(i)} \mid x_t)$ | $-\ln p_\theta$ (nat) |
 |---:|---|---|---|---:|---:|
@@ -185,12 +212,14 @@ Bandingkan jika di langkah lain terpilih $t = 0,25$ dan hanya 1 token yang ditut
 
 ## 5. Cara melatih Masked Diffusion vs BERT
 
+Tahap latihan Masked Diffusion mirip dengan **BERT** (model lama yang juga menebak kata `[MASK]`), tetapi memakai rasio tutup yang acak dari 0% sampai 100% agar model mampu menulis teks dari nol.
+
 Satu langkah latihan Masked Diffusion cukup memakai 5 tahap sederhana:
 
-1. Ambil 1 batch kalimat asli $x_0$ berukuran $[B, L]$.
+1. Ambil 1 batch kalimat asli $x_0$ berukuran $[B, L]$ ($B$ jumlah kalimat dalam batch, $L$ panjang tiap kalimat).
 2. Untuk tiap kalimat $b \in \{1, \dots, B\}$, pilih 1 angka acak $t_b \sim \mathcal{U}(\epsilon, 1)$ secara merata.
 3. Tutup tiap kata dengan peluang $t_b$ (pakai masker $M \in \{0, 1\}^{B \times L}$ dengan $P(M_{b,i} = 1) = t_b$) sehingga terbentuk input $x_t$ berisi `[MASK]`.
-4. Jalankan Transformer dua arah untuk menghasilkan skor prediksi `logits` berukuran $[B, L, V + 1]$.
+4. Jalankan Transformer dua arah untuk menghasilkan skor prediksi `logits` berukuran $[B, L, V + 1]$ ($V + 1$ adalah ukuran kamus ditambah 1 token khusus `[MASK]`).
 5. Hitung *cross-entropy* terhadap $x_0$, nolkan posisi yang tidak ditutup, kalikan tiap baris dengan $1/t_b$, lalu rata-ratakan atas $B \times L$.
 
 Sekilas, ini mirip dengan model lama **BERT** (*Masked Language Modeling* / MLM). Bedanya, BERT tidak bisa dipakai mengarang teks dari nol, sedangkan Masked Diffusion bisa:
@@ -210,7 +239,9 @@ Fakta menarik dari MDLM dan LLaDA: kita bahkan tidak wajib memasukkan angka $t$ 
 
 ## 6. Inferensi, strategi remasking, dan Block Diffusion
 
-Saat dipakai menghasilkan teks (inferensi), kita mulai dari deretan `[MASK]` sepanjang $L$ (bagian perintah / *prompt* dibiarkan terbuka). Kita tentukan jumlah putaran $S$, lalu bergerak mundur dari $t = 1$ ke $t = 0$ dengan langkah $\Delta t = 1/S$.
+**Inferensi difusi** adalah proses menghasilkan teks baru dengan memulai dari deretan `[MASK]` penuh lalu membukanya sedikit demi sedikit selama $S$ putaran.
+
+Kita mulai dari deretan `[MASK]` sepanjang $L$ (bagian perintah / *prompt* dibiarkan terbuka), lalu bergerak mundur dari $t = 1$ ke $t = 0$ dengan langkah $\Delta t = 1/S$.
 
 Pada tiap langkah dari $t$ ke $s = t - \Delta t$:
 
@@ -220,7 +251,9 @@ Pada tiap langkah dari $t$ ke $s = t - \Delta t$:
 
 ### Kenapa perlu *remasking*?
 
-Saat banyak kata ditebak serentak dalam 1 putaran, dua kata bersebelahan bisa saling bertabrakan secara tata bahasa karena belum melihat pilihan satu sama lain. **Remasking** menyaring tebakan yang masih lemah agar bisa diperbaiki di putaran berikutnya:
+**Remasking** adalah teknik menutup kembali sebagian tebakan yang masih ragu-ragu menjadi `[MASK]` agar bisa diperbaiki di putaran berikutnya.
+
+Saat banyak kata ditebak serentak dalam 1 putaran, dua kata bersebelahan bisa saling bertabrakan secara tata bahasa karena belum melihat pilihan satu sama lain. Ada 2 strategi utama untuk memilih kata mana yang dikunci:
 
 - **Random remasking:** sebagian tebakan ditutup balik secara acak dengan peluang $s / t$. Cara ini sederhana, tapi sering tidak sengaja mengunci kata yang sebenarnya masih ragu-ragu.
 - **Low-confidence remasking (dipakai di LLaDA):** untuk tiap `[MASK]`, cek seberapa yakin model lewat skor probabilitasnya $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Kunci hanya $k$ kata dengan skor $c_i$ tertinggi, lalu tutup balik sisanya. Kata yang tadinya ragu-ragu akan ditebak ulang nanti setelah kata di sekitarnya terbuka (Literatur).
@@ -236,15 +269,15 @@ Misalkan prompt `"Jakarta adalah"` diikuti 4 kotak `[MASK]` ($L_{\text{gen}} = 4
 
 ### Pilihan kecepatan vs kualitas dan Block Diffusion
 
+**Block Diffusion (BD3-LM)** adalah arsitektur gabungan yang menjalankan difusi paralel di dalam tiap blok pendek, sambil memakai KV cache antar blok seperti GPT. Tujuannya mengatasi 2 kelemahan difusi penuh: panjang teks $L$ yang harus dikunci di awal dan ketiadaan KV cache.
+
 Memakai langkah $S$ sedikit (misalnya 8 langkah) membuat generasi sangat cepat, tapi kualitas kalimat turun karena terlalu banyak kata ditebak bersamaan. Memakai $S$ besar (misalnya 64 atau 128 langkah) membuat kalimat sebagus AR, tapi keunggulan kecepatannya menyusut.
 
-Difusi penuh juga punya 2 kekurangan praktis: panjang teks $L$ harus ditentukan di awal, dan seluruh teks harus dihitung ulang tiap langkah karena **tidak ada KV cache**.
+Cara kerja **Block Diffusion** (Arriola dkk., ICLR 2025) mengikuti 3 langkah (Literatur):
 
-**Block Diffusion (BD3-LM, Arriola dkk., ICLR 2025)** menggabungkan kelebihan AR dan difusi (Literatur):
-
-1. Teks dibagi menjadi blok berukuran tetap, misalnya $L' = 32$ token per blok.
-2. **Antar blok** berjalan kiri ke kanan seperti AR. Jadi blok yang sudah selesai bisa disimpan di **KV cache**, dan teks bisa berhenti kapan saja saat tanda selesai `<eot>` muncul.
-3. **Di dalam 1 blok**, semua token diisi serentak memakai Masked Diffusion dua arah.
+1. Bagi urutan teks menjadi blok berukuran tetap, misalnya $L' = 32$ token per blok.
+2. **Di dalam 1 blok**, isi semua token secara serentak memakai Masked Diffusion dua arah.
+3. **Antar blok**, simpan blok yang sudah selesai ke **KV cache**, lalu lanjut ke blok berikutnya dari kiri ke kanan sampai tanda selesai `<eot>` muncul.
 
 Saat $L' = 1$, Block Diffusion persis sama dengan GPT biasa. Saat $L' = L$, ia persis sama dengan Masked Diffusion penuh.
 

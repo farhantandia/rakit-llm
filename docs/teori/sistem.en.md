@@ -22,9 +22,9 @@ New to GPU hardware and LLM systems? Here are plain-English meanings for eight t
 | **Speculative decoding** | A trick where a tiny model guesses fast and the big model checks several guesses at once. |
 | **Sharding (ZeRO)** | Splitting a big model's training data across several GPUs so no duplicate copies waste memory. |
 
-Select any section below to jump directly to its explanation:
+Click any section below to jump straight to it:
 
-| Section | Question answered |
+| Part | Question |
 |---|---|
 | [1. Roofline](#1-roofline-waiting-for-memory-or-busy-computing) | When does the GPU wait for memory, and when is it busy computing? |
 | [2. Prefill and decode](#2-prefill-decode-and-latency-metrics) | Why does the first token appear quickly, then the rest arrive one by one? |
@@ -37,7 +37,18 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Roofline: waiting for memory or busy computing
 
+**Plain definition:** The Roofline model is a quick way to spot the main bottleneck on a GPU. It tells us whether a task is slowed down by memory transfer speed (*memory-bound*) or by the compute units running at full load (*compute-bound*).
+
 A GPU can compute at very high speed. Still, its compute units sit idle when data arrives too slowly from main memory.
+
+Step by step, here is how we check if a task is memory-bound (example: generating 1 token for 1 user):
+
+1. The GPU reads 1 `bf16` (*bfloat16*, a 16-bit decimal number format commonly used on AI GPUs) weight from main memory. Its size is 2 bytes.
+2. That weight is used for only 2 math operations (1 multiply and 1 add), then discarded.
+3. We divide operations by bytes: 2 operations divided by 2 bytes = 1 operation per byte. This ratio is called **arithmetic intensity**.
+4. We compare 1 against the GPU's **ridge point** (the threshold where compute hits full speed). On an H100, the ridge point is 295 operations per byte. Because 1 is far below 295, the GPU uses only about 1/295 ≈ 0.3% of its compute capacity (Formula).
+
+That means the task is **memory-bound**. Adding faster compute will not help; reading fewer bytes from memory will.
 
 From a GPU spec sheet, three numbers tell most of the story:
 
@@ -47,25 +58,24 @@ From a GPU spec sheet, three numbers tell most of the story:
 | Memory capacity | 6 GB | 80 GB |
 | Memory bandwidth | 192 GB/s (spec) | 3.35 TB/s (Literature) |
 
-To tell whether a GPU is waiting for memory or busy computing, we use **arithmetic intensity**. This is how many math operations happen for every 1 byte read from memory.
-
-A GPU only reaches peak speed when this value sits above the **ridge point**:
+The ridge point formula for any GPU is:
 
 $$\text{ridge point} = \frac{\text{compute speed}}{\text{bandwidth}}$$
 
 For the RTX 4050, that gives 21.2 TFLOPS / 192 GB/s ≈ 110 operations per byte (Formula). For the H100, it gives 989 / 3.35 ≈ 295 operations per byte (Formula).
 
-When a task falls below the ridge point, it is **memory-bound**. The GPU spends most of its time waiting for bytes to arrive. Making the compute engine faster will not help; reading fewer bytes will.
-
-Take a concrete example: generating 1 token at batch 1. Each bf16 weight takes 2 bytes. That weight is read from memory and used for only 2 operations (1 multiply and 1 add).
-
-So the intensity is just 1 operation per byte. On an H100, the GPU uses only about 1/295 ≈ 0.3% of its compute capacity (Formula). The rest is spent waiting on memory.
-
 <div class="viz" data-viz="roofline"></div>
 
 ## 2. Prefill, decode, and latency metrics
 
-When a prompt is sent to an LLM, the server runs two phases with opposite traits. The first phase is **prefill** (reading the whole prompt at once). The second phase is **decode** (writing the answer one token at a time).
+**Plain definition:** Whenever a prompt is sent to an LLM, the server handles it in two distinct phases. **Prefill** reads the whole prompt at once, and **decode** writes the answer one token at a time.
+
+Step by step, here is how one request runs (for example, a 10-word prompt with a 5-word answer):
+
+1. **Queue:** the request waits briefly for its turn on the server ($T_\text{queue}$).
+2. **Prefill:** the server reads all 10 prompt words at once in one large matrix multiplication ($T_\text{prefill}$). Weights are read once and reused across many tokens, so the GPU runs efficiently (*compute-bound*).
+3. **Decode:** the server generates the 5 answer words one by one. Every 1 word forces the GPU to read all model weights from memory (*memory-bound*).
+4. **Done:** total wait time is the sum of queuing, prefill, and all decode steps.
 
 The total wait time for one request follows this equation:
 
@@ -85,17 +95,24 @@ Here O is the number of tokens in the answer. Production servers track three lat
 | Determines | TTFT | TPOT, plus TTLT when the answer is long |
 | How to speed it up | FlashAttention, prefix caching, chunked prefill | continuous batching, KV cache + GQA, weight quantization, speculative decoding |
 
-The cheapest way to speed up decode is **batching**. When B users are served together, weights already loaded from memory serve B tokens at once. Arithmetic intensity rises roughly B times. Drag the batch slider in the roofline widget above to watch the decode dot move right.
+The cheapest way to speed up decode is **batching**. When B users are served together, weights already loaded from memory serve B tokens at once, raising arithmetic intensity roughly B times. Drag the batch slider in the roofline widget above to watch the decode dot move right.
 
-Production servers do not wait for every answer in a batch to finish together. Instead, they use **continuous batching**. The moment one user finishes, their empty slot is filled by a waiting request on the very next step.
+Production servers run batching dynamically using two techniques:
 
-What if one user sends a huge prompt? Its prefill could stall decode for everyone else. To avoid that, servers use **chunked prefill**: they slice the long prompt into small pieces and weave them between decode steps.
+1. **Continuous batching:** the moment one user finishes, their empty slot is filled by a waiting request on the very next step without waiting for the longest answer in the batch to finish.
+2. **Chunked prefill:** when one user sends a very long prompt, the server slices its prefill into small chunks and weaves them between decode steps so other users do not stall.
 
 ## 3. KV cache: the price of not recomputing
 
-During decode, each new token needs the k and v vectors of all earlier tokens. Because of the causal mask, old tokens never change their k and v values. So we can simply save them.
+**Plain definition:** A **KV cache** is temporary memory that stores the key (k) and value (v) vectors of earlier tokens. It stops the model from recomputing old tokens every time it writes one new token.
 
-Without saving them, generating token 1,000 means recomputing k and v for 999 earlier tokens. With a **KV cache**, the model computes k and v for only 1 new token.
+Step by step, here is the difference when the model writes token 5 of a sentence:
+
+1. **Without KV cache:** to produce token 5, the model recomputes k and v for tokens 1, 2, 3, and 4 from scratch. The longer the sentence, the more repeated work.
+2. **With KV cache:** because the causal mask guarantees old tokens never change their k and v values, tokens 1 through 4 are simply fetched from memory.
+3. The model computes k and v only for token 5 and appends them to the cache.
+
+On long text, the savings are huge. Without a cache, generating token 1,000 means recomputing k and v for 999 earlier tokens. With a cache, only 1 new token is computed.
 
 <div class="viz" data-viz="kvcache"></div>
 
@@ -118,29 +135,33 @@ That is why the KV cache often decides how many users a server can handle at onc
 
 ## 4. Shrinking the cache: GQA, MQA, and MLA
 
-The simplest lever to shrink the KV cache is reducing the number of k/v heads ($n_{kv}$). Three main designs exist:
+**Plain definition:** Because the KV cache fills GPU memory quickly, modern architectures shrink how much data is stored per token without sacrificing language quality.
 
-- **MHA** (*multi-head attention*): each query head has its own k and v pair.
-- **GQA** (*grouped-query attention*): several query heads share one k and v pair.
-- **MQA** (*multi-query attention*): all query heads share a single k and v pair.
+Step by step, here are four ways to organize k and v storage (using a model with 32 query heads as an example):
+
+1. **MHA (*multi-head attention*):** each 1 query head has its own 1 k and v pair (32 pairs total). It is the most expressive, yet uses the largest cache.
+2. **GQA (*grouped-query attention*):** several query heads share one k and v pair. In Qwen3-4B, 32 query heads share 8 groups (only 8 k and v pairs), cutting cache size 4 times (Formula).
+3. **MQA (*multi-query attention*):** all 32 query heads share just 1 k and v pair. The cache is tiny, with a slightly higher risk of quality drop.
+4. **MLA (*multi-head latent attention*):** used by DeepSeek-V2. Instead of storing k and v per head, MLA compresses both into 1 small vector per token and rebuilds k and v on demand.
 
 <div class="viz" data-viz="gqa"></div>
 
-For example, Qwen3-4B uses 32 query heads and 8 k/v heads. As a result, its cache is 4 times smaller than an MHA version (Formula).
-
 In the Module 3 lab, GQA-2 and MQA reached val loss 2.8961 and 2.8944. That matches MHA at 2.9034 (Measured). The GQA paper reports the same pattern at large scale: quality stays close to MHA while speed approaches MQA (Literature).
 
-DeepSeek-V2 uses another idea called **MLA** (*multi-head latent attention*). Instead of storing k and v per head, it compresses both into one small vector per token. When needed, k and v are rebuilt from that vector. The DeepSeek-V2 paper reports a 93.3% smaller KV cache than DeepSeek 67B (Literature).
+For MLA, the DeepSeek-V2 paper reports a 93.3% smaller KV cache than DeepSeek 67B (Literature).
 
 ## 5. FlashAttention: the T × T table is never written to memory
 
-Standard attention wastes a lot of memory traffic. It computes a score table S = QKᵀ of size T × T per head and writes it to main GPU memory (HBM). Next, it reads that table back to compute weights P = softmax(S) and writes it to HBM again.
+**Plain definition:** **FlashAttention** computes a 100% identical result to standard attention, yet runs much faster and uses far less memory. Its key idea is never writing the T × T score table to main GPU memory (HBM).
 
-Inside the GPU chip sits a tiny, much faster memory called **SRAM**. **FlashAttention** uses SRAM through three tricks:
+Standard attention wastes a lot of memory traffic. It computes a T × T score table S = QKᵀ per head, writes it to HBM, reads it back for softmax, and writes the weight table P = softmax(S) back to HBM.
 
-1. **Tiling (working in blocks):** Q, K, and V are split into small blocks that fit inside SRAM. Scores are computed per block and used right away.
-2. **Online softmax:** plain softmax needs the whole row at once, yet blocks arrive one by one. The fix is keeping a running max m, denominator D, and numerator N. When a new block raises the max, earlier values are scaled by \(\alpha = e^{m_\text{old} - m_\text{new}}\).
-3. **Recompute (redo in backward):** the table P is never stored in memory. The model saves only m and D of size T, then recomputes P block by block during the backward pass.
+Inside the GPU chip sits **SRAM**, which is much faster though small. Step by step, here is how FlashAttention uses it:
+
+1. **Tiling (working in blocks):** Q, K, and V are cut into small blocks that fit inside SRAM.
+2. **Online softmax:** score blocks are processed one by one inside SRAM without waiting for the whole row. The algorithm keeps a running max m, denominator D, and numerator N. When a new block raises the max, earlier values are scaled by \(\alpha = e^{m_\text{old} - m_\text{new}}\).
+3. **Write only the final output:** once all blocks finish, the final output is written directly to HBM. The T × T table never touches HBM.
+4. **Recompute in backward:** during training (backward pass), P is not stored. The model saves only m and D of size T, then recomputes P block by block in SRAM.
 
 <div class="viz" data-viz="flash"></div>
 
@@ -162,13 +183,17 @@ Later versions use GPU hardware even better. FlashAttention-2 balances work acro
 
 ## 6. PagedAttention: the KV cache in small blocks
 
-When a new request arrives, the server does not know how long the answer will be. Older servers played it safe: they reserved one contiguous chunk of memory up to the maximum token limit.
+**Plain definition:** **PagedAttention** splits KV cache memory into small blocks allocated only as needed. This stops GPU memory from going to waste when an answer turns out shorter than the maximum limit.
 
-When the answer turned out short, the leftover space stayed locked away from other users. The vLLM paper found that earlier systems wasted 60–80% of KV cache memory this way (Literature).
+When a request arrives, the server does not know how long the answer will be. Older systems reserved one contiguous block up to the maximum token limit. When the answer was short, the unused space stayed locked. The vLLM paper found that earlier systems wasted 60–80% of KV cache memory this way (Literature).
 
-**PagedAttention** borrows *paging* from operating systems. The KV cache is split into fixed-size small blocks (16 tokens by default in vLLM). Those blocks can live anywhere in memory, tracked by a **block table**.
+Step by step, here is how PagedAttention (used in vLLM) mirrors operating-system *paging*:
 
-The server allocates a new block only when the last one fills up. As a result, each request wastes less than one block. The vLLM paper reports waste under 4% and 2–4 times higher throughput (Literature).
+1. **Split memory into fixed blocks:** KV cache space is divided into small blocks (vLLM default: 16 tokens per block) that can sit anywhere in memory.
+2. **Allocate on demand:** when a request starts, the server allocates only 1 block. When token 17 arrives, it allocates 1 more block in any free spot.
+3. **Track via a block table:** the physical addresses of all blocks for that request are listed in a tiny **block table**.
+
+As a result, each request wastes less than one block. The vLLM paper reports waste under 4% and 2–4 times higher throughput (Literature).
 
 <div class="viz" data-viz="paged"></div>
 
@@ -176,13 +201,15 @@ This design unlocks **prefix caching**. When many users share the same system pr
 
 ## 7. Speculative decoding: draft fast, verify in parallel
 
-During small-batch decode, the GPU sits mostly idle because it is *memory-bound*. Checking 5 tokens at once in 1 forward pass of a large model takes almost the same time as generating 1 token. The reason is the same: the model weights are still read from HBM only once.
+**Plain definition:** **Speculative decoding** speeds up text generation by pairing two models: a tiny model guesses several words at once, and the big model checks all guesses in one pass. The final output is guaranteed to be 100% identical to running the big model alone.
 
-**Speculative decoding** puts that idle compute to work by pairing two models:
+During small-batch decode, the GPU sits mostly idle because it is memory-bound. Checking 5 tokens at once in 1 forward pass of a large model takes almost the same time as generating 1 token, because weights are still read from HBM only once.
+
+Step by step, here is how it works:
 
 1. **Drafting (fast guessing):** a small, fast model (Draft $D$, say 0.5B) guesses the next $K$ tokens one by one (say $K = 4$ or $5$).
-2. **Parallel verification:** the large model (Target $T$, say 32B) checks all $K$ guesses in 1 forward pass. This produces the distributions $T_1, \dots, T_{K+1}$.
-3. **Modified rejection sampling:** guesses are checked left to right with a special rule. This rule guarantees the output distribution is **100% identical (lossless)** to sampling directly from Target $T$ (Literature, Leviathan et al. 2023; Chen et al. 2023):
+2. **Parallel verification:** the large model (Target $T$, say 32B) checks all $K$ guesses in 1 forward pass, producing distributions $T_1, \dots, T_{K+1}$.
+3. **Modified rejection sampling:** guesses are checked left to right with a special rule so the output distribution stays **100% identical (lossless)** to sampling directly from Target $T$ (Literature, Leviathan et al. 2023; Chen et al. 2023):
    - If $T_i(x) \ge D_i(x)$, accept token $x$ right away (acceptance probability = 1).
    - If $T_i(x) < D_i(x)$, accept token $x$ with probability $T_i(x) / D_i(x)$.
    - If rejected, discard $x$ and all later guesses. Draw 1 replacement token from the normalized positive difference $[T_i - D_i]_+$: $\max(0, T_i(v) - D_i(v)) / Z$.
@@ -198,13 +225,18 @@ Speculative decoding speeds up decode 2–3 times without losing any quality (Li
 
 ## 8. Distributed training: ZeRO and 5D parallelism
 
-When a model and its batch no longer fit on 1 GPU, training must be split across $N$ GPUs. The simplest method is **Data Parallelism (DP)**. Every GPU holds a full copy of the model, runs a slice of the batch, and syncs gradients with All-Reduce.
+**Plain definition:** **Distributed training** splits the work of training a giant model across many GPUs when its weights and data no longer fit in 1 GPU's memory.
 
-The flaw of plain DP is memory waste: the entire model state is duplicated on every GPU.
+The simplest method is **Data Parallelism (DP)**: every GPU keeps a full copy of the model, runs a slice of the batch, and syncs gradients with **All-Reduce** (gathering and averaging gradients across all GPUs, then sending the same result back to every GPU). Its flaw is memory waste because every GPU duplicates the entire model state.
 
-**ZeRO** (*Zero Redundancy Optimizer* in DeepSpeed, or **FSDP** / *Fully Sharded Data Parallel* in PyTorch) removes that duplication (Literature, Rajbhandari et al. 2020). Instead of copying everything, ZeRO splits (*shards*) training states across $N$ GPUs in stages.
+**ZeRO** (*Zero Redundancy Optimizer* in DeepSpeed, or **FSDP** / *Fully Sharded Data Parallel* in PyTorch) removes that duplication (Literature, Rajbhandari et al. 2020). In mixed-precision BF16 training with AdamW, every 1 parameter needs **16 bytes** before **activations** (intermediate layer outputs saved to compute gradients): 2 bytes BF16 weights, 2 bytes BF16 gradients, and 12 bytes FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
 
-Here is the memory breakdown. In mixed-precision BF16 training with AdamW, every 1 parameter needs **16 bytes** before activations. That breaks down to 2 bytes for BF16 weights, 2 bytes for BF16 gradients, and 12 bytes for FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
+Step by step, here is how ZeRO splits those 16 bytes across $N$ GPUs:
+
+1. **Plain DP:** every GPU holds all 16 bytes per parameter.
+2. **ZeRO-1:** optimizer states (12 bytes) are split across $N$ GPUs. Each GPU still keeps full weights and gradients.
+3. **ZeRO-2:** optimizer states and gradients (14 bytes) are split across $N$ GPUs. Each GPU keeps only a full copy of weights.
+4. **ZeRO-3 (FSDP):** all 16 bytes (optimizer, gradients, and weights) are split evenly across $N$ GPUs, gathering weight shards on the fly for each layer.
 
 Here is the memory per GPU for a **7B-parameter** model (112 GB total) across **8 GPUs** (Formula):
 

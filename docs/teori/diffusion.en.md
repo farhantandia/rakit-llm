@@ -38,7 +38,15 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Limits of the autoregressive (AR) paradigm
 
-A GPT model computes the probability of a sentence $x = (x_1, x_2, \dots, x_T)$ step by step from left to right:
+An **autoregressive (AR)** language model writes text sequentially, 1 token after another from left to right. This design has powered GPT-style models because it is stable to train, but its sequential nature limits speed.
+
+You can see how it works in 3 steps on `"Jakarta adalah ibu kota"`:
+
+1. The model reads `"Jakarta"`, then scores every word in the vocabulary to pick `"adalah"`.
+2. The model reads `"Jakarta adalah"`, then picks `"ibu"`.
+3. The model reads `"Jakarta adalah ibu"`, then picks `"kota"`.
+
+Mathematically, the probability of the full sentence $x = (x_1, x_2, \dots, x_T)$ is multiplied left to right:
 
 $$p_\theta(x_1, \dots, x_T) = \prod_{i=1}^{T} p_\theta(x_i \mid x_1, \dots, x_{i-1})$$
 
@@ -67,7 +75,9 @@ With $S = 32$ steps, forward passes drop 8× compared to AR. Keep in mind that e
 
 ## 2. Image diffusion (continuous) vs text diffusion (discrete)
 
-In image AI (like Stable Diffusion), diffusion runs smoothly on decimal numbers (continuous space). Pixel colors can shift slightly up or down. Adding random noise (*Gaussian noise*) makes a photo blurry, then turns it into pure random noise. The AI then learns to remove the noise.
+**Diffusion** is a method where an AI learns to reverse data corruption, turning fully corrupted data back into clean output. Image models use smooth noise (continuous), while text models use blank `[MASK]` slots (discrete).
+
+In image AI (like Stable Diffusion), pixel colors are decimal numbers that can shift slightly up or down. Adding random noise (*Gaussian noise*) makes a photo blurry, then turns it into pure random noise. The AI then learns to remove the noise.
 
 Random noise fits text poorly for 3 reasons:
 
@@ -89,7 +99,14 @@ The fix is **Discrete Diffusion**, especially **Masked Diffusion**. Here, adding
 
 ## 3. Masked Diffusion Language Models
 
-Masked Diffusion uses 2 opposite processes controlled by a time value $t \in [0, 1]$. Here $t$ tells us how much of the text is hidden:
+**Masked Diffusion** is a language model that generates text by filling in many `[MASK]` blanks in parallel over several rounds. It uses 2 opposite processes controlled by a time value $t \in [0, 1]$ representing the corruption level.
+
+Before looking at equations, trace `"Jakarta adalah ibu kota Indonesia"` in 4 concrete steps:
+
+1. **Start clean ($t = 0$):** the original sentence is intact, with no hidden words.
+2. **Mask partially ($t = 0.5$):** roughly half the words become `[MASK]`, such as `"Jakarta [MASK] ibu [MASK] Indonesia"`.
+3. **Mask fully ($t = 1$):** every word becomes `[MASK]`.
+4. **Reverse the process:** during generation, the model starts from 100% `[MASK]` and reveals its most confident words in parallel over $S$ steps until the sentence is complete.
 
 ```mermaid
 flowchart LR
@@ -99,6 +116,8 @@ flowchart LR
 ```
 
 ### Forward process: hiding words at random
+
+The forward masking process creates training examples by hiding random subsets of tokens. This teaches the model to reconstruct text from every level of corruption.
 
 Take a clean sentence $x_0 = (x_0^{(1)}, \dots, x_0^{(L)})$ and pick a mask level $t \in [0, 1]$. Each slot $i$ stays intact with probability $\alpha(t)$, or becomes `[MASK]` with probability $1 - \alpha(t)$:
 
@@ -112,9 +131,13 @@ The simplest and most popular schedule is linear: $\alpha(t) = 1 - t$. At time $
 
 ### Reverse process: guessing all blanks from both sides
 
-To undo the masking, we train a Transformer $p_\theta(x_0 \mid x_t)$. The model reads the sentence full of `[MASK]` blanks and guesses all missing words at once in 1 forward pass.
+The reverse denoising process is where the model reads a sentence containing `[MASK]` blanks and predicts the original words. Unlike GPT, which reads only from the left, a diffusion model reads left and right context together.
 
-Turning the Module 7 GPT code into Masked Diffusion takes 1 tiny edit: **turn off the causal mask**. In PyTorch, you just change `is_causal=True` to `is_causal=False` in `scaled_dot_product_attention`. With **bidirectional attention** (two-way reading), every `[MASK]` can read context on both its left and right.
+It works in 3 steps:
+
+1. Feed the sentence containing `[MASK]` blanks into a Transformer $p_\theta(x_0 \mid x_t)$.
+2. Disable the causal mask (change `is_causal=True` to `is_causal=False` in PyTorch) so attention runs two-way (*bidirectional attention*).
+3. Output word probabilities for every `[MASK]` slot simultaneously in 1 forward pass.
 
 This approach has scaled well in research and real products (Literature):
 
@@ -128,9 +151,13 @@ This approach has scaled well in research and real products (Literature):
 
 ## 4. The ELBO training objective and 1/t weight
 
-In an AR model, we can compute the exact error (*loss*) $-\log p_\theta(x_0)$ in 1 step. In a diffusion model, 1 sentence could be unmasked in millions of different orders. Summing every possible order directly is impossible.
+**ELBO** (*Evidence Lower Bound*) is the training loss formula used for diffusion models. We need it because 1 sentence can be unmasked in millions of different orders, making exact AR-style probability calculation impossible.
 
-Instead, we train with **ELBO** (*Evidence Lower Bound*). Simply put, ELBO is a safe upper bound on error: pushing this number down guarantees the model gets better at modeling text.
+Computing the ELBO on 1 sentence follows 3 core steps:
+
+1. Draw a random mask level $t \in (0, 1]$, then replace tokens with `[MASK]` with probability $t$.
+2. Compute cross-entropy loss **only on `[MASK]` slots**, because unmasked words are already visible in the input.
+3. Multiply that total loss by $1/t$ so lightly masked and heavily masked examples carry equal training weight.
 
 ### From ELBO to $1/t$-weighted cross-entropy
 
@@ -138,7 +165,7 @@ In continuous-time masked diffusion (Sahoo et al., 2024; Nie et al., 2025), the 
 
 $$-\log p_\theta(x_0) \le \mathcal{L}_{\text{ELBO}}(\theta) = \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{\alpha'(t)}{1 - \alpha(t)} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
-With the linear schedule $\alpha(t) = 1 - t$, the derivative is $\alpha'(t) = -1$ and $1 - \alpha(t) = t$. The factor in front of the sum simplifies to $\frac{1}{t}$:
+Here, $\mathcal{U}(0, 1)$ means picking $t$ uniformly at random between 0 and 1, while the indicator $\mathbf{1}[x_t^{(i)} = \text{[MASK]}]$ equals 1 if slot $i$ is `[MASK]` and 0 otherwise. With the linear schedule $\alpha(t) = 1 - t$, the derivative is $\alpha'(t) = -1$ and $1 - \alpha(t) = t$. The factor in front of the sum simplifies to $\frac{1}{t}$:
 
 $$-\log p_\theta(x_0) \le \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{1}{t} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
@@ -161,7 +188,7 @@ Suppose on 1 training step we draw $t = 0.5$, giving weight $1 / t = 2$. With pr
 
 `x_t = ["Jakarta", "[MASK]", "ibu", "[MASK]", "negara", "[MASK]"]`
 
-The model reads `x_t` and predicts probabilities for the true word at each slot (Formula):
+The model reads `x_t` and predicts probabilities for the true word at each slot. The lower the probability assigned to the true word $p_\theta$, the larger the error penalty ($-\ln p_\theta$) in **nats**, the unit of information based on the natural logarithm $\ln$ (Formula):
 
 | Slot $i$ | True word $x_0^{(i)}$ | Input $x_t^{(i)}$ | In loss? | $p_\theta(x_0^{(i)} \mid x_t)$ | $-\ln p_\theta$ (nat) |
 |---:|---|---|---|---:|---:|
@@ -185,12 +212,14 @@ Compare that with another step where $t = 0.25$ and only 1 token is masked with 
 
 ## 5. Training Masked Diffusion vs BERT
 
+Masked Diffusion training resembles **BERT** (an older model that also predicts `[MASK]` words), except it trains across every mask rate from 0% to 100% so it can generate text from scratch.
+
 One Masked Diffusion training step needs just 5 simple steps:
 
-1. Sample 1 batch of clean sentences $x_0$ of shape $[B, L]$.
+1. Sample 1 batch of clean sentences $x_0$ of shape $[B, L]$ ($B$ sentences per batch, $L$ tokens per sentence).
 2. For each sentence $b \in \{1, \dots, B\}$, pick 1 evenly spaced random $t_b \sim \mathcal{U}(\epsilon, 1)$.
 3. Hide each word with probability $t_b$ (using mask $M \in \{0, 1\}^{B \times L}$ with $P(M_{b,i} = 1) = t_b$) to build input $x_t$ containing `[MASK]`.
-4. Run the two-way Transformer to produce prediction scores `logits` of shape $[B, L, V + 1]$.
+4. Run the two-way Transformer to produce prediction scores `logits` of shape $[B, L, V + 1]$ ($V + 1$ is the vocabulary size plus 1 special `[MASK]` token).
 5. Compute cross-entropy against $x_0$, zero out unmasked slots, multiply each row by $1/t_b$, and average over $B \times L$.
 
 At first glance, this looks like the older **BERT** model (*Masked Language Modeling* / MLM). The difference is that BERT cannot write text from scratch, while Masked Diffusion can:
@@ -210,7 +239,9 @@ A useful finding from MDLM and LLaDA is that you do not even need to feed the nu
 
 ## 6. Inference, remasking strategies, and Block Diffusion
 
-When generating text (inference), we start from a row of `[MASK]` tokens of length $L$ (leaving any prompt words visible). We choose a step count $S$ and walk backward from $t = 1$ to $t = 0$ in steps of $\Delta t = 1/S$.
+**Diffusion inference** generates new text by starting from a row of `[MASK]` blanks and revealing words gradually over $S$ rounds.
+
+We start from `[MASK]` tokens of length $L$ (leaving any prompt words visible), then walk backward from $t = 1$ to $t = 0$ in steps of $\Delta t = 1/S$.
 
 On each step from $t$ to $s = t - \Delta t$:
 
@@ -220,7 +251,9 @@ On each step from $t$ to $s = t - \Delta t$:
 
 ### Why is remasking needed?
 
-When many words are guessed at the same time in 1 round, two neighboring words can clash because neither saw the other's choice. **Remasking** filters out uncertain guesses so they can be revised in the next round:
+**Remasking** hides uncertain guesses back into `[MASK]` so the model can revise them in the next round.
+
+When many words are guessed at the same time in 1 round, two neighboring words can clash because neither saw the other's choice. There are 2 main strategies for choosing which words to lock in:
 
 - **Random remasking:** some guesses are hidden again at random with probability $s / t$. This is simple, but it often locks in uncertain words too early.
 - **Low-confidence remasking (used in LLaDA):** for each `[MASK]`, check how confident the model is via its probability score $c_i = p_\theta(\hat{x}_0^{(i)} \mid x_t)$. Lock in only the top $k$ highest-confidence words, and hide the rest again. Uncertain slots are predicted again once nearby words are visible (Literature).
@@ -236,15 +269,15 @@ Suppose the prompt `"Jakarta adalah"` is followed by 4 `[MASK]` slots ($L_{\text
 
 ### Speed vs quality trade-off and Block Diffusion
 
+**Block Diffusion (BD3-LM)** is a hybrid architecture that runs parallel diffusion inside short blocks while using a KV cache across blocks like GPT. It solves the 2 main limits of full diffusion: fixed output length $L$ and the lack of a KV cache.
+
 Using fewer steps $S$ (like 8 steps) makes generation very fast, but text quality drops because too many words are guessed blindly together. Using more steps $S$ (like 64 or 128 steps) makes text as smooth as AR, but shrinks the speed gain.
 
-Full diffusion also has 2 practical limits: output length $L$ must be fixed upfront, and the whole text is recomputed every step because there is **no KV cache**.
+**Block Diffusion** (Arriola et al., ICLR 2025) works in 3 steps (Literature):
 
-**Block Diffusion (BD3-LM, Arriola et al., ICLR 2025)** combines the best of AR and diffusion (Literature):
-
-1. Split the text into fixed-size blocks, such as $L' = 32$ tokens per block.
-2. **Across blocks**, move left to right like AR. Finished blocks go into a **KV cache**, and generation can stop anytime once the end token `<eot>` appears.
-3. **Inside 1 block**, fill all tokens in parallel using two-way Masked Diffusion.
+1. Split the sequence into fixed-size blocks, such as $L' = 32$ tokens per block.
+2. **Inside 1 block**, fill all tokens in parallel using two-way Masked Diffusion.
+3. **Across blocks**, save completed blocks in a **KV cache** and move left to right until the end token `<eot>` appears.
 
 When $L' = 1$, Block Diffusion is identical to regular GPT. When $L' = L$, it is identical to full Masked Diffusion.
 

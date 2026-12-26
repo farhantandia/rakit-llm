@@ -39,7 +39,9 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Human ratings and inter-rater agreement
 
-Grading an AI answer is much harder than grading a multiple-choice quiz. If you ask an AI to summarize a news article, many different summaries can all be right. Their tone, length, and sentence order may all differ. Because there is no 1 exact answer key, human grading remains the gold standard for free-form text (Literature).
+Human rating is the practice of having people directly grade AI answers. It is used when a single prompt has many valid ways to answer.
+
+Grading an AI answer is much harder than grading a multiple-choice quiz. If you ask an AI to summarize a news article, tone, length, and sentence order can all differ. Because there is no 1 exact answer key, human grading remains the gold standard for free-form text (Literature).
 
 Human graders usually do 1 of 2 tasks:
 
@@ -50,9 +52,15 @@ There are 3 hurdles: human grading is expensive, slow, and subjective. Two peopl
 
 ### Why raw agreement percent can mislead
 
-Counting what percent of items 2 graders label the same (called $p_o$) often looks higher than it should. Imagine 90% of answers are already good. Even if 2 graders guess "Good" randomly 90% of the time, they will still match by chance on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
+**Cohen's kappa** ($\kappa$) is a score that measures how well 2 graders agree after removing agreement caused by chance. It prevents us from being misled by a high raw match rate when graders are merely guessing.
 
-To fix that, we use **Cohen's kappa** ($\kappa$). The idea is simple: measure how often 2 graders agree ($p_o$), then subtract the part that happened by chance ($p_e$) (Formula, Cohen 1960):
+Imagine 90% of answers are already good. Even if 2 graders guess "Good" randomly 90% of the time, they will still match by chance on $0.9 \times 0.9 + 0.1 \times 0.1 = 82\%$ of items (Formula).
+
+Cohen's kappa works in 3 simple steps:
+
+1. Measure how often 2 graders assign the same label (called $p_o$).
+2. Estimate how often they would match by chance based on each grader's own habits (called $p_e$).
+3. Subtract chance agreement from observed agreement, then divide by the remaining room above chance (Formula, Cohen 1960):
 
 $$\kappa = \frac{p_o - p_e}{1 - p_e}$$
 
@@ -102,17 +110,23 @@ At first glance they agreed on 80% of items ($p_o = 0.8000$). After adjusting fo
 
 ## 2. Rule-based and automatic metrics
 
-Not every task needs a human judge. When a task has a clear right answer, like runnable code or math problems, a computer can grade it directly. This is much faster, cheaper, and gives the exact same result every run.
+Rule-based metrics grade AI answers using deterministic programs or formulas instead of human judges. They work best when a task has an objective right answer, such as runnable code or math problems.
+
+Because a computer grades them directly, the process is far faster, cheaper, and gives the exact same result on every run.
 
 ### a. `pass@k` for grading code
 
-When writing code, an AI can try several times with slight randomness. The `pass@k` metric answers a simple question: if the AI gets $k$ tries, what is the chance that **at least 1** solution passes every unit test?
+**`pass@k`** measures the probability that at least 1 out of $k$ AI-written code solutions passes every unit test. It matters because models can generate multiple slightly different attempts for the same coding prompt.
 
-If we only generate $k$ answers and check whether one passes, the score fluctuates with random sampling. A steadier way is to generate $n$ answers ($n \ge k$), count how many pass ($c$), and use the unbiased formula from the Codex paper (Formula, Chen et al. 2021):
+If we only generate $k$ answers and check whether one passes, the score fluctuates with random sampling. The steadier method from the Codex paper uses 3 steps:
+
+1. Ask the AI to generate $n$ candidate solutions for 1 problem (with $n \ge k$, such as $n = 10$).
+2. Run all $n$ solutions through unit tests, then count how many pass ($c$) and how many fail ($n - c$).
+3. Compute the probability that all $k$ chosen solutions fail, then subtract from $1$ to get the probability that at least 1 succeeds (Formula, Chen et al. 2021):
 
 $$\text{pass@}k = \mathbb{E}_{\text{problem}} \left[ 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}} \right]$$
 
-The logic is easy to follow. The fraction $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ is the chance that all $k$ answers we pick turn out wrong. Subtracting that from $1$ gives the chance that at least 1 answer works. If the number of failed answers ($n - c$) is smaller than $k$, it is impossible for all $k$ to fail, so $\text{pass@}k = 1$.
+Here, the combination symbol $\binom{n}{k}$ means the number of ways to pick $k$ solutions out of $n$ choices. If the number of failed answers ($n - c$) is smaller than $k$, it is impossible for all $k$ to fail, so $\text{pass@}k = 1$.
 
 ### Worked example: `pass@k` when $n = 10, c = 3$
 
@@ -134,7 +148,15 @@ Watch that jump: success climbs from 30.0% to 91.7% once the system gets 5 tries
 
 ### b. Measuring word overlap: BLEU, ROUGE, and METEOR
 
-For translation and summaries, classic NLP used a quick shortcut: count how many words (*n-grams*, meaning 1 word or short word sequences) match a reference text (Literature).
+**BLEU**, **ROUGE**, and **METEOR** are automatic formulas that grade translations or summaries by counting how many words match a reference text.
+
+You can see how they differ in 3 simple steps on `"pembangkit listrik tenaga uap memakai batubara"` (reference) vs `"pembangkit listrik tenaga uap bersih"` (AI answer):
+
+1. **BLEU** checks what share of the AI's words appear in the reference (**precision**), then penalizes answers that are too short.
+2. **ROUGE** checks what share of the reference words appear in the AI's summary (**recall**).
+3. **METEOR** combines both while weighting recall higher, handling synonyms, and penalizing fragmented word order.
+
+In the table below, an **n-gram** means a sequence of $n$ consecutive words, such as 1 word for a 1-gram or 2 consecutive words for a 2-gram. Here is how the three classic NLP metrics compare (Literature):
 
 | Metric | Main focus | Core formula | Strengths | Weaknesses |
 |---|---|---|---|---|
@@ -180,18 +202,21 @@ $$\text{METEOR} = 0.6780 \times (1 - 0.0078) = 0.6727$$
 
 ## 3. LLM-as-a-Judge
 
-Many AI tasks sit in the middle. They are too open-ended for word counting like ROUGE, yet too costly for humans to read every day. The common solution today is **LLM-as-a-Judge**: asking a stronger AI model to act as an automated grader (Literature, Zheng et al. 2023).
+**LLM-as-a-Judge** uses a stronger AI model as an automated grader to evaluate another AI's answers. It fills the gap for open-ended tasks that are too flexible for word counting like ROUGE, yet too expensive for daily human grading (Literature, Zheng et al. 2023).
 
 ### a. Two grading styles: Pointwise vs Pairwise
 
-2 grading setups are most common:
+When building an AI judge, there are 2 main grading formats: scoring a single answer (*pointwise*) or comparing 2 answers side by side (*pairwise*).
 
-- **Pointwise (one answer at a time):** the AI judge reads 1 prompt and 1 answer, then gives a score (like 1–5 or Pass/Fail). Cost grows cleanly as $O(M)$ for $M$ models. The downside is drifting standards: a 4 on a hard prompt rarely equals a 4 on an easy prompt.
-- **Pairwise (comparing 2 answers):** the AI judge reads 1 prompt plus 2 answers (A and B), then picks a winner (A, B, or Tie). This is steadier and tracks human taste better, especially when quality is close. If you have a reference answer, you can include it (*reference-guided*) so the judge does not fall for made-up facts.
+Suppose we want to grade news summaries written by 2 models:
+
+1. In **Pointwise (one answer at a time)**, the AI judge reads 1 prompt and 1 answer, then assigns an absolute score (like 1–5 or Pass/Fail). Cost grows cleanly as $O(M)$ for $M$ models, but score standards often drift between easy and hard prompts.
+2. In **Pairwise (comparing 2 answers)**, the AI judge reads 1 prompt plus 2 answers (A and B), then picks a winner (A, B, or Tie). This is steadier and tracks human preference better, especially when quality differences are small.
+3. If a reference answer is available, both modes can include it (*reference-guided*) so the judge is not misled by factual errors.
 
 ### b. Tuning the AI judge (*prompt hillclimbing*) and JSON format
 
-An AI judge rarely works well on the first draft. You refine its instructions step by step using human-labeled examples. This loop is called **prompt hillclimbing**:
+**Prompt hillclimbing** is the iterative process of refining an AI judge's instructions so its decisions match human graders more closely. **Structured outputs** force the judge to reply in strict JSON format so scripts can parse scores reliably.
 
 ```mermaid
 flowchart LR
@@ -223,7 +248,15 @@ So evaluation scripts can read judge scores without breaking, force the judge to
 
 ### c. Three main AI judge biases and how to stop them
 
-AI judges have blind spots. Zheng et al. (2023) highlight 3 unfair habits (biases) that can distort results if left unchecked (Literature):
+**Judge bias** is an unfair habit in an AI judge that pulls scores away from true answer quality.
+
+As a concrete example, here is how **position bias** happens and gets caught in 3 steps:
+
+1. We show Model A's answer first and Model B's answer second (`(A, B)`), and the judge picks A.
+2. We swap the order to `(B, A)` with the exact same text, and the judge suddenly flips to B.
+3. Because the winner changed purely from display order, neither model earns a win and the pair must be marked as a **Tie**.
+
+Zheng et al. (2023) summarize 3 systematic biases in AI judges and how to mitigate them (Literature):
 
 | Bias type | What goes wrong | How to prevent it |
 |---|---|---|
@@ -248,9 +281,15 @@ That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positi
 
 ## 4. Agent evaluation
 
-In an **agent** system, the job does not end after 1 reply. The agent reads a goal, plans steps, calls tools (like a calculator or search engine), reads the results, and fixes errors along the way. Normal single-turn grading misses everything that breaks in the middle.
+**Agent evaluation** measures how well an AI handles multi-step tasks using external tools like search engines or calculators. Single-turn grading is not enough because failures often happen midway through the chain of actions.
 
-Agent evaluation therefore splits into 2 views:
+Imagine an agent is asked: *"What is the 11% tax on product X from the catalog?"* Its workflow runs through 3 steps:
+
+1. The agent calls a catalog search tool to look up product X's price.
+2. The agent calls a calculator tool to compute 11% of that price.
+3. The agent reads the calculator output and writes the final answer for the user.
+
+Because of this multi-step chain, agent evaluation splits into 2 views:
 
 1. **Outcome-based evaluation:** checks whether the real job actually succeeded. In coding benchmarks like SWE-bench, graders do not care how nice the explanation sounds; they check whether the code patch passes every unit test.
 2. **Trajectory-based evaluation:** checks the path the agent took from start to finish. Two agents can both get the right answer. Yet Agent 1 might finish in 2 tool calls and 1.8 seconds, while Agent 2 loops for 9 steps and burns 5× more tokens.
@@ -287,9 +326,13 @@ Public leaderboards help as a quick filter, but they hide 2 big traps:
 
 ### Pareto frontier: balancing quality, speed, and cost
 
-In real products, the best model is rarely the one with the single highest exam score. You always balance 3 things: **quality**, **speed**, and **cost**.
+The **Pareto frontier** is the boundary of best candidate models when balancing 2 competing goals at once, such as quality versus speed or cost. A model that no other option beats on both axes is **Pareto-optimal**, while one beaten on both axes is **dominated**.
 
-A model is **Pareto-optimal** if no other model is both smarter **and** faster (or cheaper) at the same time. The curve connecting all Pareto-optimal models is the **Pareto frontier**. Any model that is both worse and slower than another option is **dominated** and can usually be dropped right away.
+Selecting models with a Pareto frontier follows 3 steps:
+
+1. Measure quality (such as `val_loss`) and speed (`tok/s`) for every candidate on your own test set.
+2. Compare pairs of models: if Model C is both slower **and** less accurate than Model A, drop Model C as dominated.
+3. Keep only models that lead on at least one axis (for instance, A is fastest and B is most accurate), then choose based on your product budget and latency goals.
 
 ### Real example from Module 7 lab results
 

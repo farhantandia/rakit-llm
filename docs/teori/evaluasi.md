@@ -39,7 +39,9 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Penilaian manusia dan kesepakatan antar-penilai
 
-Menilai jawaban AI jauh lebih sulit daripada menilai soal pilihan ganda. Kalau kita meminta AI meringkas berita, ada banyak cara menulis yang sama-sama benar. Gaya bahasa, panjang kalimat, dan susunannya bisa berbeda semua. Karena tidak ada 1 kunci jawaban pasti, penilaian manusia masih menjadi standar terbaik untuk teks bebas (Literatur).
+Penilaian manusia adalah cara mengukur kualitas jawaban AI langsung melalui pembaca manusia. Metode ini dipakai ketika satu pertanyaan punya banyak jawaban yang sama-sama benar.
+
+Menilai jawaban AI jauh lebih sulit daripada menilai soal pilihan ganda. Jika kita meminta AI meringkas berita, gaya bahasa, panjang kalimat, dan susunannya bisa berbeda semua. Karena tidak ada 1 kunci jawaban pasti, penilaian manusia masih menjadi standar terbaik untuk teks bebas (Literatur).
 
 Biasanya, penilai manusia diminta melakukan 1 dari 2 hal ini:
 
@@ -50,9 +52,15 @@ Masalahnya ada 3: penilaian manusia mahal, lambat, dan subjektif. Dua orang bisa
 
 ### Kenapa persen sepakat biasa bisa menipu
 
-Menghitung berapa persen 2 penilai memberi label sama (disebut $p_o$) sering terlihat tinggi padahal menipu. Bayangkan 90% jawaban memang sudah bagus. Jika 2 penilai menebak secara acak dengan kecenderungan 90% memilih "Baik", mereka tetap akan sama secara kebetulan pada $0,9 \times 0,9 + 0,1 \times 0,1 = 82\%$ soal (Rumus).
+**Cohen's kappa** ($\kappa$) adalah skor untuk mengukur kesepakatan 2 penilai setelah membuang kecocokan yang terjadi secara kebetulan. Tujuannya agar kita tidak tertipu oleh angka persen sepakat yang tampak tinggi padahal penilainya hanya menebak.
 
-Untuk mengatasi itu, kita memakai **Cohen's kappa** ($\kappa$). Idenya sederhana: kita hitung seberapa sering 2 penilai setuju ($p_o$), lalu kurangi bagian yang terjadi karena kebetulan ($p_e$) (Rumus, Cohen 1960):
+Bayangkan 90% jawaban memang sudah bagus. Jika 2 penilai menebak secara acak dengan kecenderungan 90% memilih "Baik", mereka tetap akan sama secara kebetulan pada $0,9 \times 0,9 + 0,1 \times 0,1 = 82\%$ soal (Rumus).
+
+Cara kerja Cohen's kappa terdiri dari 3 langkah sederhana:
+
+1. Hitung seberapa sering 2 penilai memberi label yang sama (disebut $p_o$).
+2. Hitung seberapa sering mereka berpeluang sama secara kebetulan berdasarkan kebiasaan masing-masing penilai (disebut $p_e$).
+3. Kurangkan peluang kebetulan itu dari kesepakatan nyata, lalu bandingkan dengan ruang maksimal di atas kebetulan (Rumus, Cohen 1960):
 
 $$\kappa = \frac{p_o - p_e}{1 - p_e}$$
 
@@ -102,17 +110,23 @@ Sekilas mereka terlihat kompak di 80% soal ($p_o = 0,8000$). Namun setelah dikur
 
 ## 2. Metrik berbasis aturan dan otomatis
 
-Tidak semua soal butuh juri manusia. Jika soal punya jawaban pasti, seperti kode program yang bisa dijalankan atau soal matematika, komputer bisa menilainya sendiri. Cara ini jauh lebih cepat, murah, dan hasilnya selalu sama tiap kali dijalankan.
+Metrik berbasis aturan adalah cara menilai jawaban AI menggunakan program atau rumus pasti tanpa juri manusia. Metode ini cocok saat soal memiliki kebenaran objektif, seperti kode program yang bisa dijalankan atau soal matematika.
+
+Karena dinilai langsung oleh komputer, hasilnya jauh lebih cepat, murah, dan selalu konsisten setiap kali dijalankan.
 
 ### a. `pass@k` untuk menilai kode program
 
-Saat membuat kode, AI bisa diminta mencoba beberapa kali dengan sedikit variasi. Metrik `pass@k` menjawab pertanyaan sederhana: kalau AI diberi $k$ kali kesempatan menjawab, berapa peluang **minimal 1** kodenya lolos semua *unit test*?
+**`pass@k`** adalah metrik yang mengukur peluang minimal 1 dari $k$ kode buatan AI lolos seluruh *unit test*. Metrik ini penting karena saat menulis kode, AI bisa diminta mencoba beberapa kali dengan sedikit variasi.
 
-Jika kita hanya meminta AI menulis tepat $k$ kode lalu melihat ada yang benar atau tidak, hasilnya bisa naik-turun karena faktor acak. Agar lebih akurat, kita minta AI membuat $n$ kode (dengan $n \ge k$), hitung berapa yang benar ($c$), lalu pakai rumus tak-bias dari paper Codex (Rumus, Chen dkk. 2021):
+Jika kita hanya meminta AI menulis tepat $k$ kode lalu melihat ada yang benar atau tidak, hasilnya bisa naik-turun karena faktor acak. Cara yang lebih stabil dari paper Codex terdiri dari 3 langkah:
+
+1. Minta AI membuat $n$ kandidat kode untuk 1 soal (dengan $n \ge k$, misalnya $n = 10$).
+2. Jalankan seluruh $n$ kode lewat *unit test*, lalu hitung berapa kode yang lolos ($c$) dan berapa yang gagal ($n - c$).
+3. Hitung peluang mengambil $k$ kode yang semuanya gagal, lalu kurangkan dari $1$ agar didapat peluang minimal 1 kode berhasil (Rumus, Chen dkk. 2021):
 
 $$\text{pass@}k = \mathbb{E}_{\text{soal}} \left[ 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}} \right]$$
 
-Logikanya mudah dipahami. Pecahan $\frac{\binom{n-c}{k}}{\binom{n}{k}}$ adalah peluang semua $k$ kode yang kita pilih ternyata gagal semua. Jadi, $1$ dikurangi peluang gagal semua adalah peluang minimal 1 kode berhasil. Kalau jumlah kode gagal ($n - c$) lebih kecil dari $k$, mustahil semuanya gagal, maka $\text{pass@}k = 1$.
+Di sini, notasi kombinasi $\binom{n}{k}$ berarti banyaknya cara memilih $k$ kode dari $n$ pilihan. Jika jumlah kode gagal ($n - c$) lebih kecil dari $k$, mustahil semuanya gagal, maka $\text{pass@}k = 1$.
 
 ### Contoh hitungan: `pass@k` saat $n = 10, c = 3$
 
@@ -134,7 +148,15 @@ Lihat lompatannya: peluang sukses naik dari 30,0% menjadi 91,7% begitu sistem bo
 
 ### b. Mengukur kemiripan kata: BLEU, ROUGE, dan METEOR
 
-Untuk tugas terjemahan dan ringkasan, dunia NLP lama memakai cara cepat: menghitung berapa banyak kata (*n-gram*, yaitu potongan 1 kata atau beberapa kata berurutan) yang sama dengan teks kunci jawaban (Literatur).
+**BLEU**, **ROUGE**, dan **METEOR** adalah rumus otomatis yang menilai terjemahan atau ringkasan dengan menghitung jumlah kata yang cocok terhadap teks kunci jawaban.
+
+Cara kerjanya dapat dilihat dalam 3 langkah sederhana pada kalimat `"pembangkit listrik tenaga uap memakai batubara"` (kunci) vs `"pembangkit listrik tenaga uap bersih"` (jawaban AI):
+
+1. **BLEU** mengecek seberapa banyak kata buatan AI yang muncul di teks kunci (**presisi**), lalu memberi hukuman jika jawaban AI terlalu pendek.
+2. **ROUGE** mengecek seberapa banyak kata dari teks kunci yang berhasil masuk ke ringkasan AI (**recall**).
+3. **METEOR** menggabungkan keduanya sambil memberi bobot lebih besar ke kelengkapan isi, mengenali sinonim, dan menghukum jika urutan katanya terpecah.
+
+Di tabel berikut, **n-gram** berarti potongan berurutan sebanyak $n$ kata, misalnya 1 kata untuk 1-gram atau 2 kata berurutan untuk 2-gram. Ringkasan perbandingan ketiganya dari literatur NLP klasik (Literatur):
 
 | Metrik | Fokus utama | Rumus inti | Kelebihan | Kekurangan |
 |---|---|---|---|---|
@@ -180,18 +202,21 @@ $$\text{METEOR} = 0,6780 \times (1 - 0,0078) = 0,6727$$
 
 ## 3. LLM-as-a-Judge
 
-Banyak tugas AI berada di tengah-tengah. Terlalu bebas untuk dinilai dengan hitung kata seperti ROUGE, tapi terlalu mahal kalau harus dibaca manusia setiap hari. Solusi yang banyak dipakai saat ini adalah **LLM-as-a-Judge**: menyuruh model AI yang lebih pintar menjadi juri otomatis (Literatur, Zheng dkk. 2023).
+**LLM-as-a-Judge** adalah metode memakai model AI yang lebih kuat sebagai juri otomatis untuk menilai jawaban AI lain. Metode ini menjembatani tugas teks bebas yang terlalu kompleks untuk hitung kata seperti ROUGE, tetapi terlalu mahal jika harus dibaca manusia setiap hari (Literatur, Zheng dkk. 2023).
 
 ### a. Dua cara menilai: Pointwise vs Pairwise
 
-Ada 2 gaya menilai yang umum dipakai:
+Saat merancang juri AI, ada 2 format penilaian utama: memberi skor tunggal (*pointwise*) atau membandingkan 2 jawaban sekaligus (*pairwise*).
 
-- **Pointwise (nilai satu per satu):** juri AI membaca 1 soal dan 1 jawaban, lalu memberi skor (misalnya 1–5 atau Lulus/Gagal). Biayanya hemat, tumbuh lurus $O(M)$ sesuai jumlah model $M$. Kekurangannya, standar skor sering goyang: nilai 4 di soal susah belum tentu sama bagusnya dengan nilai 4 di soal mudah.
-- **Pairwise (membandingkan 2 jawaban):** juri AI membaca 1 soal beserta 2 jawaban (A dan B), lalu memilih pemenangnya (A, B, atau Seri). Cara ini lebih stabil dan lebih selaras dengan penilaian manusia, terutama saat selisih kualitasnya tipis. Jika tersedia kunci jawaban, keduanya bisa dilengkapi kunci jawaban tersebut (*reference-guided*) agar juri tidak tertipu kesalahan fakta.
+Misalkan kita ingin menilai ringkasan berita buatan 2 model:
+
+1. Pada **Pointwise (nilai satu per satu)**, juri AI membaca 1 soal dan 1 jawaban, lalu memberi skor absolut (misalnya 1–5 atau Lulus/Gagal). Biayanya hemat, tumbuh lurus $O(M)$ sesuai jumlah model $M$, tetapi standar skornya sering bergeser antara soal mudah dan soal sulit.
+2. Pada **Pairwise (membandingkan 2 jawaban)**, juri AI membaca 1 soal beserta 2 jawaban (A dan B), lalu memilih pemenangnya (A, B, atau Seri). Cara ini lebih stabil dan lebih selaras dengan penilaian manusia, terutama saat selisih kualitasnya tipis.
+3. Jika tersedia kunci jawaban, kedua mode bisa dilengkapi kunci jawaban tersebut (*reference-guided*) agar juri tidak tertipu kesalahan fakta.
 
 ### b. Menyetel juri AI (*prompt hillclimbing*) dan format JSON
 
-Juri AI jarang langsung akurat di percobaan pertama. Kita perlu menyempurnakan instruksinya secara bertahap menggunakan data contoh dari manusia. Proses berulang ini disebut **prompt hillclimbing**:
+**Prompt hillclimbing** adalah proses memperbaiki instruksi juri AI secara bertahap agar keputusannya makin cocok dengan penilai manusia. Sementara **structured outputs** adalah cara memaksa juri menjawab dalam format JSON baku agar langsung bisa dibaca program.
 
 ```mermaid
 flowchart LR
@@ -223,7 +248,15 @@ Agar hasil juri bisa langsung dibaca oleh program komputer tanpa eror, paksa jur
 
 ### c. Tiga bias utama juri AI dan cara mencegahnya
 
-Juri AI punya kelemahan. Penelitian Zheng dkk. (2023) menemukan 3 kebiasaan tidak adil (bias) yang bisa merusak hasil tes jika tidak dicegah (Literatur):
+**Bias penilai** adalah kecenderungan tidak adil pada juri AI yang membuat skor melenceng dari kualitas sebenarnya.
+
+Sebagai contoh konkret, begini cara **position bias** (bias urutan) terjadi dan dideteksi dalam 3 langkah:
+
+1. Kita tampilkan jawaban Model A di urutan pertama dan Model B di urutan kedua (`(A, B)`), lalu juri memilih A.
+2. Kita tukar urutannya menjadi `(B, A)` dengan isi jawaban yang persis sama, lalu juri tiba-tiba berbalik memilih B.
+3. Karena pemenangnya berubah hanya akibat urutan tampil, pasangan itu tidak boleh dihitung menang bagi siapa pun dan wajib dicatat sebagai **Seri**.
+
+Penelitian Zheng dkk. (2023) merangkum 3 bias sistematis utama pada juri AI beserta pencegahannya (Literatur):
 
 | Jenis bias | Masalah yang terjadi | Cara mencegahnya |
 |---|---|---|
@@ -248,9 +281,15 @@ Dari sini, **flip rate** (tingkat berubah pikiran) adalah $6 / 20 = 30\%$ (Rumus
 
 ## 4. Evaluasi agent
 
-Pada sistem **agent** (agen AI), tugasnya tidak selesai dalam 1 kali jawab. Agen membaca tujuan, menyusun rencana, memakai alat (*tool*) seperti kalkulator atau mesin pencari, membaca hasilnya, lalu memperbaiki kesalahan bila ada. Evaluasi tanya-jawab biasa tidak bisa menangkap kesalahan di tengah jalan.
+**Evaluasi agent** adalah cara menguji AI yang bekerja dalam beberapa langkah dan memakai alat bantu seperti mesin pencari atau kalkulator. Evaluasi tanya-jawab biasa tidak cukup karena kesalahan sering terjadi di tengah rangkaian langkah.
 
-Karena itu, menilai agen dibagi menjadi 2 sudut pandang:
+Bayangkan agen diminta menjawab: *"Berapa pajak 11% dari harga produk X di katalog?"* Alur kerjanya melewati 3 langkah:
+
+1. Agen memanggil alat pencari katalog untuk menemukan harga produk X.
+2. Agen memanggil alat kalkulator untuk menghitung 11% dari harga tersebut.
+3. Agen membaca hasil kalkulator, lalu menulis jawaban akhir untuk pengguna.
+
+Karena ada rangkaian langkah seperti ini, menilai agen dibagi menjadi 2 sudut pandang:
 
 1. **Menilai hasil akhir (*outcome-based*):** mengecek apakah tugasnya benar-benar tuntas di dunia nyata. Pada agen coding seperti SWE-bench, yang dinilai bukan indahnya penjelasan agen, melainkan apakah kode perbaikannya lolos semua *unit test*.
 2. **Menilai jejak langkah (*trajectory-based*):** mengecek cara agen bekerja dari awal sampai akhir. Dua agen bisa sama-sama menjawab benar. Namun, Agen 1 hanya butuh 2 kali panggil alat dalam 1,8 detik, sedangkan Agen 2 mengulang langkah hingga 9 tahap dan menghabiskan 5× lebih banyak token.
@@ -287,9 +326,13 @@ Agen Reflektif memang menuntaskan 15 tugas lebih banyak. Namun, biaya nyata untu
 
 ### Pareto frontier: menyeimbangkan kualitas, kecepatan, dan biaya
 
-Di dunia nyata, model terbaik bukan selalu yang skor ujiannya paling tinggi. Kita selalu menimbang 3 hal: **kualitas**, **kecepatan**, dan **biaya**.
+**Pareto frontier** adalah garis batas yang berisi kumpulan model terbaik ketika kita menimbang 2 tujuan sekaligus, misalnya kualitas melawan kecepatan atau biaya. Model yang tidak terkalahkan oleh model lain di kedua sumbu disebut **Pareto-optimal**, sedangkan yang kalah di keduanya disebut **terdominasi** (*dominated*).
 
-Sebuah model disebut **Pareto-optimal** jika tidak ada model lain yang sekaligus lebih pintar **dan** lebih cepat (atau lebih murah). Deretan model Pareto-optimal ini membentuk garis batas bernama **Pareto frontier**. Sebaliknya, model yang kalah pintar sekaligus kalah cepat dari model lain disebut **terdominasi** (*dominated*) dan biasanya langsung dicoret.
+Cara memilih model dengan *Pareto frontier* dapat diikuti dalam 3 langkah:
+
+1. Ukur kualitas (misalnya `val_loss`) dan kecepatan (`tok/s`) setiap model pada soal tes milik sendiri.
+2. Bandingkan tiap pasang model: jika Model C lebih lambat **dan** lebih tidak akurat dibanding Model A, coret Model C karena terdominasi.
+3. Sisakan hanya model yang unggul di salah satu sisi (misalnya A paling cepat, B paling akurat), lalu pilih sesuai kebutuhan produk dan anggaran.
 
 ### Contoh nyata dari hasil lab Modul 7
 

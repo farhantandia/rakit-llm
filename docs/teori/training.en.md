@@ -36,11 +36,13 @@ The table below summarizes the key terms used on this page.
 
 ## 1. The big picture: seven stages of LLM training
 
-In earlier NLP, every language task needed its own model. Teams built one model for spam, another for sentiment, and another for translation. Each was trained from scratch, which was costly and wasted shared knowledge.
+**Staged training** builds an LLM step by step, moving from raw text reading to assistant behaviour. It saves cost because one shared base model can be reused across many tasks (*transfer learning*).
 
-Modern LLMs rely on *transfer learning*, carrying knowledge from one training run to many tasks. Think of a person who learns to read and write once in school. Once they can read, they only need brief training for a specific job.
+In earlier NLP, every language task needed its own model: one for spam, one for sentiment, and one for translation. Today, the lifecycle splits into two broad phases across 3 main steps:
 
-This process splits into two broad phases. First is **pre-training**, where the model learns language patterns from massive text corpora. Second is **post-training**, where its behaviour is shaped using far less but much cleaner data.
+1. **Learn general language (pre-training):** the model reads trillions of tokens from web pages, code, and books to learn grammar and world knowledge.
+2. **Strengthen domain skills and long context (mid-training & long-context):** the model reads high-value code, math, and full documents so it can handle long inputs.
+3. **Shape assistant behaviour (post-training):** the model learns to answer instructions, match human preferences, and reason step by step.
 
 ```mermaid
 flowchart LR
@@ -50,10 +52,10 @@ flowchart LR
 | Stage | Goal | Data type | Data scale (Literature) | Objective |
 |---|---|---|---|---|
 | 1. Pre-training | Learn language and code patterns | Web, code, books, papers | Trillions to tens of trillions of tokens | Next-token prediction, all tokens |
-| 2. Mid-training | Sharpen target capabilities | High-quality code, math, reasoning | Hundreds of billions to ±1 trillion tokens | Next-token prediction |
+| 2. Mid-training | Strengthen target domain skills | High-quality code, math, reasoning | Hundreds of billions to ±1 trillion tokens | Next-token prediction |
 | 3. Long-context | Use distant information | Full long documents and synthetic data | Hundreds of billions of tokens | Next-token prediction + RoPE scaling |
 | 4. SFT | Act like an assistant | Instruction and answer pairs | Hundreds to millions of examples | Next-token prediction, answer tokens only |
-| 5. Preference tuning | Align with human preferences | Winning vs losing answer pairs | Tens to hundreds of thousands of pairs | Reward model + RL, or DPO |
+| 5. Preference tuning | Align with human preferences | Preferred vs less-preferred answer pairs | Tens to hundreds of thousands of pairs | Reward model + RL, or DPO |
 | 6. RL reasoning | Solve problems step by step | Problems with verifiable answers | Tens of thousands of verified problems | Automated rule rewards (e.g. GRPO) |
 | 7. On-policy distillation | Transfer teacher skill, prevent forgetting | Model's own rollouts | Diverse cross-domain prompts | Per-token teacher-student probability gap |
 
@@ -61,47 +63,58 @@ The last two stages (RL reasoning and on-policy distillation) are covered in det
 
 ## 2. Pre-training: teacher forcing, cross-entropy, and BPB
 
-During pre-training, the model has just one job: read a piece of text and guess the next token. This simple task repeats at every position across trillions of tokens.
+**Pre-training** is the first training phase where the model performs one task: read a prefix of text and predict the next token. Repeating this task at every position across trillions of tokens teaches the model language patterns.
 
 ### Teacher forcing and exposure bias
 
-Picture a tutor who corrects every wrong word right away before the student reads the next one. In pre-training, this method is called **teacher forcing**. The input for the next position always comes from the true text, never from the model's own previous guess.
+**Teacher forcing** is a training method where the input for the next position always comes from the true text, not from the model's previous guess. This lets GPUs train every position in parallel, making training far faster.
 
-The payoff is huge. Because the entire true text is already known, the GPU computes guesses for all positions at once in one big step. The causal mask ([Module 2A](../lab/modul2a.md)) keeps each position looking only to its left so it cannot cheat.
+Take a 5-word sentence: *"Indonesia's capital city is Jakarta"*. Here is how training runs step by step:
 
-The catch appears when real users talk to the model (*inference*). In live use, there is no answer key. Every word the model guesses becomes the input for the next word.
+1. At position 1, the model reads *"Indonesia's"* and tries to guess *"capital"*.
+2. At position 2, even if its previous guess was wrong, the model still receives the true text *"Indonesia's capital"* to guess *"city"*.
+3. At positions 3 and 4, the same pattern holds: *"Indonesia's capital city"* predicts *"is"*, and *"Indonesia's capital city is"* predicts *"Jakarta"*.
+4. Because the entire true sentence is known upfront, the GPU computes all four positions at once in one pass, while the *causal mask* ([Module 2A](../lab/modul2a.md)) keeps each position looking only to its left.
 
-If the model slips on one word, that mistake can snowball into the rest of the sentence. This mismatch between training and live use is called *exposure bias*. It only gets fixed in stages 5 through 7 by *on-policy* methods.
+The catch appears during live use (*inference*). When answering a user, there is no ground-truth text. Every word the model predicts becomes the input for the next word.
+
+If the model slips on one word, errors can snowball into the rest of the sentence. This mismatch between training and live use is called **exposure bias**. It is addressed later in stages 5 through 7 by *on-policy* methods (learning directly from answers the model generates itself).
 
 ### Cross-entropy loss and bits-per-byte (BPB)
 
-How do we measure how good the model's guesses are? The goal is simple: we want the model to put the highest possible probability on the right word.
+**Cross-entropy loss** measures how far the model's guesses are from the true words. **Bits-per-byte (BPB)** normalizes that loss so models with different tokenizers can be compared fairly.
 
-The probability of a sentence is the product of each word's probability. Multiplying many numbers below 1 quickly shrinks toward zero and breaks floating-point precision. So we take logarithms to turn multiplication into addition.
+Here is how predicted probabilities become a loss score in 4 steps:
 
-Next, we multiply by minus 1 so a smaller number means a better score. Finally, we divide by the token count \(T\) so longer texts do not look worse just for being long:
+1. The model assigns a probability to the true word at each position, such as 0.5 or 0.9.
+2. Sentence probability is the product of each word's probability. To prevent numbers from shrinking to zero and breaking floating-point precision, we take logs to turn products into sums.
+3. We multiply by minus 1 so smaller numbers mean better guesses.
+4. We divide by the token count \(T\) so longer texts do not automatically look worse.
 
 $$L_\text{CE}(\theta) = -\frac{1}{T} \sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t})$$
 
-Worked example (Formula): if the model gives probability 0.5 to the true token, the loss is \(-\ln(0.5) = 0.69\). When the model grows more confident at 0.9, the loss drops to 0.11.
+Worked example (Formula): if the model gives probability 0.5 to the true token, its loss is \(-\ln(0.5) = 0.69\). When probability rises to 0.9, loss drops to 0.11. This connects directly to *perplexity* (\(\text{perplexity} = e^{L_\text{CE}}\)): a loss of 2.0 means a perplexity around 7.4, meaning the model is effectively torn among roughly ±7 word choices at each step.
 
-This loss also maps straight to *perplexity*, defined as \(\text{perplexity} = e^{L_\text{CE}}\). A loss of 2.0 means a perplexity around 7.4. That means the model is effectively torn among roughly ±7 word choices at each step.
-
-However, per-token loss has a trap. Its value depends heavily on how text is split (the tokenizer). A word-level tokenizer produces fewer pieces than a character-level one, so each piece is harder to guess and its loss looks higher.
-
-To compare different tokenizers fairly, we use **bits-per-byte (BPB)**. We divide total loss by the raw UTF-8 byte count (\(B\)) and convert the units into bits:
+However, per-token loss depends on the tokenizer. A word-level tokenizer produces fewer pieces than a character-level one, so each piece is harder to guess and its loss looks higher. To compare fairly, we divide total loss by the raw UTF-8 byte count (\(B\)) and convert to bits:
 
 $$\text{BPB} = L_\text{CE} \times \frac{1}{\ln 2} \times \frac{T}{B}$$
 
-Worked example (Formula): a 1,000-byte text is split into 250 tokens with loss 5.10. Its BPB is \(5.10 \times 1.443 \times 0.25 = 1.84\) bits per byte. This is the core metric used across all Lab pages ([Module 1](../lab/modul1.md) through [Module 7](../lab/modul7.md)).
+Worked example (Formula): a 1,000-byte text split into 250 tokens with loss 5.10 gives \(\text{BPB} = 5.10 \times 1.443 \times 0.25 = 1.84\) bits per byte. This is the core metric used across all Lab pages ([Module 1](../lab/modul1.md) through [Module 7](../lab/modul7.md)).
 
 ## 3. Data mixture, document packing, and model collapse
 
-A bigger model is not automatically smarter. At scale, data choice and filtering often matter more than tweaking architecture details.
+**Data curation** is the process of selecting, filtering, and arranging text before training. At scale, data quality and composition often matter more than tweaking architecture details.
 
 ### Data mixture and repetition limits
 
-Modern pre-training corpora usually blend three main sources (Literature, CME295 Lecture 3):
+**Data mixture** is the ratio of text sources (web, code, and books/science) inside a pre-training dataset. The right blend balances language fluency, reasoning, and coding ability.
+
+Here is the step-by-step workflow for building a measured mixture:
+
+1. Collect raw text from three main sources: web archives (Common Crawl), code repositories (GitHub), and reasoning texts (books, scientific papers).
+2. Remove low-quality text with simple rules and quality *classifiers*; on web crawls, often only ±1% of raw data survives (Literature, CME295 Lecture 3).
+3. Test several blend ratios on small models with an identical recipe and measure their scores. The **DataComp-LM** framework uses this approach across 53 evaluation tasks (Literature, Li et al. 2024).
+4. Once the best ratio is found, scale it up to the full model.
 
 | Source | Main contents | Curation approach |
 |---|---|---|
@@ -109,13 +122,16 @@ Modern pre-training corpora usually blend three main sources (Literature, CME295
 | Code | Public repositories such as GitHub | Rare programming languages get extra care; code builds logical thinking and agent skills |
 | Reasoning | Books, scientific papers, math and science forums | Clean texts with long logical chains are prioritized |
 
-How do teams know which data blend works best? The **DataComp-LM** framework keeps the exact same model recipe and swaps only the dataset. It then scores the result on 53 evaluation tasks (Literature, Li et al. 2024). In practice, teams train many small models on different ratios before scaling up the winner.
-
-What if data is scarce? Muennighoff et al. (2023) found that repeating data up to ±4 epochs still improves model quality (Literature). On massive corpora, general text is usually seen about 1 time. High-scoring slices picked by classifiers can be repeated more often.
+When data is scarce, Muennighoff et al. (2023) found that repeating data up to ±4 epochs (1 epoch means 1 full pass through the dataset) still improves quality (Literature). On large corpora, general text is usually seen about 1 time, while top-scoring slices can be repeated more often.
 
 ### Document packing
 
-Models take fixed-length input blocks, such as 4,096 tokens. Yet documents come in all lengths. There are two ways to pack documents into those blocks:
+**Document packing** arranges documents of varying lengths into fixed-size input blocks, such as 512 or 4,096 tokens. The goal is to avoid wasting GPU compute on empty filler (*padding*).
+
+Suppose we have 3 articles of lengths 300, 400, and 200 tokens that must fit into 512-token blocks:
+
+1. **Chunk-and-concatenate (pre-training):** join all three articles into 900 tokens, then slice at position 512. Block one holds all of Article 1 plus the first 212 tokens of Article 2; the rest of Article 2 continues in the next block alongside Article 3. Blocks stay 100% full with zero padding, even though Article 2 gets split mid-way.
+2. **Best-fit packing (mid-training):** pair Article 1 (300 tokens) and Article 3 (200 tokens) into one block (500 tokens total, plus 12 tokens of padding). Article 2 (400 tokens) takes its own block. No document is cut mid-thought.
 
 ```mermaid
 flowchart TB
@@ -128,25 +144,27 @@ flowchart TB
   end
 ```
 
-In **pre-training**, documents are joined end-to-end and sliced to the exact context window (*chunk-and-concatenate*). Every slot stays 100% full with zero empty space (*padding*), even if a document gets cut in half.
-
-In **mid-training**, teams switch to **best-fit packing**. Whole documents are placed into slots where they fit, and any small leftover gap gets padded. That keeps long reasoning chains intact from start to finish.
-
 ### Model collapse
 
-Imagine photocopying a photocopy over and over. Soon the image blurs and fine details vanish. In LLMs, the same decay is called **model collapse**.
+**Model collapse** is the loss of language diversity and quality when new models are trained repeatedly on text generated by older models. As an analogy, photocopying a photocopy over and over erases fine details.
 
-It happens when new models are trained repeatedly on text written by older models. Rare real-world cases disappear first. Over time, the model's vocabulary narrows and keeps repeating the same tired phrases.
+Here is how the decay unfolds step by step:
 
-Three things drive it: finite samples always miss rare cases, models always have small flaws, and quirks from the source model get copied forward. To prevent it, teams apply strict filtering, group documents by quality score (*quality bucketing*), and always mix in human-written text.
+1. **Generation 0:** human datasets cover both common topics and rare edge cases (*long tail*).
+2. **Generation 1:** a model trained on a finite sample under-represents rare cases and introduces its own stylistic quirks.
+3. **Generation 2 and beyond:** when Generation 1 outputs become training data for the next model, rare cases vanish completely and phrasing collapses into repetition.
+
+Countermeasures include layered filtering, *quality bucketing* (grouping documents by quality score and controlling each bucket's share), and always mixing in human-written text.
 
 ## 4. Mid-training, long-context, and knowledge cutoff
 
+Once pre-training finishes, the model is fluent but not yet sharp on specialized domains and still has a short context window. This stage bridges raw language modelling and instruction tuning.
+
 ### Mid-training
 
-In mid-training, the model still predicts the next token at every position. The difference is that the share of high-quality data (code, math, and long reading) jumps sharply.
+**Mid-training** continues pre-training while sharply increasing the share of high-quality code, math, and long documents. Its goal is to strengthen specialized skills before shaping reply style in SFT.
 
-This stage differs from SFT, which comes next:
+The mechanics stay identical to pre-training (next-token prediction on every position); only the data blend shifts toward denser, cleaner material.
 
 | Aspect | Mid-training | SFT |
 |---|---|---|
@@ -156,39 +174,47 @@ This stage differs from SFT, which comes next:
 
 ### Long-context training
 
-Pre-training deliberately uses short contexts, such as 4,096 tokens. The reason is cost: attention grows quadratically as text gets longer ([Module 3](../lab/modul3.md)). Yet in real use, people often want to feed in an entire codebase or a whole book.
+**Long-context training** expands how much text the model can read at once, such as from 4,096 tokens to 128,000 tokens. Early pre-training stays short because attention cost grows quadratically with sequence length ([Module 3](../lab/modul3.md)).
 
-If a RoPE model suddenly sees text far longer than its training length, it encounters rotation angles it has never seen. Quality drops right away.
+Here is the step-by-step extension process:
 
-We already tested the fix in [Module 2B](../lab/modul2b.md): **YaRN** compresses RoPE rotation frequencies so long distances land inside familiar angles. Next, context length is raised step by step (*curriculum learning*), such as 4K to 32K and then 128K. Training uses naturally long documents (whole books or linked code threads) plus synthetic data that plants facts early to be recalled much later.
+1. Start from the short-context pre-trained model (such as 4K tokens).
+2. Adjust RoPE rotation frequencies using **YaRN** ([Module 2B](../lab/modul2b.md)) so long distances fall inside rotation angles the model already recognizes.
+3. Raise context length in stages (*curriculum learning*), such as 4K → 32K → 128K.
+4. Train on naturally long documents (whole books or linked code threads) plus synthetic data that plants facts early so the model practices recalling them much later.
 
 ### Knowledge cutoff
 
-Everything stored inside model weights stops at the final date of its training data. That boundary is called the **knowledge cutoff**.
+**Knowledge cutoff** is the final date of the data included during training. Events after that date do not exist inside the model's weights.
 
-On top of that, a model right out of pre-training and mid-training does not yet know how to answer questions. Asked *"Can I put my teddy bear in the washer?"*, it will not simply say yes or no. It will continue like an encyclopedia article: *"Teddy bears are often made of materials like polyester..."*.
+Moreover, a model right out of pre-training and mid-training does not yet act like an assistant. Given *"Can I put my teddy bear in the washer?"*, it tends to continue like an encyclopedia (*"Teddy bears are often made of materials like polyester..."*) rather than answering yes or no.
 
 ## 5. Supervised fine-tuning (SFT) and LoRA
 
-The **SFT** stage turns a base model into a helpful assistant. Its data consists of instruction \(x\) and good answer \(y\) pairs. The dataset is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
+**Supervised fine-tuning (SFT)** trains a base model on pairs of instructions and good answers so it behaves like an assistant. Dataset size is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
 
-Training still predicts the next token. However, there is one key rule: **loss is computed only on answer tokens**. The question part is ignored in the error calculation (*loss masking*).
+Here is how SFT works on one example with a 5-token question and a 4-token answer:
 
-Small example (Formula): suppose we have a 5-token question and a 4-token answer. Only the 4 answer tokens send updates to the weights. Those five question tokens act purely as context, because we want the model to learn answering, not repeating questions.
+1. Concatenate the prompt \(x\) and ideal answer \(y\) into one 9-token sequence.
+2. The model predicts the next token across all positions as usual.
+3. Apply **loss masking**: the 5 question tokens are ignored in the error calculation, and only the 4 answer tokens send weight updates.
+4. This teaches the model to write answers from instructions, not to rewrite user questions.
 
 $$L_\text{SFT}(\theta) = -\frac{1}{|y|} \sum_{t=1}^{|y|} \log p_\theta(y_t \mid x, y_{<t})$$
 
 ### LoRA and QLoRA
 
-Updating every weight in a multi-billion-parameter model takes huge GPU memory. It can also damage prior knowledge.
+**LoRA (Low-Rank Adaptation)** is a memory-saving fine-tuning method that freezes the model's original weights and trains only two small side matrices. It cuts GPU memory needs and protects prior knowledge.
 
-**LoRA (Low-Rank Adaptation)** takes a more efficient approach. The original weights \(W_0\) (size \(d \times k\)) stay completely frozen. Instead, we attach two thin matrices \(B\) (\(d \times r\)) and \(A\) (\(r \times k\)) with a very small width \(r\). As an analogy, instead of reprinting an entire book, we add revision notes only to the pages that need changes.
+Here is how it works in 3 steps:
+
+1. Freeze the original weight matrix \(W_0\) (size \(d \times k\)) so neither gradients nor *optimizer states* (extra bookkeeping arrays kept by the weight-update algorithm that consume large memory) need to be stored for it.
+2. Attach two thin matrices \(B\) (\(d \times r\)) and \(A\) (\(r \times k\)) with a very small width \(r\). As an analogy, instead of reprinting an entire book, we add revision notes only to the pages that need changes.
+3. At forward pass, add the output of the frozen weights and the two thin matrices together, scaled by \(\alpha / r\) (where \(\alpha\) controls adapter strength).
 
 $$W = W_0 + \frac{\alpha}{r} B A$$
 
-Trainable parameters drop from \(d \cdot k\) down to \(r \cdot (d + k)\).
-
-Worked example (Formula): one \(4,096 \times 4,096\) weight matrix holds 16,777,216 numbers. With \(r = 16\), LoRA trains only \(16 \times (4,096 + 4,096) = 131,072\) numbers, or just **0.78%**. In addition, one shared base model \(W_0\) can serve many tasks by swapping tiny \(B, A\) adapter files.
+Trainable parameters drop from \(d \cdot k\) to \(r \cdot (d + k)\). Worked example (Formula): one \(4,096 \times 4,096\) matrix holds 16,777,216 numbers. With \(r = 16\), LoRA trains only \(16 \times (4,096 + 4,096) = 131,072\) numbers, or **0.78%**. In addition, one shared base model \(W_0\) can serve many tasks by swapping tiny \(B, A\) adapter files.
 
 The original LoRA paper attached adapters only to attention layers. Recent work (*LoRA Without Regret*, Thinking Machines 2025) shows stronger results when LoRA is also placed on FFN layers, where most parameters live (Literature). If GPU memory is still tight, **QLoRA** shrinks \(W_0\) to 4-bit and trains LoRA on top.
 
@@ -199,9 +225,9 @@ The original LoRA paper attached adapters only to attention layers. Recent work 
 
 ## 6. Preference tuning: RLHF and DPO
 
-SFT has one big blind spot. It only shows examples of good replies, never examples of bad ones. As a result, an SFT model can reply politely while still giving unhelpful or evasive answers.
+**Preference tuning** aligns model behaviour using comparisons of preferred and less-preferred answers. SFT only gives positive examples ("answer like this"), whereas this stage adds negative signals ("do not answer like this").
 
-**Preference tuning** fixes this by adding negative signals. Preference data comes in three formats:
+Preference data is collected in three formats:
 
 | Format | How it is labelled | Notes |
 |---|---|---|
@@ -211,31 +237,40 @@ SFT has one big blind spot. It only shows examples of good replies, never exampl
 
 ### RLHF: two stages with a Reward Model
 
-**RLHF (Reinforcement Learning from Human Feedback)** trains the model in two stages.
+**RLHF (Reinforcement Learning from Human Feedback)** aligns a model by first training a scoring model, then using its scores to train the LLM. This automates human judgement across millions of generated replies.
 
-**Stage 1: Train a Reward Model (RM).** Humans cannot grade millions of model replies. So we train a scoring model of our own. It reads a prompt \(x\) and an answer \(y\), then outputs one number \(r_\theta(x, y)\).
+Here is the process in 4 steps:
 
-Training uses the **Bradley-Terry** formula. The idea is simple: the wider the score gap between the winning answer (\(y_w\)) and losing answer (\(y_l\)), the more sure the scorer is that \(y_w\) is better.
+1. Collect pairs of a better answer (\(y_w\)) and a worse answer (\(y_l\)) for the same prompt \(x\).
+2. Train a **Reward Model (RM)** with the **Bradley-Terry** formula so it scores \(r_\theta(x, y_w)\) higher than \(r_\theta(x, y_l)\).
+3. Let the LLM being trained (\(\pi_\theta\)) write its own answers (*on-policy*), and grade them with the frozen Reward Model.
+4. Update \(\pi_\theta\) to raise its scores while anchoring it with a **KL penalty** to its frozen SFT copy (\(\pi_\text{ref}\)).
+
+The Reward Model training loss, where \(\sigma\) is the *sigmoid* function mapping a score gap to a probability between 0 and 1:
 
 $$L_\text{RM}(\theta) = -\mathbb{E}_{(x, y_w, y_l)} \left[ \log \sigma\!\left(r_\theta(x, y_w) - r_\theta(x, y_l)\right) \right]$$
 
-Worked example (Formula): if the score gap is \(+2\), the loss is just 0.13 because the scorer is already right. If the gap is 0, the loss is 0.69 (uncertain). If the gap is \(-2\) (backwards), the loss jumps to 2.13 and strongly corrects the weights.
+Worked example (Formula): if the score gap is \(+2\), the loss is just 0.13 because the scorer is already right. If the gap is 0, the loss is 0.69 (uncertain). If the gap is \(-2\) (reversed), the loss jumps to 2.13 and strongly corrects the weights.
 
-**Stage 2: The RL stage.** Now our LLM (\(\pi_\theta\)) takes its turn to practice. It writes its own answers (*on-policy*), and the frozen Reward Model grades them.
-
-One danger lurks here: the model can game the scorer (**reward hacking**). For instance, it might write bloated replies just because the Reward Model favours long text, even when the content goes in circles. To stop that, we add a **KL penalty** anchor so the model stays close to its original SFT copy (\(\pi_\text{ref}\)):
+The RL stage objective, where \(D_\text{KL}\) measures how far the new model's word choices drift from the initial SFT model and \(\beta\) controls how strictly that penalty is enforced:
 
 $$\max_\theta \; \mathbb{E}_{x, \hat{y} \sim \pi_\theta}\!\left[r(x, \hat{y})\right] - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref})$$
 
+The KL penalty curbs **reward hacking**, such as writing bloated replies just because the Reward Model favours long text even when the content goes in circles.
+
 ### DPO: aligning without an RL loop
 
-RLHF is famously complex and costly because it needs a separate Reward Model and sensitive tuning. **DPO (Direct Preference Optimization)** takes a direct route.
+**DPO (Direct Preference Optimization)** aligns a model directly from answer-comparison pairs without training a separate Reward Model or running an RL loop. It is much lighter and more stable than RLHF.
 
-Instead of training a separate Reward Model, DPO defines the score straight from how much more the current model prefers an answer over its original SFT copy: \(r_\theta(x, y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_\text{ref}(y \mid x)}\). That score plugs right into the Bradley-Terry loss:
+Here is how it works on one pair \((x, y_w, y_l)\):
+
+1. Compute how much more the current model (\(\pi_\theta\)) prefers the better answer \(y_w\) over its original SFT copy (\(\pi_\text{ref}\)).
+2. Compute the same probability ratio for the worse answer \(y_l\).
+3. Update \(\pi_\theta\) to raise the ratio for \(y_w\) and lower the ratio for \(y_l\), plugged straight into the Bradley-Terry loss.
 
 $$L_\text{DPO}(\theta) = -\mathbb{E}_{(x, y_w, y_l)} \left[ \log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_\text{ref}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_\text{ref}(y_l \mid x)}\right) \right]$$
 
-Training then runs like plain supervised learning, with no RL loop. The full mathematical derivation from RLHF to DPO is on the [RL page](rl.md).
+The full mathematical derivation from RLHF to DPO is on the [RL page](rl.md).
 
 | Aspect | RLHF (PPO) | DPO |
 |---|---|---|
@@ -246,7 +281,7 @@ Training then runs like plain supervised learning, with no RL loop. The full mat
 
 ## 7. Full recipe case study: GLM-5
 
-How do all seven stages fit together in one real model? CME295 walks through the technical report of the open-weight model **GLM-5** as a concrete example (Literature, CME295 Lecture 3):
+This section shows how all seven stages connect in one real open-weight model, **GLM-5** (Literature, CME295 Lecture 3). Training progresses sequentially from a 4K-token general corpus, extends to 200K tokens in mid-training, adds SFT and three RL tracks, and stabilizes prior skills via cross-stage distillation.
 
 | Stage | Recipe summary | Key scale |
 |---|---|---|
@@ -256,7 +291,7 @@ How do all seven stages fit together in one real model? CME295 walks through the
 | RL | Three tracks: Reasoning RL (verified math), Agentic RL (fixing failing code tests), and General RL | Multi-stage |
 | Cross-stage distillation | Distillation against earlier checkpoints (after SFT and early RL) so prior skills are not forgotten | Preserves balance across capabilities |
 
-One key reminder from the lecture: even detailed technical reports never share every raw data filtering secret. When building your own dataset, small controlled experiments are still essential.
+Note that even detailed technical reports rarely reveal every raw data filtering detail. When curating your own dataset, small controlled experiments remain necessary.
 
 ## Summary
 
@@ -264,9 +299,9 @@ One key reminder from the lecture: even detailed technical reports never share e
 |---|---|---|
 | Pre-training + BPB | Teacher forcing & byte-normalized cross-entropy | Parallel language learning & fair comparison across tokenizers |
 | Packing & data curation | Best-fit packing, quality classifiers, quality bucketing | Context efficiency & preventing model collapse |
-| Mid-training & YaRN | High-value domain data + staged RoPE frequency scaling | Sharpening reasoning & extending the context window |
+| Mid-training & YaRN | High-value domain data + staged RoPE frequency scaling | Strengthening reasoning & extending the context window |
 | SFT + LoRA | Answer-only loss masking + low-rank \(BA\) matrices | Turning a base model into an assistant at low cost |
-| RLHF & DPO | Pairwise win-lose data + \(\pi_\text{ref}\) anchor | Adding negative signals & curbing unwanted replies |
+| RLHF & DPO | Pairwise answer comparisons + \(\pi_\text{ref}\) anchor | Adding negative signals & curbing unwanted replies |
 
 ## Exercises
 
@@ -280,7 +315,7 @@ One key reminder from the lecture: even detailed technical reports never share e
     The full matrix has \(2,048 \times 2,048 = 4,194,304\) parameters. LoRA trains \(8 \times (2,048 + 2,048) = 32,768\) parameters, or about 0.78% (Formula).
 
 ??? question "4. What is the main difference between RLHF and DPO regarding where training answers come from?"
-    RLHF is *on-policy* (the model writes its own answers and the Reward Model grades them). By contrast, DPO is *off-policy* (the model only learns from fixed winning-losing pairs already stored in a dataset).
+    RLHF is *on-policy* (the model writes its own answers and the Reward Model grades them). By contrast, DPO is *off-policy* (the model only learns from fixed answer-comparison pairs already stored in a dataset).
 
 ## References
 

@@ -85,8 +85,8 @@ Each time a prompt is submitted, the text moves through these 6 steps:
 1. **Input text:** the user enters a prompt, such as `"The capital of Indonesia is"`.
 2. **Tokenization:** the prompt is split into tokens and converted into integer IDs.
 3. **Embedding + position:** each ID retrieves its meaning vector and receives a position marker.
-4. **Transformer blocks (×N layers):** *attention* lets words exchange context. Next, *FFN* processes each word's vector further.
-5. **Linear + Softmax:** the final word's vector becomes probabilities across the vocabulary (such as `"Jakarta"` 85%, `"Surabaya"` 3%).
+4. **Transformer blocks (×N layers):** *attention* lets words exchange context. Next, an **FFN (*Feed-Forward Network*)**, an extra neural network layer, refines each word's vector further.
+5. **Linear + Softmax:** the **Linear** layer maps the final word's vector to raw scores for every word in the vocabulary, and **Softmax** turns those scores into probabilities (such as `"Jakarta"` 85%, `"Surabaya"` 3%).
 6. **Decoding and loop:** the model selects 1 next word and appends it to the input. Steps 2 through 6 repeat until a stop token (`<eot>`) is produced.
 
 With this end-to-end map established, parts 1 through 9 examine each component in sequence.
@@ -159,11 +159,15 @@ The resulting vectors captured semantic relationships: `"king" − "man" + "woma
 
 ### RNNs and LSTMs: order enters, but memory fades
 
-To model word order, researchers used RNNs. An RNN reads one token at a time while updating a running summary (*hidden state*). LSTMs added a *cell state* so important signals persist longer.
+An **RNN (*Recurrent Neural Network*)** is a neural network that reads a sentence one word at a time so word order is preserved. An **LSTM (*Long Short-Term Memory*)** extends the RNN with a dedicated memory track (*cell state*) so important early details persist longer.
 
-On long sequences, gradients encounter numerical instability. During *backpropagation* across many steps, gradients are multiplied repeatedly. Multiplying 0.9 by itself 50 times shrinks it to ±0.005 (*vanishing gradient*), causing the model to lose early context. Multiplying 1.1 by itself 50 times grows to ±117 (*exploding gradient*) (Formula).
+On the sentence *"The black cat slept on the porch yesterday"*, an RNN operates step by step:
 
-RNNs are also slow because execution is sequential. Each step waits for the prior step, preventing parallel execution on GPUs. **Attention** (Bahdanau et al. 2014) was added to give the decoder direct access to relevant input words.
+1. **Read the first word:** the model processes `"The"` and stores it in a compact running summary (*hidden state*).
+2. **Update the summary at each step:** as `"black"`, `"cat"`, through `"yesterday"` arrive, the model keeps updating the same *hidden state* to summarize everything read so far.
+3. **Instability on long sentences:** during learning (*backpropagation*), the model sends **gradients** (error-correction signals used to update model weights) backward from the end to the start of the sentence. Passing through many steps multiplies these signals repeatedly. Multiplying 0.9 by itself 50 times shrinks it to ±0.005 (*vanishing gradient*), causing the model to lose early context. Multiplying 1.1 by itself 50 times grows to ±117 (*exploding gradient*) (Formula).
+
+RNNs are also slow because execution is sequential. Each step waits for the prior step, preventing parallel execution on GPUs. **Attention** (Bahdanau et al. 2014) was added so the decoder could directly reference relevant input words instead of relying on a single compressed summary.
 
 ## 3. Self-attention and the encoder-decoder transformer
 
@@ -180,14 +184,14 @@ In 2017, *Attention Is All You Need* (Vaswani et al. 2017) removed recurrence en
 Self-attention runs in three straightforward steps:
 
 1. **Compute compatibility (\(QK^\top\)):** compare the current word's *Query* against every word's *Key*, forming an n × n score matrix. In *"walk by the river bank"*, the *Query* for `"bank"` matches strongly with the *Key* for `"river"`.
-2. **Convert scores to percentage weights (softmax):** divide scores by \(\sqrt{d_k}\) so values stay well-scaled at large vector dimensions (preventing vanishing gradients), then apply softmax so weights sum to 1.
+2. **Convert scores to percentage weights (softmax):** divide scores by \(\sqrt{d_k}\) (where \(d_k\) is the length of the *Query* and *Key* vectors per *head*) so values stay well-scaled at large vector dimensions (preventing vanishing gradients), then apply softmax so weights sum to 1.
 3. **Combine the information (\(\times V\)):** the updated vector for `"bank"` is a weighted sum of every word's *Value*, shifting its meaning toward *"river edge"*.
 
 All three steps are summarized in a single equation:
 
 $$\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$$
 
-In practice, the Transformer runs this in parallel across h viewpoints (*multi-head attention*). One *head* can track subject-verb agreement while another tracks pronouns or modifiers. All *head* outputs are concatenated and projected back to `d_model`. A full worked example with 6 tokens is in [Module 2A](../lab/modul2a.md). Because the entire step is large matrix multiplication, GPUs process all words simultaneously rather than one by one as in an RNN.
+In practice, the Transformer runs this in parallel across h viewpoints (*multi-head attention*). One *head* can track subject-verb agreement while another tracks pronouns or modifiers. All *head* outputs are concatenated and projected back to `d_model` (the model's main embedding vector size). A full worked example with 6 tokens is in [Module 2A](../lab/modul2a.md). Because the entire step is large matrix multiplication, GPUs process all words simultaneously rather than one by one as in an RNN.
 
 <div class="viz" data-viz="attention"></div>
 
@@ -232,13 +236,19 @@ Translating `"A cute teddy bear is reading."` proceeds in six steps:
 
 ### Label smoothing
 
-A sentence often admits several valid continuations, such as *"what a great day"*, *"lecture"*, or *"book"*. **Label smoothing** softens rigid one-hot targets. The target word receives \(1 - \varepsilon\), while \(\varepsilon / (V - 1)\) is distributed across the remaining words.
+**Label smoothing** is a training technique that stops the model from demanding 100% probability on a single target word, reserving a small share for other vocabulary words. It matters because everyday sentences often admit several valid continuations (such as *"what a great day"*, *"lecture"*, or *"book"*).
 
-With 4 words and ε = 0.1, `[1, 0, 0, 0]` becomes `[0.9, 0.033, 0.033, 0.033]` (Formula). The model becomes less overconfident, and the transformer paper reports improved BLEU scores (Literature, Vaswani et al. 2017).
+Take the sentence *"Today the weather is very ___"* with a tiny 4-word vocabulary `["sunny", "nice", "warm", "table"]` and smoothing value ε = 0.1 (Formula):
+
+1. **Standard target (one-hot):** without smoothing, the target word `"sunny"` gets `1` and all other words get `0`, giving `[1, 0, 0, 0]`. The model is penalized heavily even if it assigns probability to `"nice"` or `"warm"`, though both fit the sentence.
+2. **Reduce target certainty:** label smoothing takes ε = 0.1 away from the target word, leaving \(1 - \varepsilon = 0.9\) for `"sunny"`.
+3. **Spread the remainder evenly:** that remaining 0.1 is divided equally across the other 3 words (\(\varepsilon / (V - 1) = 0.1 / 3 \approx 0.033\)), yielding the softer target `[0.9, 0.033, 0.033, 0.033]`.
+
+With this softer target, the model avoids concentrating all probability mass on a single answer, and the transformer paper reports improved BLEU scores (Literature, Vaswani et al. 2017).
 
 ## 4. Three model families: encoder-decoder, encoder-only, decoder-only
 
-From the 2017 architecture, language models branched into three families:
+After the Transformer (2017) architecture was introduced, researchers split it into three model families depending on whether a task requires reading full context, generating text, or both.
 
 | Family | Parts used | How it works | Examples |
 |---|---|---|---|
@@ -248,7 +258,7 @@ From the 2017 architecture, language models branched into three families:
 
 ### BERT: reading context from both directions
 
-BERT (Devlin et al. 2018) uses only the encoder. Because it attends left and right simultaneously, its representations are *bidirectional*. BERT uses a WordPiece tokenizer with ±30,000 tokens (Literature, BERT paper) and three special tokens:
+**BERT** (Devlin et al. 2018) is an *encoder-only* model that reads a sentence from left and right simultaneously (*bidirectional*) to build deep contextual representations. BERT uses a WordPiece tokenizer with ±30,000 tokens (Literature, BERT paper) and three special tokens:
 
 | Token | Function |
 |---|---|
@@ -256,20 +266,30 @@ BERT (Devlin et al. 2018) uses only the encoder. Because it attends left and rig
 | `[SEP]` | separates sentence A and B, and terminates the input |
 | `[MASK]` | masks a token to be predicted during MLM training |
 
-BERT's input embedding sums token, position, and segment (sentence A or B) embeddings. It trains on two self-supervised tasks derived automatically from raw text:
+BERT's input embedding sums token, position, and segment (sentence A or B) embeddings. Its primary training task, **MLM (*Masked Language Modeling*)**, works in three steps:
+
+1. **Mask selected words:** from *"The capital of Indonesia is Jakarta"*, BERT selects 15% of tokens at random. Of those, 80% become `[MASK]` (*"The capital of `[MASK]` is Jakarta"*), 10% become a random word, and 10% stay unchanged.
+2. **Read both directions:** the encoder reads words on the left (`"The capital of"`) and the right (`"is Jakarta"`) together to infer the missing context.
+3. **Predict the original word:** the model predicts the hidden word (`"Indonesia"`).
+
+Alongside MLM, BERT trains on **NSP (*Next Sentence Prediction*)**: given two sentences (50% consecutive, 50% random), the model predicts from `[CLS]` whether B actually follows A.
 
 | Task | How it works |
 |---|---|
 | MLM (masked language modeling) | 15% of tokens selected: 80% set to `[MASK]`, 10% random word, 10% unchanged; model predicts the original |
 | NSP (next sentence prediction) | two sentences (50% consecutive, 50% random); model predicts from `[CLS]` whether B follows A |
 
-These figures come from the BERT paper (Literature). The 80/10/10 split prevents over-reliance on `[MASK]`, which never appears during fine-tuning. Standard sizes are BERT-base (12 layers, hidden 768, 12 heads, ±110 million parameters) and BERT-large (24 layers, hidden 1024, 16 heads, ±340 million parameters) (Literature, BERT paper).
-
-BERT excels at understanding tasks such as sentiment classification. However, each task requires separate fine-tuning, and BERT is not designed to generate long text from scratch.
+These figures come from the BERT paper (Literature). The 80/10/10 split prevents over-reliance on `[MASK]`, which never appears during fine-tuning. Standard sizes are BERT-base (12 layers, hidden 768, 12 heads, ±110 million parameters) and BERT-large (24 layers, hidden 1024, 16 heads, ±340 million parameters) (Literature, BERT paper). BERT excels at understanding tasks such as sentiment classification, yet each task requires separate fine-tuning and BERT is not designed to generate long text from scratch.
 
 ### GPT: unifying all tasks as next-word prediction
 
-GPT adopts a simpler design: use only the decoder. All tasks are framed as text to text. Sentiment classification, for example, can be prompted as *"Is this sentence positive or negative? …"*. Fine-tuning remains useful, though no longer mandatory.
+**GPT** is a *decoder-only* model that unifies all language tasks into one mechanism: predicting the next word from the text to its left.
+
+Take sentiment classification with GPT:
+
+1. **Write the task as text:** combine the instruction and input into one prompt, such as *"Is this sentence positive or negative? This film is great. Answer:"*.
+2. **Read left to right:** the decoder processes the prompt sequence using *masked self-attention*.
+3. **Predict the next word:** the model directly outputs `"Positive"` as the continuation, with no separate classification head needed. Fine-tuning remains useful, though no longer mandatory.
 
 | Aspect | Encoder-decoder | Decoder-only |
 |---|---|---|
@@ -282,33 +302,37 @@ Decoder-only prevailed because of its simplicity. One sequence, one loss functio
 
 ## 5. Scaling: when is a larger model worth it?
 
-In 2020, Kaplan et al. observed a consistent pattern. Loss decreases smoothly as parameters, data, and compute increase. Larger models also require fewer tokens to reach the same loss. This finding drove the expansion of large models during 2020–2022.
+A **scaling law** is an empirical rule linking model size (parameters), training data size (tokens), and compute budget to final prediction error (*loss*). It lets teams plan the right model size before committing large GPU budgets.
+
+In 2020, Kaplan et al. found that loss falls smoothly as parameters, data, and compute increase, and larger models need fewer tokens to hit the same loss. Two years later, Hoffmann et al. (2022) showed that under a fixed compute budget, model size and data must scale together near **20 training tokens per parameter** (the Chinchilla optimal ratio).
+
+Applying the Chinchilla rule to plan training takes three steps:
+
+1. **Set the compute budget:** estimate total math operations available using \(C \approx 6 \times N \times D\) FLOPs, where N is parameters and D is tokens.
+2. **Balance model size and data:** instead of building an oversized, *undertrained* model, allocate budget so D stays near 20 times N. As evidence, Chinchilla (70B parameters, 1.4 trillion tokens) beat Gopher (280B parameters) at equal compute (Literature, Chinchilla paper).
+3. **Work a concrete example:** a 1 billion parameter model at the Chinchilla optimal ratio needs ±20 billion tokens, costing \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1.2 \times 10^{20}\) FLOPs (Formula).
+
+$$C \approx 6 \times N \times D \text{ FLOPs}$$
 
 !!! note "FLOPs vs FLOPS"
     The difference lies in the case of the final letter. **FLOPs** (lowercase s) measures total floating-point operations. **FLOPS** (or FLOP/s) measures GPU speed in operations per second. Training a large LLM requires roughly \(10^{25}\) FLOPs (Literature, CME295 Lecture 2). Our lab GPU speed is measured in [Module 0](../lab/modul0.md).
 
-Two years later, Hoffmann et al. (2022) examined a follow-up question. Under a fixed compute budget, is it better to enlarge the model or add more data? The findings showed both must scale together near **20 training tokens per parameter**.
-
-The evidence was clear: Chinchilla (70B parameters, 1.4 trillion tokens) outperformed Gopher (280B parameters) at equal compute (Literature, Chinchilla paper). Many 2022 models were oversized relative to their data (*undertrained*).
-
-Training compute can be estimated with:
-
-$$C \approx 6 \times N \times D \text{ FLOPs}$$
-
-Here N is parameters and D is tokens. A 1 billion parameter model at the Chinchilla point needs ±20 billion tokens. This costs roughly \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1.2 \times 10^{20}\) FLOPs (Formula).
-
-One key caveat: Chinchilla optimizes **training** cost only. Smaller models are far more economical when serving millions of users. Many teams therefore train small models well beyond 20 tokens per parameter. This mini Chinchilla experiment is run directly in [Module 6](../lab/modul6.md).
+One key caveat: the Chinchilla optimal ratio minimizes **training** cost only. Smaller models are far more economical when serving millions of users. Many teams therefore train small models well beyond 20 tokens per parameter. This mini Chinchilla experiment is run directly in [Module 6](../lab/modul6.md).
 
 ## 6. Mixture of Experts (MoE)
 
-For a mathematics question, consulting a math specialist is more efficient than consulting the entire faculty. **Mixture of Experts (MoE)** applies this principle: only a small subset of the network activates for each token. Total parameters can scale large while compute per token stays low.
+**Mixture of Experts (MoE)** splits a large FFN layer into several smaller specialist sub-networks (*experts*) and activates only a few per token. Just as consulting a math teacher for a math question is more efficient than calling the whole faculty, total parameters can scale large while compute per token stays low.
+
+*Sparse MoE* in modern LLMs operates in three steps per token:
+
+1. **Token enters the router:** suppose a token like `"integral"` or `"history"` enters an MoE layer with 4 FFN experts, while attention remains shared.
+2. **Router picks top-k experts:** a lightweight *router* scores every expert and activates the 2 highest-scoring ones, skipping the rest.
+3. **Combine outputs:** only the 2 selected experts execute, and their outputs are combined using the router's probability weights.
 
 | Type | How it works | Output |
 |---|---|---|
 | Dense MoE | all experts run; router only weights them | \(\hat y = \sum_{i=1}^{n} G(x)_i\, E_i(x)\) |
 | Sparse MoE | router selects top-k experts, skips the rest | \(\hat y = \sum_{i \in \text{top-}k} G(x)_i\, E_i(x)\) |
-
-Modern LLMs use *sparse MoE*. FFN layers are partitioned into experts, while attention remains shared. A router assigns each token's path and learns via backpropagation.
 
 ```mermaid
 flowchart LR
@@ -326,22 +350,26 @@ flowchart LR
 
 ### Routing collapse and load-balancing loss
 
-MoE carries one primary risk. An expert selected frequently early on receives more weight updates, improves faster, and gets selected even more. Most tokens then pile onto a single expert while others sit unused. This is **routing collapse**.
+**Routing collapse** is an MoE training failure where nearly all tokens pile onto a single expert while the others sit idle. It happens because an expert picked early receives more weight updates, improves faster, and gets selected even more often.
 
-The remedy is a *load-balancing loss* that encourages the router to distribute tokens evenly (Literature, Switch Transformer):
+The remedy is a **load-balancing loss**, an extra penalty that nudges the router to spread tokens evenly (Literature, Switch Transformer). It works in three steps:
+
+1. **Measure load distribution:** for each expert i out of N experts, record the fraction of tokens actually routed to it (\(f_i\)) and its average router probability (\(P_i\)).
+2. **Compute the imbalance score:** multiply \(f_i \times P_i\), sum across all experts, and multiply by N.
+3. **Penalize imbalance:** with 4 experts, even traffic (0.25 each) gives a score of 1. If all tokens pile onto 1 expert (1 for expert 1, 0 for the rest), the score jumps to 4, pushing the router to rebalance traffic.
 
 $$L_\text{balance} = \alpha \cdot N \cdot \sum_{i=1}^{N} f_i \, P_i$$
-
-N is the number of experts, \(f_i\) is the fraction of tokens routed to expert i, and \(P_i\) is the router's average probability for expert i. Below is the comparison for 4 experts (Formula):
 
 | Condition | \(f\) and \(P\) | \(N \sum f_i P_i\) |
 |---|---|---|
 | even | 0.25 for every expert | 4 × (4 × 0.25 × 0.25) = 1 |
 | collapsed onto one expert | 1 for expert 1, 0 for the rest | 4 × 1 = 4 |
 
-Under collapse, the loss increases fourfold, pushing the router to rebalance traffic. Because top-k selection is discrete and non-differentiable, \(f_i\) is treated as a constant while gradients flow through \(P_i\). Routing collapse with and without this loss is measured in [Module 5](../lab/modul5.md).
+All table figures above are Formula. Top-k selection is discrete (a hard yes-or-no switch), so it has no smooth slope for gradient updates. Router probabilities \(P_i\), by contrast, vary smoothly between 0 and 1; therefore \(f_i\) is treated as a constant while gradients flow through \(P_i\). Routing collapse with and without this loss is measured in [Module 5](../lab/modul5.md).
 
 ### MoE design trends
+
+Recent MoE architectures refine expert specialization through two main trends:
 
 - **Shared experts:** one or a few experts remain active on every token for general knowledge, allowing specialist experts to focus on specific patterns.
 - **Fine-grained experts:** using many small experts rather than 8 or 16 large ones. DeepSeek-V3 uses 256 routed experts + 1 shared with 8 active per token (671B total parameters, 37B active) (Literature, DeepSeek-V3 paper). Kimi K2 uses 384 experts, ±1T total parameters with 32B active (Literature, Kimi K2 paper).
@@ -351,7 +379,7 @@ Because Chinchilla laws were derived for dense models, teams designing MoE archi
 
 ## 7. Components replaced in modern LLMs
 
-Compared to the 2017 transformer, four core components are almost always updated in modern LLMs:
+Modern LLMs retain the core Transformer (2017) blueprint, but upgrade four internal components for greater stability, longer context, and lower memory:
 
 | Component | Transformer 2017 | LLMs today | Covered in |
 |---|---|---|---|
@@ -360,11 +388,14 @@ Compared to the 2017 transformer, four core components are almost always updated
 | Normalization | post-norm + LayerNorm | pre-norm + RMSNorm | [Module 4](../lab/modul4.md) |
 | FFN | dense | dense or MoE | [Module 5](../lab/modul5.md) |
 
-**Position.** Self-attention has no inherent notion of order, so position must be injected. The older approach added position at the input layer, carrying it into FFNs that do not require it. **RoPE** operates directly inside attention so scores depend on token distance. Four position methods and YaRN context extension are evaluated in [Module 2B](../lab/modul2b.md).
+**Position (RoPE).** Self-attention has no inherent notion of order, so position must be injected. The older approach added position at the input layer, carrying it into FFNs that do not require it. **RoPE** injects position directly inside attention by rotating Q and K according to word index, making scores depend naturally on token distance. Four position methods and YaRN context extension are evaluated in [Module 2B](../lab/modul2b.md).
 
-**Attention.** *Sliding window* restricts each token to the last w tokens only. Cost drops from O(n²) to O(n·w), while effective reach stays wide across stacked layers. Mistral 7B (32 layers, 4,096 window) theoretically reaches 32 × 4,096 = 131,072 tokens (Literature and Formula, Mistral 7B paper). Gemma 2 alternates local (window 4,096) and global layers (Literature, Gemma 2 paper). GQA and MQA shrink the KV cache by sharing keys/values across heads. All are measured in [Module 3](../lab/modul3.md).
+**Attention (Sliding Window and GQA).** *Sliding window* restricts each token to the last w tokens only, cutting cost from O(n²) to O(n·w). Effective reach stays wide across stacked layers: Mistral 7B (32 layers, 4,096 window) theoretically reaches 32 × 4,096 = 131,072 tokens (Literature and Formula, Mistral 7B paper). Gemma 2 alternates local (window 4,096) and global layers (Literature, Gemma 2 paper). Meanwhile, when generating text word by word, the model stores past tokens' *Key* and *Value* vectors in a temporary memory called the **KV cache** so they are not recomputed. **GQA (*Grouped-Query Attention*)** and **MQA (*Multi-Query Attention*)** shrink that KV cache by sharing one *Key/Value* pair across multiple query *heads*. All are measured in [Module 3](../lab/modul3.md).
 
-**Normalization.** Two primary choices apply: placement within the block and the normalization formula.
+**Normalization (Pre-norm and RMSNorm).** Normalization keeps activation magnitudes from growing or shrinking uncontrollably during training. Every transformer block includes a **residual path** (`x + Sublayer(x)`), a shortcut carrying the original input straight to the block's output so information and error-correction signals (gradients) do not fade in deep layers. Modern LLMs apply two upgrades:
+
+1. **Move before the sublayer (Pre-norm):** instead of normalizing after the residual addition (*Post-norm*), inputs are normalized before entering attention or FFN, keeping the main residual highway clean so gradients flow smoothly.
+2. **Switch LayerNorm to RMSNorm:** LayerNorm computes the mean and keeps two parameters (γ and β), whereas RMSNorm omits the mean and keeps only γ, making it lighter with comparable quality.
 
 | | Post-norm (2017) | Pre-norm (today) |
 |---|---|---|
@@ -374,11 +405,17 @@ Compared to the 2017 transformer, four core components are almost always updated
 
 $$\text{LayerNorm}(x) = \gamma \cdot \frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}} + \beta \qquad \text{RMSNorm}(x) = \gamma \cdot \frac{x}{\sqrt{\text{mean}(x^2) + \varepsilon}}$$
 
-LayerNorm computes the mean and uses two parameters (γ and β). RMSNorm omits the mean and uses only γ, making it lighter with comparable quality. Full tests of pre-norm, post-norm, and RMSNorm are in [Module 4](../lab/modul4.md).
+Full tests of pre-norm, post-norm, and RMSNorm are in [Module 4](../lab/modul4.md).
 
 ## 8. Decoding: how the model selects the next word
 
-At the top of the decoder, the final vector is projected into raw scores (*logits*) for each word in the vocabulary. Softmax converts them into probabilities. A **decoding** strategy determines how 1 word is chosen from those probabilities:
+**Decoding** is the rule for picking 1 next word from the vocabulary probability list produced at the top of the decoder. Without it, the model only outputs raw scores (*logits*) for thousands of words rather than a single chosen word.
+
+Suppose after softmax, the top 5 words have probabilities `[0.5, 0.2, 0.15, 0.1, 0.05]` (Formula). Each strategy selects a word in three steps:
+
+1. **Sort candidates:** rank all words from highest probability (`0.5`) to lowest (`0.05`).
+2. **Filter the candidate list:** **Greedy** locks in rank 1 (`0.5`); **Top-k** (`k = 2`) keeps only the top 2 words; **Top-p** (`p = 0.8`) adds probabilities from the top until passing 0.8 (`0.5 + 0.2 + 0.15 = 0.85`), keeping 3 words.
+3. **Sample 1 word:** in Top-k and Top-p, the model draws 1 word randomly according to the remaining candidates' weights. When the distribution is flatter, Top-p automatically includes more candidates.
 
 | Strategy | How it works | Behaviour |
 |---|---|---|
@@ -387,15 +424,17 @@ At the top of the decoder, the final vector is projected into raw scores (*logit
 | Top-k sampling | samples randomly from the top k candidates | varied |
 | Top-p (nucleus) sampling | keeps the smallest set with cumulative probability ≥ p | varied; candidate count adapts to distribution shape |
 
-Consider probabilities `[0.5, 0.2, 0.15, 0.1, 0.05]` (Formula). Top-k with k = 2 always selects from the top 2 words. Top-p with p = 0.8 keeps 3 words, as 0.5 + 0.2 + 0.15 = 0.85 is the first sum exceeding 0.8. When the distribution is flatter, top-p automatically includes more candidates.
-
 ### Temperature
 
-The sharpness of the probability distribution can also be controlled with **temperature (T)**:
+**Temperature (T)** controls how sharp or flat the probability distribution is before a word is picked. Lower T yields more consistent, cautious outputs, while higher T increases variety.
+
+On three raw scores (*logits*) `[2, 1, 0]`, it works in three steps (Formula):
+
+1. **Divide each logit by T:** smaller T widens the gap between scores.
+2. **Apply softmax:** convert the scaled scores into probabilities summing to 1.
+3. **Compare the result:** at T = 0.5, the top word dominates at 0.867 (close to greedy); at T = 1, probabilities are 0.665 · 0.245 · 0.090; at T = 2, probabilities flatten to 0.506 · 0.307 · 0.186.
 
 $$P(w_i \mid C) = \frac{\exp(x_i / T)}{\sum_j \exp(x_j / T)}$$
-
-Below is its effect on three logits `[2, 1, 0]` (Formula):
 
 | T | Probabilities | Behaviour |
 |---|---|---|
@@ -411,17 +450,25 @@ Tasks requiring consistent output (such as summarization) use a low T. In our la
 
 ### Why T = 0 is not always deterministic
 
-In theory, identical input with T = 0 should always yield identical output. On production servers, however, requests are batched together with other users.
+In theory, identical input with T = 0 should always yield identical output. On production servers, outputs can still vary slightly because of how GPUs process concurrent requests:
 
-Computer floating-point addition is not associative. In float64, \((10^{20} + 1) - 10^{20} = 0\), although the exact value is 1 (Formula). Varying batch sizes change the summation order on the GPU, which can tip close scores. Thinking Machines Lab (2025) identifies non-*batch-invariant* GPU kernels as the root cause.
+1. **Request batching:** the server groups one user's prompt with other users' prompts in a single batch for GPU efficiency.
+2. **Addition order shifts:** changing batch sizes alters the order of numerical additions inside GPU kernels.
+3. **Floating-point addition is not associative:** in float64, \((10^{20} + 1) - 10^{20} = 0\), although the exact value is 1 (Formula). Tiny rounding differences can flip two nearly tied token scores. Thinking Machines Lab (2025) identifies non-*batch-invariant* GPU kernels as the root cause.
 
 ### Guided decoding
 
-Prompting *"reply in JSON"* usually works, but does not guarantee 100% validity. **Guided decoding** restricts legal tokens at each step according to a format grammar. For example, locking the first character to `{` ensures valid output structure.
+**Guided decoding** forces model output to follow a strict format (such as JSON) by filtering out illegal tokens at every step. Plain instructions like *"reply in JSON"* usually work, but do not guarantee 100% validity.
+
+It operates in three steps:
+
+1. **Define the format rules:** for example, valid JSON must begin with `{`.
+2. **Zero out illegal tokens:** before choosing each token, set the probability of every token that violates the grammar to 0.
+3. **Sample from valid tokens only:** the model picks exclusively from legal tokens, guaranteeing the final output parses cleanly.
 
 ## 9. Prompting and the context window
 
-The *context window* includes every token the model reads when predicting the next word. It covers both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
+**Prompting** is how instructions, examples, and supporting text are structured inside the **context window**, the model's total token limit covering both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
 
 Quick rules of thumb for English text (Estimate, CME295 Lecture 2):
 
@@ -435,6 +482,11 @@ Quick rules of thumb for English text (Estimate, CME295 Lecture 2):
 Indonesian text generally requires more tokens per word. Exact comparisons across tokenizers are measured in [Module 1](../lab/modul1.md).
 
 **Context rot.** Longer context does not automatically improve quality. As context fills, locating a single specific fact becomes harder. In *needle in a haystack* tests, recall drops at long contexts, especially when the fact sits near the middle (Literature, CME295 Lecture 2). Consequently, methods such as [RAG](agents.md) retrieve only the relevant passages.
+
+In practice, teams start with the simplest prompting pattern and step up only when tasks require deeper reasoning. Compare two prompts on *"A store has 12 apples, sells 3, then receives 4 more. How many are left?"*:
+
+- **Zero-shot (no steps):** the model jumps straight to a final number (`"13"`), which is error-prone on multi-step arithmetic.
+- **Chain of thought (step by step):** the model is instructed to write out the intermediate steps first (`12 - 3 = 9`, then `9 + 4 = 13`), improving reasoning accuracy.
 
 | Technique | How it works | Note |
 |---|---|---|

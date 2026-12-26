@@ -22,9 +22,9 @@ New to RAG and AI agents? Here are plain-English meanings for eight main terms o
 | **Prompt caching** | Reusing the processed static start of a prompt so cost and wait time drop sharply. |
 | **Agent & Harness** | An *agent* is a model that plans and acts in a loop. The *harness* is the wrapper software that manages its tools, memory, and permissions. |
 
-Select any section below to jump directly to its explanation:
+Click any section below to jump straight to it:
 
-| Section | Question answered |
+| Part | Question |
 |---|---|
 | [1. Two LLM limits](#1-two-llm-limits-and-why-giant-prompts-fall-short) | Why not just paste every document into the prompt? |
 | [2. Two-stage RAG](#2-two-stage-rag-filter-fast-first-rank-carefully-second) | How do we find relevant passages across millions of text chunks? |
@@ -36,58 +36,75 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Two LLM limits and why giant prompts fall short
 
+**Plain definition:** A standalone LLM is like a printed encyclopedia that stopped printing on one date and has no hands. It does not know recent events or private files, and it cannot take actions beyond writing text.
+
 A base LLM has two built-in limits (Literature, CME295 Lecture 6):
 
 1. **Knowledge stops at the cutoff date:** the model knows nothing that happened after training ended. It also knows nothing about local documents, standard operating procedures (SOPs), or private codebases it never saw.
 2. **It can only reply, not act:** asked to check today's weather, run code tests, or open a ticket, the model can only write back text.
 
-The simplest idea for the first limit is pasting every document into the prompt. In practice, that fails for three reasons:
+Step by step, here is what happens if we try pasting a full 10,000-page archive straight into the prompt:
 
-- **Context window limit:** modern models can read up to about 1 million tokens. Even so, that is still too small for a full document archive or a large codebase.
-- **Quality drops on long inputs (*context rot*):** in *needle in a haystack* tests and the *Lost in the Middle* study (Liu et al. 2023), facts buried in the middle of a long prompt are missed far more often than facts near the start or end (Literature).
-- **Cost per input token:** every token sent adds to API bills or prefill time on a self-hosted server.
+1. **Exceeds the context window:** modern models can read up to about 1 million tokens, yet that is still too small for a full document archive or a large codebase.
+2. **Quality drops in the middle (*context rot*):** in *needle in a haystack* tests and the *Lost in the Middle* study (Liu et al. 2023), facts buried in the middle of a long prompt are missed far more often than facts near the start or end (Literature).
+3. **Costs surge:** every token sent adds to API bills or prefill time on a self-hosted server.
 
 Instead, we pull in only the passages that matter (**RAG**), and give the model access to runnable functions (**tool calling**).
 
 ## 2. Two-stage RAG: filter fast first, rank carefully second
 
-**RAG** (*Retrieval-Augmented Generation*) follows three simple steps. First, **Retrieve**: find relevant document chunks. Second, **Augment**: place those chunks into the prompt with clear markers. Third, **Generate**: the model writes its answer from that prompt.
+**Plain definition:** **RAG** (*Retrieval-Augmented Generation*) gives an LLM the right reference notes before it answers. The system searches for the most relevant document snippets first, then attaches them to the prompt.
 
-How well a RAG system works depends most on the first step.
+Step by step, here is a full two-stage RAG flow when a user asks *"How do I reset the main pump?"*:
+
+1. **Stage 1 Retrieve (fast filter):** the system scans millions of chunks and pulls roughly 100 candidates using meaning search and keyword search.
+2. **Stage 2 Retrieve (careful re-rank):** a re-ranking model reads those 100 candidates one by one and picks the 5 most accurate chunks.
+3. **Augment:** those 5 chunks are placed into the prompt alongside the user's question with clear delimiters.
+4. **Generate:** the LLM writes the final answer grounded in those prompt passages.
+
+How well a RAG system works depends most on search quality in the first two steps.
 
 ### Preparing the knowledge base
 
-Before searching, long documents are cut into smaller pieces (*chunks*). Three settings matter here (Literature, CME295 Lecture 6):
+**Plain definition:** Before searching, long documents must be split into small pieces (*chunks*) so each piece focuses on one topic.
 
-- **Embedding size:** usually thousands of numbers per vector to capture subtle meaning.
-- **Chunk size:** usually a few hundred tokens, such as 300–500 tokens. Oversized chunks bloat the prompt again and mix topics together.
-- **Chunk overlap:** around 10%. This keeps sentences cut at a chunk boundary from losing their surrounding context.
+Step by step, here is how a document index is prepared (Literature, CME295 Lecture 6):
+
+1. **Pick a chunk size:** cut documents into pieces of a few hundred tokens, such as 300–500 tokens. Oversized chunks bloat the prompt again and mix topics together.
+2. **Add chunk overlap:** keep around 10% overlap at chunk borders so sentences split across a boundary do not lose their surrounding context.
+3. **Convert to embeddings:** turn each chunk into a vector of thousands of numbers representing its meaning, then store it in a search database.
 
 ### Stage 1: finding candidates (aim for recall)
 
-Stage 1 trims thousands to millions of chunks down to roughly 100 candidates quickly and cheaply:
+**Plain definition:** Stage 1 trims millions of chunks down to roughly 100 candidates quickly and cheaply, aiming not to miss the right document (high recall).
 
-- **Bi-encoder (search by meaning):** the query and each chunk are turned into vectors separately by an encoder model (like BERT). Chunk vectors are computed once up front and stored in a *vector database*. At query time, the system encodes only the question and runs *approximate nearest neighbor* search.
-- **BM25 (exact keyword search):** meaning-based search often misses unique names, part codes, or document IDs. BM25 fills that gap by matching exact words.
-- **Hybrid search + RRF:** blending bi-encoder and BM25 rankings usually beats either one alone. A popular blending rule is **Reciprocal Rank Fusion (RRF)** (Literature, Cormack et al. 2009):
+Step by step, here is how hybrid search runs:
+
+1. **Bi-encoder (search by meaning):** the query and each chunk are turned into vectors separately by an encoder model (like BERT). Chunk vectors are computed once up front and stored in a *vector database*. At query time, the system encodes only the question and runs *approximate nearest neighbor* search.
+2. **BM25 (exact keyword search):** meaning-based search often misses unique names, part codes, or document IDs. BM25 fills that gap by matching exact words.
+3. **Combine with RRF:** bi-encoder and BM25 rankings are merged using **Reciprocal Rank Fusion (RRF)** (Literature, Cormack et al. 2009):
 
 $$\text{score}_{\text{RRF}}(d) = \sum_{r} \frac{1}{k + \text{rank}_r(d)}$$
 
-The standard default value is $k = 60$.
+The idea is simple: a document ranked high by both search engines gets the largest combined score. The standard default $k = 60$ dampens the score so rank 1 in a single list does not dominate too much.
 
 Three extra tricks often boost Stage 1 results:
 
 1. **HyDE (*Hypothetical Document Embeddings*):** the LLM drafts a short mock answer first. That draft's vector is used to search chunks, because its wording looks more like a real document than a question does (Literature, Gao et al. 2022).
 2. **Query rewriting:** a complex question is split into smaller sub-questions before searching.
-3. **Contextual Retrieval:** before indexing, an LLM adds 1–2 sentences of context to each chunk using the full document. Putting the full document first lets prompt caching keep costs low. In Anthropic's (2024) tests, top-20 search failures fell 35% (from 5.7% to 3.7%) with this step, 49% (to 2.9%) when paired with BM25, and 67% after adding a re-ranker (Literature).
+3. **Contextual Retrieval:** a standalone chunk often loses context once split from its source document. For example, the chunk *"The company's revenue grew by 3% over the previous quarter"* names neither the company nor the period. Before indexing, an LLM reads the full document and prepends 1–2 sentences of context: *"This chunk is from an ACME Corp Q2 2023 performance report; the previous quarter's revenue was $314 million. The company's revenue grew by 3% over the previous quarter."* Putting the full document first lets prompt caching keep costs low. In Anthropic's (2024) tests, top-20 search failures fell 35% (from 5.7% to 3.7%) with this step, 49% (to 2.9%) when paired with BM25, and 67% after adding a re-ranker (Literature).
 
 ### Stage 2: re-rank with a cross-encoder (aim for precision)
 
-The roughly 100 candidates from Stage 1 are scored again by a **cross-encoder**. This time, the query and one chunk enter together as a single input, processed by bidirectional attention to output a 0–1 relevance score.
+**Plain definition:** A **cross-encoder** is a re-ranking model that reads the question and one candidate chunk together so the top 5 results are ranked far more accurately.
 
-Because every word in the query directly sees every word in the chunk, a cross-encoder is far more accurate. It can tell *"red scarf and blue socks"* apart from *"blue scarf and red socks"*, which bi-encoders often mix up.
+Step by step, here is how Stage 2 scores the 100 candidates from Stage 1:
 
-The trade-off is speed. Cross-encoder scores cannot be precomputed because they depend on each specific query-chunk pair.
+1. The question and 1 candidate chunk are joined into one combined input.
+2. Bidirectional attention compares every word in the question against every word in the chunk, outputting a 0–1 relevance score.
+3. All 100 candidates are sorted from highest to lowest score, and only the top-K enter the LLM prompt.
+
+Because every word directly sees every other word, a cross-encoder can tell *"red scarf and blue socks"* apart from *"blue scarf and red socks"*, which bi-encoders often mix up. The trade-off is speed: scores cannot be precomputed because they depend on each specific query-chunk pair.
 
 ```mermaid
 flowchart LR
@@ -101,22 +118,28 @@ flowchart LR
 
 ## 3. Measuring retrieval quality
 
-Do not pick an embedding model or re-ranker by guesswork. Build a test set of real questions paired with their ground-truth chunks first. Over the top $K$ results, we track four metrics (Literature, CME295 Lecture 6):
+**Plain definition:** Retrieval metrics measure whether a search engine finds the right document chunks and places them at the very top of the list.
 
-- **RR (*Reciprocal Rank*):** $1 / \text{rank of the first relevant document}$.
-- **Recall@K:** the share of all relevant documents that make it into the top $K$.
-- **Precision@K:** the share of the top $K$ results that are actually relevant.
-- **NDCG@K (*Normalized Discounted Cumulative Gain*):** gives more credit when relevant chunks appear near the top, divided by the ideal ranking score (**IDCG@K**):
+Do not pick an embedding model or re-ranker by guesswork. Build a test set of real questions paired with their ground-truth chunks first. Step by step, here is how to read the 4 main metrics over the top $K$ results (Literature, CME295 Lecture 6):
+
+1. **RR (*Reciprocal Rank*):** check the rank of the first relevant document, then compute $1 / \text{rank}$. Rank 1 gives 1.0; rank 2 gives 0.5.
+2. **Recall@K:** compute the share of all relevant documents that make it into the top $K$.
+3. **Precision@K:** compute the share of the top $K$ results that are actually relevant.
+4. **NDCG@K (*Normalized Discounted Cumulative Gain*):** give more credit when relevant chunks appear near the top, then divide by the ideal ranking score (**IDCG@K**):
 
 $$\text{DCG@K} = \sum_{i=1}^{K} \frac{\text{rel}_i}{\log_2(i + 1)}, \qquad \text{NDCG@K} = \frac{\text{DCG@K}}{\text{IDCG@K}}$$
 
+Here, $\text{rel}_i$ is the relevance score of the document at rank $i$ (1 if relevant, 0 if not).
+
 ### Worked example: two rankings for the same question
+
+**Plain definition:** This example shows why we need NDCG@K and RR, not just Recall@K or Precision@K.
 
 Suppose the knowledge base holds 3 relevant chunks, and we evaluate the top $K = 5$ results (Formula):
 
-- **Ideal ranking (IDCG@5):** all three relevant chunks sit at ranks 1, 2, and 3. The score is $1/\log_2(2) + 1/\log_2(3) + 1/\log_2(4) = 1 + 0.631 + 0.5 = 2.131$.
-- **Ranking A (relevant at ranks 1 and 3):** $\text{DCG@5} = 1 + 0.5 = 1.500$. So $\text{NDCG@5} = 1.500 / 2.131 \approx 0.70$ and $\text{RR} = 1.0$.
-- **Ranking B (relevant at ranks 2 and 3):** $\text{DCG@5} = 0.631 + 0.5 = 1.131$. So $\text{NDCG@5} = 1.131 / 2.131 \approx 0.53$ and $\text{RR} = 0.5$.
+1. **Ideal ranking (IDCG@5):** all three relevant chunks sit at ranks 1, 2, and 3. The score is $1/\log_2(2) + 1/\log_2(3) + 1/\log_2(4) = 1 + 0.631 + 0.5 = 2.131$.
+2. **Ranking A (relevant at ranks 1 and 3):** $\text{DCG@5} = 1 + 0.5 = 1.500$. So $\text{NDCG@5} = 1.500 / 2.131 \approx 0.70$ and $\text{RR} = 1.0$.
+3. **Ranking B (relevant at ranks 2 and 3):** $\text{DCG@5} = 0.631 + 0.5 = 1.131$. So $\text{NDCG@5} = 1.131 / 2.131 \approx 0.53$ and $\text{RR} = 0.5$.
 
 | Ranking | Relevant ranks | Recall@5 | Precision@5 | RR | NDCG@5 |
 |---|---|---|---|---|---|
@@ -129,42 +152,66 @@ Look at the table: `Recall@5` and `Precision@5` give both rankings the exact sam
 
 ## 4. Tool calling, tool conflicts, and routers
 
-For questions that need live data or real actions, we give the model a list of functions (*tools*). **Tool calling** runs in three steps:
+**Plain definition:** **Tool calling** gives an LLM access to external program functions (such as a calculator, web search, or database) so it can fetch live data and take real actions.
 
-1. **The LLM picks a function and arguments:** from the API list, the model outputs a function name and JSON arguments.
-2. **The backend runs the function:** regular code outside the LLM executes the call and returns the result.
-3. **The LLM writes the answer:** the model reads the tool output and turns it into a reply for the user.
+Step by step, here is how tool calling answers *"What is 125 × 48?"*:
 
-Tools usually fall into three groups. First, live data lookups (web search, databases). Second, math or code execution, since next-token prediction is unreliable at arithmetic. Third, real actions like sending messages or updating tickets.
+1. **The LLM picks a function and arguments:** from the API list in the prompt, the model does not guess the number. It outputs a structured JSON command like `{"tool": "calculator", "expression": "125*48"}`.
+2. **The backend runs the function:** regular code outside the LLM executes the calculator function and returns the exact number 6,000.
+3. **The LLM writes the answer:** the model reads 6,000 from the tool result and writes the final reply for the user.
+
+Tools usually fall into three groups: live data lookups (web search, databases), math or code execution (since next-token prediction is unreliable at arithmetic), and real actions (sending messages, updating tickets).
 
 ### Writing and tuning tool descriptions
 
+**Plain definition:** Tool descriptions are the instructions that decide whether the model picks the right function or the wrong one.
+
 The model never sees the code inside a function. It sees only the function name, short docstring, and parameter schema (ideally with strict types or fixed enums).
 
-Modern models already learn general tool use during training, so new tools are usually added via the prompt. The best way to refine descriptions is an **expected vs actual** loop. Collect real queries with the expected tool calls (`expected`), run the system to log actual calls (`actual`), and fix descriptions wherever they disagree.
+Step by step, here is how to refine tool descriptions with an **expected vs actual** loop:
+
+1. Collect real queries paired with the tool calls you expect (`expected`).
+2. Run the system on those queries and log the actual tool calls (`actual`).
+3. Inspect every mismatch, then clarify the tool description or parameter rules.
 
 ### Tool conflicts and routers
 
-Stuffing too many tools into the prompt causes two problems. First is **tool conflicts**. A conflict can be harmless (two tools both work) or harmful (picking the wrong tool yields a wrong answer).
+**Plain definition:** A **router** is a lightweight filter in front of the main LLM that selects only a few relevant tools so the prompt stays lean and the model does not get confused.
 
-Second is **context rot**: tool-calling accuracy drops as the prompt gets crowded. The fix is placing a lightweight **router** in front of the main LLM. The router picks only a small set of relevant tools based on chat history, user profile, and permissions.
+Stuffing dozens of tools into one prompt causes two problems. First, **tool conflicts**: harmless conflicts (two tools both work) or harmful conflicts (picking the wrong tool yields a wrong answer). Second, **context rot**: tool-calling accuracy drops as the prompt gets crowded.
+
+Step by step, here is how a router works:
+
+1. A user sends a question.
+2. The lightweight router reads the question, chat history, user profile, and permissions.
+3. The router passes only the 3–5 most relevant tools into the main LLM prompt.
 
 ## 5. MCP and prompt caching
 
+**Plain definition:** This section covers two production foundations for tool systems: **MCP** so tool integrations are not rewritten repeatedly, and **prompt caching** so long tool definitions do not inflate API bills.
+
 ### Model Context Protocol (MCP)
 
-Without a shared standard, every LLM app has to rebuild connectors for every external service. **MCP** splits the work into two sides to avoid repeating it (Literature, MCP specification):
+**Plain definition:** **MCP** is a shared standard connecting AI apps to external services, so one service connector is written once and reused across many apps.
 
-- **MCP server:** wraps the service integration and business logic. It is written once.
-- **MCP client (host):** lives inside the user's app (chatbot, IDE, or agent) and connects to many MCP servers at once.
+Without a shared standard, every LLM app has to rebuild connectors for every external service. MCP splits the work into two sides (Literature, MCP specification):
+
+1. **MCP server:** wraps the service integration and business logic. It is written once.
+2. **MCP client (host):** lives inside the user's app (chatbot, IDE, or agent) and connects to many MCP servers at once.
 
 One MCP server can expose three things: **Tools** (functions the model calls), **Prompts** (workflow shortcuts), and **Resources** (data or documents the client reads).
 
 ### Prompt caching and prompt ordering
 
+**Plain definition:** **Prompt caching** saves the processed static start of a prompt across requests so the server does not have to re-read it from scratch.
+
 Many API providers discount cached input tokens by about 10 times. Cache lifetime (*time-to-live* / TTL) is typically 5 minutes or 1 hour. In Anthropic's docs, cache reads cost 0.1 times the full input price (Literature). On self-hosted servers like vLLM, the same trick is called *prefix caching* and cuts time to first token (TTFT).
 
-The golden rule is simple: **caching only hits when the prompt prefix matches character for character**. So static content (system prompt and tool definitions) must go first. Changing context (time, date, location) goes in the middle, and the user's question goes last.
+Step by step, here is how to order a prompt so caching always hits (because caching only matches an exact shared prefix):
+
+1. **First (always static):** place the system prompt and all tool definitions.
+2. **Middle (rarely changes):** place user context such as profile or location.
+3. **Last (always changes):** place the live date/time and the user's question.
 
 Here is a worked cost example for 1,000 requests per day. Each request has 3,000 tokens of tool definitions + system prompt, 200 tokens of user context, and 100 tokens of question. Input costs $10 per million tokens and cached reads cost $1 per million tokens (Formula):
 
@@ -176,34 +223,41 @@ Here is a worked cost example for 1,000 requests per day. Each request has 3,000
 
 ## 6. Agents, harness, ReAct loop, compaction, and memory
 
-**Agent = Model + Harness.** Think of the model as a car engine. The *harness* is the rest of the car around it: tools, execution order, context trimming, memory, and permission rules.
+**Plain definition:** An **agent** combines a **Model + Harness** to break a task into multiple steps, call tools repeatedly, and check results until the job is done. If the model is a car engine, the *harness* is the rest of the car around it: tools, execution order, context trimming, memory, and permission rules.
 
-At the heart of an agent sits the **ReAct** loop (*Reason + Act*, Yao et al. 2023):
+At the heart of an agent sits the **ReAct** loop (*Reason + Act*, Yao et al. 2023). Step by step, here is how it handles *"Check tomorrow's meetings and send a summary"*:
 
-1. **Observe:** read the current state or the last tool output.
-2. **Plan:** decide what to do next.
-3. **Act:** call a tool or run an action, then loop back to *Observe* until the task is done.
+1. **Observe:** the agent reads the user's request (or the tool result from the previous step).
+2. **Plan:** the agent decides the first move: call the calendar tool to fetch tomorrow's schedule.
+3. **Act:** the agent calls the calendar tool, then returns to **Observe** to read the schedule output.
+4. **Repeat until done:** on the next cycle, the agent plans and executes a message-sending tool with the summary, then stops once finished.
 
 ### Compaction and memory
 
-On long tasks, the context window eventually fills up. Three **compaction** methods are often combined:
+**Plain definition:** **Compaction** trims or summarizes conversation history when the context window fills up, while **memory** stores key facts so the agent remembers them in future sessions.
 
-- **Drop:** throw away old tool outputs that are no longer needed.
-- **Sliding window:** keep only the latest conversation turns.
-- **Summarize:** condense earlier turns into fixed buckets (current progress, constraints, remaining work, and file references), then continue from that summary.
+Three compaction methods are often combined on long tasks:
 
-For **memory**, the context window serves as short-term memory. Long-term memory across sessions is usually built in two ways. First, running RAG over past conversations. Second, giving the model a dedicated *memory tool* to save key facts for future sessions.
+1. **Drop:** throw away old tool outputs that are no longer needed.
+2. **Sliding window:** keep only the latest conversation turns.
+3. **Summarize:** condense earlier turns into fixed buckets (current progress, constraints, remaining work, and file references), then continue from that summary.
+
+For **memory**, the context window serves as short-term memory. Long-term memory across sessions is usually built in two ways: running RAG over past conversations, or giving the model a dedicated *memory tool* to save key facts for future sessions.
 
 ## 7. Coding agents, sub-agents, and the A2A protocol
 
-**Coding agents** are the most mature kind of agent today. The reason is clear: they plug straight into real execution tools like files, a shell, and unit tests. Their main design patterns (Literature, CME295 Lecture 6):
+**Plain definition:** A **coding agent** is a programming agent that reads files, runs terminal commands, and checks unit tests directly to solve software tasks.
 
-- **Use `grep`, not classic RAG:** in code, function and variable names need exact matches. The agent guesses a few name variants and runs `grep`.
-- **Auto-approval:** a smaller model checks if a shell or file-read command is safe to run on its own, without prompting the user at every step.
-- **`AGENTS.md` and Skills:** `AGENTS.md` is a Markdown file of project rules and test commands read in every session. *Skills* are folders of prompt guides and scripts for repeating tasks.
-- **Minimal harnesses (such as Pi):** keep the wrapper prompt lean so different models can be compared fairly.
+Coding agents are the most mature kind of agent today because their execution environment gives clear, objective feedback. Step by step, here is how a coding agent fixes a bug (Literature, CME295 Lecture 6):
 
-Beyond a single coding agent, the field is growing in several directions:
+1. **Locate code with `grep`:** in code, function and variable names need exact matches rather than fuzzy semantic search like classic RAG. The agent guesses a few name variants and runs `grep` (a terminal command that searches for exact text inside files).
+2. **Read project rules:** the agent reads `AGENTS.md` (a Markdown file of project conventions and test commands) or *Skills* (folders of prompt recipes and scripts for repeating workflows).
+3. **Edit and test with auto-approval:** the agent edits files and runs unit tests. A smaller model checks whether a terminal command is safe to run on its own without prompting the user at every step.
+4. **Iterate on failures:** the agent reads test error messages and adjusts the code until all tests pass.
+
+Many developers also use **minimal harnesses (such as Pi)** to keep wrapper prompts lean so different models can be compared fairly.
+
+Beyond a single coding agent, the field is growing in four directions:
 
 - **Computer use:** agents read screenshots and click UI elements directly, though this is still slow and costly today.
 - **Sub-agents and agent swarms:** delegating sub-tasks to helper agents, though each sub-agent pays its own context cost.
