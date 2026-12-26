@@ -1,3 +1,7 @@
+---
+icon: lucide/eye
+---
+
 # Module 3 · Attention
 
 **Attention** is the part of the model that lets every token use information from the tokens before it. For every pair of tokens (the token being processed and the token it looks at), attention computes one number called a **score**: how relevant the token being looked at is to the token being processed. The scores are turned into weights with **softmax** (all weights are positive and sum to 1), and then the information of all the tokens being looked at is summed according to those weights.

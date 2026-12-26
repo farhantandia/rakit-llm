@@ -1,3 +1,7 @@
+---
+icon: lucide/house
+---
+
 # Rakit LLM
 
 Many people use AI every day, yet rarely see how it operates beneath the surface. Rakit LLM explains how LLMs work from first principles. Explanations begin with clear intuition and interactive visuals, then verify each idea through small laptop experiments.

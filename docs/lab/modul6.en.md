@@ -1,3 +1,7 @@
+---
+icon: lucide/flame
+---
+
 # Module 6 · Training recipe
 
 A **training recipe** is every decision outside the model architecture that decides how fast and how well the model learns. Examples: the number format used for computing, the size of the learning rate, how the learning rate changes from the first step to the last, and how a compute budget is split between model size and number of tokens. The same model, data, and code can give very different val losses only because the recipe differs. In this module, changing only the learning rate schedule lowers the lab model's val loss from 2.9034 to 2.8639 (Measured, Step 5, one seed).

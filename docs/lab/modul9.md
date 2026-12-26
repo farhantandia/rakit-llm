@@ -1,3 +1,7 @@
+---
+icon: lucide/wand-sparkles
+---
+
 # Modul 9 · Diffusion LLM
 
 Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh model yang kita rakit adalah model bahasa **autoregressive (AR)**: teks dihasilkan satu token demi satu token dari kiri ke kanan dengan *causal attention*. Hasil terbaiknya adalah resep modern di [Modul 7](modul7.md) (`ckpt/modul7_modern.pt`, 10.979.328 parameter, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm) yang mencapai `val_loss` 2,8546 (`bpb` 1,2423) pada data validasi Wikipedia bahasa Indonesia (IDWiki) (Terukur).

@@ -45,3 +45,4 @@ Semua gambar di situs ini dibuat sendiri. Satu baris per file (path relatif ke `
 | assets/charts/modul6_chinchilla.en.svg | own | make_charts.py dari lab_results/modul6_chinchilla.csv |
 | assets/charts/modul7_val.id.svg | own | make_charts.py dari lab_results/modul7.csv |
 | assets/charts/modul7_val.en.svg | own | make_charts.py dari lab_results/modul7.csv |
+| assets/favicon.svg | own | ikon SVG Rakit LLM buatan sendiri |

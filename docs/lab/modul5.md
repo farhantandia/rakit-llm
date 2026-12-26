@@ -1,3 +1,7 @@
+---
+icon: lucide/network
+---
+
 # Modul 5 · Feed-forward network
 
 Setiap block transformer berisi dua bagian. Bagian pertama, attention, membuat setiap token mengambil informasi dari token-token sebelumnya. Bagian kedua adalah **feed-forward network (FFN)**, yang juga sering disebut MLP (multi-layer perceptron). FFN mengolah setiap token sendiri-sendiri. Di model lab kita, vektor satu token berisi 384 angka. FFN melebarkannya menjadi 1.536 angka, menerapkan fungsi aktivasi ke setiap angka, lalu menyempitkannya lagi menjadi 384 angka. Tidak ada informasi yang berpindah antar token di dalam FFN.

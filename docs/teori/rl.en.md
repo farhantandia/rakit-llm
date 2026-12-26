@@ -1,3 +1,7 @@
+---
+icon: lucide/target
+---
+
 # Reinforcement learning for LLMs
 
 !!! info "Source"

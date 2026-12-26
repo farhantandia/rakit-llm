@@ -1,3 +1,7 @@
+---
+icon: lucide/flask-conical
+---
+
 # Lab
 
 Setiap modul menjawab satu pertanyaan konkret lewat eksperimen kecil di satu GPU. Mulai Modul 2A, seluruh eksperimen memakai arsitektur GPT mini yang sama. Hanya satu komponen yang diubah pada setiap eksperimen, sementara data, anggaran komputasi, dan seed dijaga tetap agar perbandingannya adil.

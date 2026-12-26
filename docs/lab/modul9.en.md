@@ -1,3 +1,7 @@
+---
+icon: lucide/wand-sparkles
+---
+
 # Module 9 · Diffusion LLMs
 
 In [Module 0](modul0.md) through [Module 7](modul7.md), every model we built is an **autoregressive (AR)** language model: text is generated one token at a time from left to right with *causal attention*. Its best result is the modern recipe in [Module 7](modul7.md) (`ckpt/modul7_modern.pt`, 10,979,328 parameters, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm), which reached `val_loss` 2.8546 (`bpb` 1.2423) on the Indonesian Wikipedia (IDWiki) validation set (Measured).

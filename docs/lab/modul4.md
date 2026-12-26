@@ -1,3 +1,7 @@
+---
+icon: lucide/sliders-horizontal
+---
+
 # Modul 4 · Normalisasi
 
 **Normalisasi** adalah operasi yang mengembalikan sebuah vektor ke skala yang tetap. Di model GPT, setiap token diwakili satu vektor berisi 384 angka (di model lab). Vektor ini melewati 6 Block berturut-turut, dan setiap Block menambahkan hasil attention dan MLP (multilayer perceptron, jaringan saraf dua lapis di dalam Block) ke vektor itu. Tanpa pengaman, besar angka-angka di vektor bisa terus berubah dari layer ke layer. Lapisan normalisasi menghitung ukuran vektor lalu membaginya, sehingga layer berikutnya selalu menerima input dengan skala yang mirip.

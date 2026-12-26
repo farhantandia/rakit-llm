@@ -49,6 +49,7 @@ nav = [
 variant = "modern"
 language = "id"
 custom_dir = "overrides"
+favicon = "assets/favicon.svg"
 features = [
   "content.code.copy",
   "content.tooltips",
@@ -66,6 +67,7 @@ text = "Inter"
 code = "JetBrains Mono"
 
 [project.theme.icon]
+logo = "lucide/blocks"
 repo = "fontawesome/brands/github"
 
 # Tombol tema untuk pengunjung: ikut sistem, terang, gelap.

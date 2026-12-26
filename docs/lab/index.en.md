@@ -1,3 +1,7 @@
+---
+icon: lucide/flask-conical
+---
+
 # Lab
 
 Each module answers one concrete question through a small experiment on one GPU. From Module 2A onward, every experiment shares the same mini GPT architecture. Only one component changes per experiment while data, compute budget, and seed stay fixed for a fair comparison.

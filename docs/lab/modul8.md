@@ -1,3 +1,7 @@
+---
+icon: lucide/scale
+---
+
 # Modul 8 · Evaluasi LLM dan agent
 
 Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh keputusan arsitektur dan training diukur memakai `val_loss` dan `bpb` (*bits per byte*) pada data validasi Wikipedia bahasa Indonesia (IDWiki). Pada Modul 7, resep modern (`ckpt/modul7_modern.pt`, 10.979.328 parameter) mencapai `val_loss` 2,8546 dan `bpb` 1,2423 (Terukur), lebih baik daripada resep GPT-2 (`ckpt/modul7_gpt2.pt`, 12.256.512 parameter) dengan `val_loss` 2,9932 dan `bpb` 1,3027 (Terukur).

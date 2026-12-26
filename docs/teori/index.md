@@ -1,3 +1,7 @@
+---
+icon: lucide/book-open
+---
+
 # Teori
 
 Tujuh halaman teori ini melengkapi praktikum secara utuh: mulai dari fondasi transformer, tahapan training dan reinforcement learning, sistem training dan inference, RAG dan AI agents, evaluasi, hingga diffusion LLM. Seluruh materi disusun secara mandiri dari catatan kuliah [Stanford CME295: Transformers & Large Language Models](https://cme295.stanford.edu/) Lecture 1 sampai Lecture 8 beserta paper rujukannya, lengkap dengan ilustrasi interaktif dan tanpa mengambil tangkapan layar slide.

@@ -1,3 +1,7 @@
+---
+icon: lucide/cpu
+---
+
 # Module 2A · A first mini GPT
 
 A **language model** is a program that takes a piece of text and gives a probability to every possible next token. A token is a unit of text produced by the tokenizer: a word, part of a word, or a punctuation mark. For example, given the Indonesian text "Pembangkit listrik tenaga" ("power plant driven by"), a good model gives a high probability to the token `" uap"` ("steam") and a very low probability to the token `" kucing"` ("cat"). This task is called **next-token prediction**. If we repeat the guess (guess one token, append it to the text, guess again), the model can write long text.

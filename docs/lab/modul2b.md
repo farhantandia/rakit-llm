@@ -1,3 +1,7 @@
+---
+icon: lucide/compass
+---
+
 # Modul 2B · Positional encoding
 
 **Positional encoding** adalah cara apa pun untuk memberi tahu model urutan token. Informasi ini harus dimasukkan secara khusus, karena attention, bagian inti Transformer, menghitung relevansi antar token hanya dari isi vektornya. Perhitungan itu tidak melihat urutan. Ambil dua kalimat "anjing menggigit orang" dan "orang menggigit anjing". Keduanya berisi tiga token yang sama. Tanpa informasi posisi, attention memberi skor yang sama untuk pasangan "anjing" dan "menggigit" di kedua kalimat, dan model tidak bisa tahu siapa menggigit siapa.

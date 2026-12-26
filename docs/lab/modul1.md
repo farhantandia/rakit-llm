@@ -1,3 +1,7 @@
+---
+icon: lucide/scissors
+---
+
 # Modul 1 · Tokenizer
 
 Model bahasa seperti GPT tidak bisa membaca huruf. Di dalamnya hanya ada perkalian matriks, jadi yang bisa diterima model hanyalah angka. Sebelum teks masuk ke model, teks harus diubah menjadi deretan angka, dan saat model menghasilkan jawaban, deretan angka itu harus diubah kembali menjadi teks. Bagian yang mengerjakan kedua arah ini disebut **tokenizer**. Tokenizer memotong teks menjadi potongan kecil yang disebut **token**, lalu memberi setiap token sebuah nomor, yaitu **token id**. Daftar semua token yang dikenal tokenizer beserta nomornya disebut **kamus** (vocabulary).

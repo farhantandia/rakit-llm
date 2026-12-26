@@ -1,3 +1,7 @@
+---
+icon: lucide/blocks
+---
+
 # Transformer & LLM foundations
 
 !!! info "Source"

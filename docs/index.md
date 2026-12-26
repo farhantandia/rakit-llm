@@ -1,3 +1,7 @@
+---
+icon: lucide/house
+---
+
 # Rakit LLM
 
 Banyak orang menggunakan AI setiap hari, tetapi jarang melihat cara kerjanya di balik layar. Rakit LLM menjelaskan cara kerja LLM dari dasar. Penjelasan dimulai dari intuisi dan ilustrasi interaktif, lalu diuji langsung lewat eksperimen kecil di laptop.

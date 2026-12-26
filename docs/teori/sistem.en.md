@@ -1,3 +1,7 @@
+---
+icon: lucide/server
+---
+
 # LLM training and inference systems
 
 !!! info "Source"

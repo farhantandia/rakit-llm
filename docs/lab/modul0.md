@@ -1,3 +1,7 @@
+---
+icon: lucide/gauge
+---
+
 # Modul 0 · GPU dan alat ukur
 
 Setiap modul di lab ini membandingkan dua hal: dua tokenizer, dua cara memberi informasi posisi, dua jenis attention. Perbandingan seperti itu hanya berarti kalau cara mengukurnya benar dan sama untuk kedua pihak. Modul 0 menyiapkan alat ukurnya. Sebelum menyentuh model apa pun, kita harus bisa menjawab tiga pertanyaan dengan angka yang benar: berapa lama sebuah operasi berjalan di GPU (Graphics Processing Unit), berapa memori GPU yang dipakai operasi itu, dan apakah hasilnya sama kalau eksperimen diulang.

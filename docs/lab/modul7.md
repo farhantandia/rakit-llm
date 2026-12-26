@@ -1,3 +1,7 @@
+---
+icon: lucide/award
+---
+
 # Modul 7 · Penutup
 
 Modul 0 sampai 6 masing-masing menguji satu komponen model bahasa: tokenizer, cara memberi informasi posisi, attention, normalisasi, FFN (feed-forward network), dan cara training. Setiap kali, model lainnya dibiarkan sama dan hanya satu bagian yang diganti. Eksperimen seperti ini disebut **ablation**. Dengan cara ini kita tahu perubahan mana yang menyebabkan selisih val loss.

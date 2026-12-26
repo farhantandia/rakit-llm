@@ -1,3 +1,7 @@
+---
+icon: lucide/bot
+---
+
 # RAG, tool calling, and AI agents
 
 !!! info "Source"

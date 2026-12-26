@@ -1,3 +1,7 @@
+---
+icon: lucide/book-open
+---
+
 # Theory
 
 These seven theory pages complement the labs end to end: from transformer foundations, staged training and reinforcement learning, training and inference systems, RAG and AI agents, evaluation, to diffusion LLMs. All material is written independently from study notes on [Stanford CME295: Transformers & Large Language Models](https://cme295.stanford.edu/) Lectures 1 through 8 and their cited papers, complete with original interactive illustrations and no slide screenshots.

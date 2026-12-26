@@ -1,3 +1,7 @@
+---
+icon: lucide/eye
+---
+
 # Modul 3 · Attention
 
 **Attention** adalah bagian model yang membuat setiap token bisa memakai informasi dari token-token sebelumnya. Untuk setiap pasangan token (token yang sedang diproses dan token yang dilihat), attention menghitung satu angka yang disebut **skor**: seberapa relevan token yang dilihat bagi token yang sedang diproses. Skor-skor itu diubah menjadi bobot dengan **softmax** (semua bobot positif dan jumlahnya 1), lalu informasi semua token yang dilihat dijumlahkan sesuai bobotnya.
