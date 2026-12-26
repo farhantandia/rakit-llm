@@ -136,15 +136,26 @@ Sebelum transformer diperkenalkan pada 2017, peneliti telah mengembangkan bebera
 
 ### One-hot: semua kata memiliki jarak yang sama
 
-Pendekatan paling awal cukup sederhana. Untuk kamus berisi V kata, setiap kata diwakili vektor sepanjang V berisi nol semua, kecuali satu angka 1 di posisinya. Dengan kamus `[teddy, bear, soft, book]`, kata `"bear"` menjadi `[0, 1, 0, 0]`.
+Pendekatan paling awal cukup sederhana. Jika kamus berisi V kata, setiap kata diwakili vektor sepanjang V berisi angka 0 semua, kecuali satu angka 1 di posisinya. Dengan kamus `[teddy, bear, soft, book]`, tiga kata pertama dan terakhir menjadi:
 
-Keterbatasannya, dua vektor one-hot yang berbeda selalu tegak lurus. Akibatnya, *cosine similarity* antar kata selalu 0 (Rumus). Bagi model, jarak `"bear"` terhadap `"teddy"` sama persis dengan jaraknya terhadap `"book"`.
+- `"teddy"` = `[1, 0, 0, 0]`
+- `"bear"` = `[0, 1, 0, 0]`
+- `"book"` = `[0, 0, 0, 1]`
+
+Keterbatasannya langsung terlihat saat komputer mengukur kemiripan dua kata. Cara paling umum mengukur kemiripan dua vektor adalah mengalikan angka pada posisi yang sama lalu menjumlahkannya (*dot product*, dasar dari *cosine similarity*). Pada dua kata one-hot yang berbeda, angka 1 tidak pernah berada di kolom yang sama, sehingga hasil kalinya selalu `1×0 + 0×1 + 0×0 + 0×0 = 0` (Rumus).
+
+Secara geometri, vektor dengan hasil kali 0 disebut saling tegak lurus (membentuk sudut 90 derajat). Akibatnya, di mata model, kemiripan `"bear"` dengan `"teddy"` adalah 0, sama persis dengan kemiripannya terhadap `"book"`. Representasi ini tidak menyimpan informasi makna sama sekali.
 
 ### Word2vec: mulai mempelajari makna kata
 
-Pada 2013, Word2vec memperkenalkan pendekatan belajar embedding lewat tugas tebak kata. Varian CBOW menebak kata tengah dari kata di sekitarnya, sedangkan skip-gram melakukan kebalikannya. Yang disimpan bukan hasil tebakannya, melainkan bobot lapisan tersembunyinya. Bobot tersebut menjadi vektor embedding dengan dimensi d yang jauh lebih kecil dari V.
+Pada 2013, Word2vec mengatasi masalah tersebut dengan melatih jaringan saraf sederhana lewat tugas tebak kata. Ambil contoh kalimat `"Kucing tidur di kasur"`. Word2vec memiliki dua variasi latihan:
 
-Hasilnya memperlihatkan bahwa hubungan makna ikut tertangkap. Vektor `"king" − "man" + "woman"` berada paling dekat ke `"queen"` (Literatur, Mikolov dkk. 2013). Namun, Word2vec tetap memiliki dua keterbatasan. Urutan kata tidak diperhitungkan, dan setiap kata hanya memiliki satu vektor tetap. Kata `"bank"` sungai dan `"bank"` keuangan terpaksa memakai vektor yang sama.
+- **CBOW (*Continuous Bag of Words*):** model diberi kata-kata di sekelilingnya (`"Kucing"`, `"di"`, `"kasur"`), lalu diminta menebak kata yang kosong di tengah (`"tidur"`).
+- **Skip-gram:** prosesnya dibalik. Model diberi satu kata tengah (`"tidur"`), lalu diminta menebak kata-kata yang biasanya muncul di sekitarnya (`"Kucing"`, `"di"`, `"kasur"`).
+
+Setelah latihan selesai, yang kita simpan bukanlah hasil tebakannya, melainkan bobot lapisan tersembunyi jaringan tersebut. Karena kata seperti `"kucing"` dan `"anjing"` sering muncul di lingkungan kalimat yang serupa (misalnya `"___ tidur di kasur"`), jaringan secara otomatis membentuk vektor bobot yang berdekatan untuk keduanya. Bobot inilah yang menjadi vektor *embedding* dengan dimensi d yang jauh lebih ringkas daripada ukuran kamus V.
+
+Hasilnya memperlihatkan bahwa hubungan makna ikut tertangkap: vektor `"king" − "man" + "woman"` mendarat paling dekat ke `"queen"` (Literatur, Mikolov dkk. 2013). Namun, Word2vec masih memiliki dua keterbatasan. Urutan kata tidak diperhitungkan, dan setiap kata hanya boleh memiliki satu vektor tetap. Kata `"bank"` pada *"tepi bank sungai"* dan *"menabung di bank"* terpaksa memakai vektor yang sama persis.
 
 ### RNN dan LSTM: urutan terbaca, tetapi memori cepat melemah
 
@@ -156,27 +167,36 @@ Selain itu, RNN berjalan lambat karena prosesnya sekuensial. Setiap langkah haru
 
 ## 3. Self-attention dan transformer encoder-decoder
 
-Pada 2017, paper *Attention Is All You Need* (Vaswani dkk. 2017) menghilangkan RNN sepenuhnya dan hanya mempertahankan attention. Di dalam **self-attention**, setiap kata terhubung langsung dengan semua kata lain melalui tiga proyeksi:
+Ingat keterbatasan Word2vec tadi: vektor kata `"bank"` selalu tetap, tidak peduli kalimatnya membahas sungai atau keuangan. Untuk membedakan maknanya, kata `"bank"` harus melihat kata-kata lain di dalam kalimat yang sama, lalu memperbarui vektornya sesuai konteks. Mekanisme saling melihat antar kata dalam satu kalimat inilah yang disebut **self-attention**.
 
-| Proyeksi | Peran | Analogi |
+Pada 2017, paper *Attention Is All You Need* (Vaswani dkk. 2017) membuang RNN sepenuhnya dan membangun arsitektur **Transformer** hanya dari mekanisme attention ini. Agar setiap kata dapat bertukar informasi dengan tepat, vektor embedding X diubah menjadi tiga peran melalui perkalian matriks bobot (\(Q = XW_q\), \(K = XW_k\), dan \(V = XW_v\)):
+
+| Proyeksi | Peran | Analogi pencarian |
 |---|---|---|
-| Query (Q) | milik token yang sedang dihitung | "informasi apa yang sedang dicari?" |
-| Key (K) | milik setiap token yang dapat dilihat | "informasi apa yang tersedia di sini?" |
-| Value (V) | isi informasi yang diambil | "berikut isi informasinya" |
+| Query (Q) | milik kata yang sedang diproses | "konteks apa yang sedang saya cari?" |
+| Key (K) | label milik setiap kata di kalimat | "informasi apa yang saya tawarkan?" |
+| Value (V) | isi informasi milik setiap kata | "berikut isi yang akan diambil jika cocok" |
 
-Ketiga vektor ini dihasilkan dari perkalian embedding X dengan matriks bobot: \(Q = XW_q\), \(K = XW_k\), dan \(V = XW_v\). Bobot perhatian kemudian dihitung dengan rumus berikut:
+Proses self-attention berjalan dalam tiga langkah sederhana:
+
+1. **Hitung kecocokan (\(QK^\top\)):** bandingkan *Query* kata yang sedang diproses dengan *Key* seluruh kata di kalimat, menghasilkan tabel skor berukuran n × n. Pada kalimat *"pergi ke bank sungai"*, *Query* kata `"bank"` cocok kuat dengan *Key* kata `"sungai"`.
+2. **Ubah skor menjadi bobot persentase (softmax):** bagi skor dengan \(\sqrt{d_k}\) agar nilainya tidak membesar saat dimensi vektor besar (yang membuat gradien mengecil), lalu ubah menjadi bobot peluang yang berjumlah 1.
+3. **Gabungkan informasinya (\(\times V\)):** vektor baru kata `"bank"` adalah gabungan berbobot dari *Value* semua kata lain, sehingga maknanya kini bergeser menjadi *"tepi sungai"*.
+
+Ketiga langkah tersebut diringkas dalam satu persamaan:
 
 $$\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$$
 
-Perkalian \(QK^\top\) membentuk tabel skor n × n antara semua query dan key. Softmax per baris mengubah skor tersebut menjadi bobot peluang yang berjumlah 1. Pembagian \(\sqrt{d_k}\) menjaga skala skor tetap terkendali; tanpa faktor ini, softmax menjadi terlalu tajam dan gradien mengecil.
-
-Dalam praktiknya, *multi-head attention* menjalankan proses ini h kali secara paralel dengan proyeksi berbeda. Hasilnya digabungkan lalu diproyeksikan kembali ke `d_model`. Contoh perhitungan lengkap pada 6 token tersedia di [Modul 2A](../lab/modul2a.md). Karena seluruh operasinya berupa perkalian matriks besar, GPU dapat memproses semua token secara paralel.
+Dalam praktiknya, Transformer menjalankan proses ini secara paralel pada h sudut pandang sekaligus (*multi-head attention*). Satu *head* dapat berfokus pada hubungan subjek-predikat, sedangkan *head* lain berfokus pada kata ganti atau keterangan. Hasil semua *head* lalu digabungkan dan diproyeksikan kembali ke dimensi `d_model`. Contoh hitungan angka pada 6 token tersedia di [Modul 2A](../lab/modul2a.md). Karena seluruh operasinya berupa perkalian matriks besar, GPU dapat memproses semua kata secara serentak tanpa menunggu satu per satu seperti RNN.
 
 <div class="viz" data-viz="attention"></div>
 
 ### Arsitektur encoder-decoder
 
-Transformer (2017) awalnya dirancang untuk terjemahan bahasa. Strukturnya terdiri atas dua bagian utama: encoder membaca kalimat sumber, lalu decoder menyusun terjemahannya.
+Arsitektur Transformer (2017) awalnya dirancang untuk menerjemahkan kalimat dari satu bahasa ke bahasa lain. Cara kerjanya menyerupai penerjemah manusia dan dibagi menjadi dua bagian utama:
+
+- **Encoder (bagian pembaca):** membaca seluruh kalimat sumber sekaligus, baik dari kiri maupun kanan, untuk membangun pemahaman konteks yang utuh.
+- **Decoder (bagian penulis):** menulis kalimat terjemahan satu kata demi satu kata. Bagian ini memakai *masked self-attention* (hanya boleh melihat kata terjemahan yang sudah ditulis di kiri) dan *cross-attention* (merujuk hasil bacaan Encoder untuk mencari kata sumber yang paling relevan).
 
 ```mermaid
 flowchart LR

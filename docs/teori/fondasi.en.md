@@ -136,15 +136,26 @@ Before the transformer appeared in 2017, researchers developed several generatio
 
 ### One-hot: every word sits at equal distance
 
-The earliest approach was straightforward. For a vocabulary of V words, each word receives a length-V vector of zeros with a single 1 at its index. With `[teddy, bear, soft, book]`, `"bear"` becomes `[0, 1, 0, 0]`.
+The earliest approach was straightforward. For a vocabulary of V words, each word receives a length-V vector of 0 values with a single 1 at its index. With `[teddy, bear, soft, book]`, three example words become:
 
-The limitation is that any two distinct one-hot vectors are orthogonal. Their *cosine similarity* is always 0 (Formula). To the model, `"bear"` is just as distant from `"teddy"` as it is from `"book"`.
+- `"teddy"` = `[1, 0, 0, 0]`
+- `"bear"` = `[0, 1, 0, 0]`
+- `"book"` = `[0, 0, 0, 1]`
+
+The limitation appears as soon as a computer measures similarity between two words. The standard method multiplies matching positions and sums the products (*dot product*, the basis of *cosine similarity*). For any two distinct one-hot words, the 1 sits in different columns, so the sum is always `1×0 + 0×1 + 0×0 + 0×0 = 0` (Formula).
+
+Geometrically, vectors whose dot product is 0 are orthogonal (forming a 90 degree angle). As a result, `"bear"` has 0 similarity to `"teddy"`, the exact same as its similarity to `"book"`. This representation encodes no meaning at all.
 
 ### Word2vec: learning word meaning
 
-In 2013, Word2vec introduced learned embeddings through a word-prediction task. CBOW predicts a center word from surrounding words, while skip-gram does the reverse. The hidden layer weights are kept rather than the predictions. Those weights become word embeddings of dimension d much smaller than V.
+In 2013, Word2vec addressed this limitation by training a small neural network on a word-prediction task. Take the sentence `"The cat sleeps on the mat"`. Word2vec offers two training setups:
 
-The resulting vectors captured semantic relationships. `"king" − "man" + "woman"` lands closest to `"queen"` (Literature, Mikolov et al. 2013). Still, Word2vec retained two limits. Word order is ignored, and each word has only one fixed vector. `"bank"` of a river and a financial `"bank"` share the exact same vector.
+- **CBOW (*Continuous Bag of Words*):** given the surrounding words (`"The"`, `"cat"`, `"on"`, `"the"`, `"mat"`), the model predicts the missing middle word (`"sleeps"`).
+- **Skip-gram:** the reverse setup. Given one center word (`"sleeps"`), the model predicts the surrounding context words (`"The"`, `"cat"`, `"on"`, `"the"`, `"mat"`).
+
+Once training finishes, the hidden layer weights are kept rather than the predictions. Because words like `"cat"` and `"dog"` frequently appear in similar contexts (such as `"The ___ sleeps on the mat"`), the network automatically learns nearby weight vectors for both. Those weights become word *embeddings* of dimension d much smaller than the vocabulary size V.
+
+The resulting vectors captured semantic relationships: `"king" − "man" + "woman"` lands closest to `"queen"` (Literature, Mikolov et al. 2013). Still, Word2vec retained two limits. Word order is ignored, and each word has only one fixed vector. `"bank"` of a river and a financial `"bank"` share the exact same vector.
 
 ### RNNs and LSTMs: order enters, but memory fades
 
@@ -156,27 +167,36 @@ RNNs are also slow because execution is sequential. Each step waits for the prio
 
 ## 3. Self-attention and the encoder-decoder transformer
 
-In 2017, *Attention Is All You Need* (Vaswani et al. 2017) removed recurrence entirely and relied solely on attention. Inside **self-attention**, every word connects directly to all other words through three projections:
+Recall Word2vec's limitation: the vector for `"bank"` stays fixed regardless of whether the sentence discusses a river or finance. To disambiguate its meaning, `"bank"` must inspect the other words in the same sentence and update its vector from context. This mechanism of words exchanging context within one sentence is **self-attention**.
 
-| Projection | Role | Analogy |
+In 2017, *Attention Is All You Need* (Vaswani et al. 2017) removed recurrence entirely and built the **Transformer** purely from attention. To let each word exchange the right information, input embeddings X are projected into three roles via learned weight matrices (\(Q = XW_q\), \(K = XW_k\), and \(V = XW_v\)):
+
+| Projection | Role | Search analogy |
 |---|---|---|
-| Query (Q) | belongs to the current token | "what information is needed?" |
-| Key (K) | belongs to each visible token | "what information is available here?" |
-| Value (V) | the actual content retrieved | "here is the information" |
+| Query (Q) | belongs to the current word | "what context am I looking for?" |
+| Key (K) | label on each word in the sentence | "what information do I offer?" |
+| Value (V) | content carried by each word | "here is the information to retrieve if matched" |
 
-All three come from multiplying embeddings X by learned weight matrices: \(Q = XW_q\), \(K = XW_k\), and \(V = XW_v\). Attention weights follow one equation:
+Self-attention runs in three straightforward steps:
+
+1. **Compute compatibility (\(QK^\top\)):** compare the current word's *Query* against every word's *Key*, forming an n × n score matrix. In *"walk by the river bank"*, the *Query* for `"bank"` matches strongly with the *Key* for `"river"`.
+2. **Convert scores to percentage weights (softmax):** divide scores by \(\sqrt{d_k}\) so values stay well-scaled at large vector dimensions (preventing vanishing gradients), then apply softmax so weights sum to 1.
+3. **Combine the information (\(\times V\)):** the updated vector for `"bank"` is a weighted sum of every word's *Value*, shifting its meaning toward *"river edge"*.
+
+All three steps are summarized in a single equation:
 
 $$\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$$
 
-Multiplying \(QK^\top\) produces an n × n score matrix across all queries and keys. Row-wise softmax turns scores into weights summing to 1. Dividing by \(\sqrt{d_k}\) keeps scores well-scaled; without it, softmax becomes overly sharp and gradients vanish.
-
-In practice, *multi-head attention* runs this h times in parallel with separate projections. Outputs are concatenated and projected back to `d_model`. A full worked example with 6 tokens is in [Module 2A](../lab/modul2a.md). Because the entire step is large matrix multiplication, GPUs process all tokens in parallel.
+In practice, the Transformer runs this in parallel across h viewpoints (*multi-head attention*). One *head* can track subject-verb agreement while another tracks pronouns or modifiers. All *head* outputs are concatenated and projected back to `d_model`. A full worked example with 6 tokens is in [Module 2A](../lab/modul2a.md). Because the entire step is large matrix multiplication, GPUs process all words simultaneously rather than one by one as in an RNN.
 
 <div class="viz" data-viz="attention"></div>
 
 ### The encoder-decoder architecture
 
-The Transformer (2017) was originally designed for translation. It consists of two main parts: an encoder reads the source sentence, and a decoder writes the translation.
+The Transformer (2017) was originally designed to translate a sentence from one language to another. Like a human translator, it splits the job into two main parts:
+
+- **Encoder (the reader):** reads the entire source sentence at once, left and right, to build a full contextual representation.
+- **Decoder (the writer):** generates the translation one word at a time. It uses *masked self-attention* (attending only to already-written words on the left) and *cross-attention* (consulting the Encoder's output to focus on the most relevant source words).
 
 ```mermaid
 flowchart LR
