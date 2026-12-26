@@ -1,7 +1,3 @@
----
-icon: lucide/compass
----
-
 # Module 2B · Positional encoding
 
 **Positional encoding** is any way of telling a model the order of its tokens. This information has to be added on purpose, because attention, the core of the Transformer, computes how relevant tokens are to each other from their vectors alone. That computation does not look at order. Take the two sentences "dog bites man" and "man bites dog". Both contain the same three tokens. Without position information, attention gives the pair "dog" and "bites" the same score in both sentences, and the model cannot tell who bit whom.

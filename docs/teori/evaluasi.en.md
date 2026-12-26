@@ -1,7 +1,3 @@
----
-icon: lucide/clipboard-check
----
-
 # Evaluating LLMs and agents
 
 !!! info "Source"

@@ -1,7 +1,3 @@
----
-icon: lucide/clipboard-check
----
-
 # Evaluasi LLM dan agent
 
 !!! info "Sumber"

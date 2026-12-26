@@ -111,3 +111,30 @@
 @media (prefers-reduced-motion: reduce) {
   .viz *, .viz *::before { animation: none !important; transition: none !important; }
 }
+
+/* Hierarki sidebar: judul Bab lebih besar & tegas (dengan ikon), sub-bab lebih kecil dengan dot point. */
+.md-nav--primary > .md-nav__list > .md-nav__item > .md-nav__link,
+.md-nav--primary > .md-nav__list > .md-nav__item--section > .md-nav__container > .md-nav__link {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.md-nav--primary nav[data-md-level="1"] > .md-nav__list > .md-nav__item > .md-nav__link {
+  font-size: 0.68rem;
+  font-weight: 400;
+  padding-left: 0.35rem;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+.md-nav--primary nav[data-md-level="1"] > .md-nav__list > .md-nav__item > .md-nav__link::before {
+  content: "•";
+  color: var(--md-default-fg-color--lighter);
+  font-size: 0.75rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.md-nav--primary nav[data-md-level="1"] > .md-nav__list > .md-nav__item > .md-nav__link--active {
+  font-weight: 600;
+}
+.md-nav--primary nav[data-md-level="1"] > .md-nav__list > .md-nav__item > .md-nav__link--active::before {
+  color: var(--md-primary-fg-color);
+}

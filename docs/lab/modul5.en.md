@@ -1,7 +1,3 @@
----
-icon: lucide/network
----
-
 # Module 5 · Feed-forward network
 
 Every transformer block has two parts. The first, attention, lets each token pull information from the tokens before it. The second is the **feed-forward network (FFN)**, often also called the MLP (multi-layer perceptron). The FFN processes each token on its own. In our lab model, one token's vector holds 384 numbers. The FFN widens it to 1,536 numbers, applies an activation function to each number, then narrows it back to 384 numbers. No information moves between tokens inside the FFN.

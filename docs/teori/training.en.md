@@ -1,7 +1,3 @@
----
-icon: lucide/layers
----
-
 # Staged training
 
 !!! info "Source"

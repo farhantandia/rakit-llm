@@ -1,7 +1,3 @@
----
-icon: lucide/bot
----
-
 # RAG, tool calling, dan AI agents
 
 !!! info "Sumber"

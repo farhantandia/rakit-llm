@@ -1,7 +1,3 @@
----
-icon: lucide/sliders-horizontal
----
-
 # Module 4 · Normalization
 
 **Normalization** is an operation that brings a vector back to a fixed scale. In a GPT model, every token is represented by one vector of 384 numbers (in the lab model). This vector passes through 6 Blocks in a row, and every Block adds the output of attention and of the MLP (multilayer perceptron, the two-layer neural network inside the Block) to it. Without a safeguard, the size of the numbers in the vector can keep changing from layer to layer. A normalization layer measures the size of the vector and divides by it, so the next layer always receives input at a similar scale.

@@ -1,7 +1,3 @@
----
-icon: lucide/target
----
-
 # Reinforcement learning untuk LLM
 
 !!! info "Sumber"

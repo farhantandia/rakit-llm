@@ -1,7 +1,3 @@
----
-icon: lucide/sparkles
----
-
 # Diffusion LLMs
 
 !!! info "Source"

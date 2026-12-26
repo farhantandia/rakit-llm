@@ -1,7 +1,3 @@
----
-icon: lucide/scale
----
-
 # Module 8 · Evaluating LLMs and agents
 
 In [Module 0](modul0.md) through [Module 7](modul7.md), every architecture and training choice was measured using `val_loss` and `bpb` (bits per byte) on the Indonesian Wikipedia (IDWiki) validation set. In Module 7, the modern recipe (`ckpt/modul7_modern.pt`, 10,979,328 parameters) reached `val_loss` 2.8546 and `bpb` 1.2423 (Measured), beating the GPT-2 recipe (`ckpt/modul7_gpt2.pt`, 12,256,512 parameters) at `val_loss` 2.9932 and `bpb` 1.3027 (Measured).

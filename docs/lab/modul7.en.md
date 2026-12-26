@@ -1,7 +1,3 @@
----
-icon: lucide/award
----
-
 # Module 7 · Wrap-up
 
 Modules 0 to 6 each test one component of a language model: the tokenizer, the way position information is given, attention, normalization, the FFN (feed-forward network), and the way training is done. Each time, the rest of the model stays the same and only one part is swapped. An experiment like this is called an **ablation**. It tells us which change caused a difference in val loss.

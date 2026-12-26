@@ -1,7 +1,3 @@
----
-icon: lucide/server
----
-
 # Sistem training dan inference LLM
 
 !!! info "Sumber"

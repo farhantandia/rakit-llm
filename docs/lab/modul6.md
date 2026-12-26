@@ -1,7 +1,3 @@
----
-icon: lucide/flame
----
-
 # Modul 6 · Resep training
 
 **Resep training** adalah semua keputusan di luar arsitektur model yang menentukan seberapa cepat dan seberapa baik model belajar. Contohnya: format angka yang dipakai saat menghitung, besar learning rate, cara learning rate berubah dari step pertama sampai terakhir, dan pembagian budget komputasi antara ukuran model dan jumlah token. Model, data, dan kode yang sama bisa memberi val loss yang berbeda jauh hanya karena resepnya berbeda. Di modul ini, mengganti schedule learning rate saja menurunkan val loss model lab dari 2,9034 menjadi 2,8639 (Terukur, Langkah 5, satu seed).

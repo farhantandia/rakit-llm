@@ -1,7 +1,3 @@
----
-icon: lucide/sparkles
----
-
 # Diffusion LLM
 
 !!! info "Sumber"

@@ -1,7 +1,3 @@
----
-icon: lucide/layers
----
-
 # Training bertahap
 
 !!! info "Sumber"

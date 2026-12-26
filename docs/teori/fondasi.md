@@ -1,7 +1,3 @@
----
-icon: lucide/blocks
----
-
 # Fondasi transformer & LLM
 
 !!! info "Sumber"

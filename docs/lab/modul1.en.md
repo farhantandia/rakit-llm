@@ -1,7 +1,3 @@
----
-icon: lucide/scissors
----
-
 # Module 1 · Tokenizer
 
 A language model such as GPT cannot read letters. Inside it there are only matrix multiplications, so all a model can take in is numbers. Before text enters the model, it has to be turned into a sequence of numbers, and when the model produces an answer, that sequence has to be turned back into text. The part that does both directions is called the **tokenizer**. A tokenizer cuts text into small pieces called **tokens**, then gives each token a number, the **token id**. The list of every token the tokenizer knows, with its number, is called the **vocabulary**.

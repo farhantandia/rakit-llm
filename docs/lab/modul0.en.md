@@ -1,7 +1,3 @@
----
-icon: lucide/gauge
----
-
 # Module 0 · GPU and measuring tools
 
 Every module in this lab compares two things: two tokenizers, two ways of giving the model position information, two kinds of attention. Such a comparison only means something if the measurement is correct and the same for both sides. Module 0 prepares the measuring tools. Before touching any model, we must be able to answer three questions with correct numbers: how long an operation takes on the GPU (Graphics Processing Unit), how much GPU memory that operation uses, and whether the result is the same when the experiment is repeated.

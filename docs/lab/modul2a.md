@@ -1,7 +1,3 @@
----
-icon: lucide/cpu
----
-
 # Modul 2A · GPT mini pertama
 
 **Model bahasa** (language model) adalah program yang menerima sepotong teks lalu memberi peluang untuk setiap kemungkinan token berikutnya. Token adalah satuan teks hasil tokenizer: satu kata, sebagian kata, atau satu tanda baca. Contohnya, diberi teks "Pembangkit listrik tenaga", model yang baik memberi peluang besar untuk token `" uap"` dan peluang sangat kecil untuk token `" kucing"`. Tugas ini disebut **next-token prediction**. Kalau tebakan diulang (tebak satu token, tempelkan ke teks, tebak lagi), model bisa menulis teks panjang.
