@@ -1,9 +1,9 @@
 # Fondasi transformer & LLM
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) dan [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
+    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) dan [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Materi disusun ulang secara mandiri tanpa mengambil tangkapan layar slide.
 
-Mengapa arsitektur transformer menggantikan hampir semua metode bahasa sebelumnya? Apa saja yang berubah sejak arsitektur transformer pertama kali diperkenalkan dalam paper *Attention Is All You Need* (2017) hingga LLM modern? Halaman ini menjawab keduanya dari dasar. Topik yang memiliki eksperimen sendiri diringkas di sini dan ditautkan ke halaman lab terkait.
+Mengapa arsitektur transformer menggantikan hampir semua metode pemrosesan bahasa sebelumnya? Apa saja yang berubah sejak arsitektur transformer pertama kali diperkenalkan dalam paper *Attention Is All You Need* (2017) hingga LLM modern? Halaman ini menjawab keduanya dari dasar. Topik yang memiliki eksperimen sendiri diringkas di sini dan ditautkan ke halaman lab terkait.
 
 ## Kamus singkat
 
@@ -30,7 +30,7 @@ Sembilan istilah berikut sering digunakan di seluruh halaman ini:
 | 4. Tiga keluarga model | Apa perbedaan BERT dan GPT, dan mengapa arsitektur GPT yang mendominasi? |
 | 5. Scaling | Kapan memperbesar model sepadan dengan biayanya? |
 | 6. Mixture of Experts | Bagaimana model memiliki parameter besar tanpa biaya hitung per token ikut membesar? |
-| 7. Komponen modern | Bagian apa dari transformer 2017 yang telah diperbarui? |
+| 7. Komponen modern | Bagian apa dari arsitektur Transformer (2017) yang telah diperbarui? |
 | 8. Decoding | Bagaimana model memilih satu kata berikutnya? |
 | 9. Prompting | Seberapa panjang konteks yang benar-benar bermanfaat? |
 
@@ -121,11 +121,11 @@ Sebaliknya, **perplexity** tidak membutuhkan teks referensi. Metrik ini mengukur
 flowchart TB
   subgraph R1[" "]
     direction LR
-    A["One-hot<br>jarak sama"] --> B["Word2vec 2013<br>tanpa konteks"] --> C["RNN / LSTM<br>urutan, lupa jauh"]
+    A["One-hot<br>tanpa relasi makna"] --> B["Word2vec 2013<br>tanpa konteks"] --> C["RNN / LSTM<br>baca berurutan"]
   end
   subgraph R2[" "]
     direction LR
-    D["Attention 2014<br>jalur langsung"] --> E["Transformer 2017<br>attention saja"] --> F["LLM<br>transformer + skala"]
+    D["Attention 2014<br>akses konteks langsung"] --> E["Transformer 2017<br>attention saja"] --> F["LLM<br>transformer + skala"]
   end
   C --> D
 ```
@@ -174,7 +174,7 @@ Dalam praktiknya, *multi-head attention* menjalankan proses ini h kali secara pa
 
 ### Arsitektur encoder-decoder
 
-Transformer 2017 awalnya dirancang untuk terjemahan bahasa. Strukturnya terdiri atas dua tumpukan blok: encoder membaca kalimat sumber, lalu decoder menyusun terjemahannya.
+Transformer (2017) awalnya dirancang untuk terjemahan bahasa. Strukturnya terdiri atas dua bagian utama: encoder membaca kalimat sumber, lalu decoder menyusun terjemahannya.
 
 ```mermaid
 flowchart LR
@@ -212,7 +212,7 @@ Saat menerjemahkan `"A cute teddy bear is reading."`, prosesnya berlangsung dala
 
 Satu kalimat sering memiliki beberapa lanjutan yang sama-sama valid, misalnya *"what a great day"*, *"lecture"*, atau *"book"*. **Label smoothing** melunakkan target one-hot yang kaku. Kata target diberi nilai \(1 - \varepsilon\), sedangkan sisanya dibagi rata \(\varepsilon / (V - 1)\) ke kata lain.
 
-Pada kamus 4 kata dengan ε = 0,1, target `[1, 0, 0, 0]` menjadi `[0,9; 0,033; 0,033; 0,033]` (Rumus). Model menjadi tidak terlalu ekstrem dalam keyakinannya, dan paper transformer melaporkan peningkatan skor BLEU (Literatur, Vaswani dkk. 2017).
+Pada kamus 4 kata dengan ε = 0,1, target `[1, 0, 0, 0]` menjadi `[0,9; 0,033; 0,033; 0,033]` (Rumus). Model tidak memusatkan seluruh probabilitas pada satu jawaban saja, dan paper transformer melaporkan peningkatan skor BLEU (Literatur, Vaswani dkk. 2017).
 
 ## 4. Tiga keluarga model: encoder-decoder, encoder-only, decoder-only
 
@@ -263,7 +263,7 @@ Decoder-only mendominasi LLM modern karena strukturnya paling sederhana. Cukup s
 Pada 2020, Kaplan dkk. menemukan pola yang konsisten. Loss menurun secara teratur saat jumlah parameter, jumlah data, dan compute ditingkatkan. Model lebih besar juga lebih hemat data untuk mencapai loss yang sama. Temuan ini mendorong pembangunan model berukuran besar pada 2020–2022.
 
 !!! note "FLOPs vs FLOPS"
-    Perbedaannya terletak pada huruf besar dan kecil. **FLOPs** (s kecil) menyatakan total jumlah operasi hitung. **FLOPS** (atau FLOP/s) menyatakan kecepatan hitung per detik milik GPU. Melatih LLM besar membutuhkan sekitar \(10^{25}\) FLOPs (Literatur, L2). Kecepatan GPU di lab ini diukur di [Modul 0](../lab/modul0.md).
+    Perbedaannya terletak pada huruf besar dan kecil. **FLOPs** (s kecil) menyatakan total jumlah operasi hitung. **FLOPS** (atau FLOP/s) menyatakan kecepatan hitung per detik milik GPU. Melatih LLM besar membutuhkan sekitar \(10^{25}\) FLOPs (Literatur, CME295 Lecture 2). Kecepatan GPU di lab ini diukur di [Modul 0](../lab/modul0.md).
 
 Dua tahun kemudian, Hoffmann dkk. (2022) meneliti pertanyaan lanjutan. Pada anggaran compute tetap, mana yang lebih efektif: memperbesar model atau menambah data? Hasilnya menunjukkan keduanya perlu naik seimbang di sekitar **20 token training per parameter**.
 
@@ -273,9 +273,9 @@ Biaya training dapat ditaksir dengan rumus:
 
 $$C \approx 6 \times N \times D \text{ FLOPs}$$
 
-Di sini N adalah jumlah parameter dan D jumlah token. Model 1 miliar parameter pada titik Chinchilla memerlukan ±20 miliar token. Biayanya sekitar \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1{,}2 \times 10^{20}\) FLOPs (Rumus).
+Di sini N adalah jumlah parameter dan D jumlah token. Model 1 miliar parameter pada rasio optimal Chinchilla memerlukan ±20 miliar token. Biayanya sekitar \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1{,}2 \times 10^{20}\) FLOPs (Rumus).
 
-Catatan penting: titik Chinchilla hanya optimal untuk biaya **training**. Model berukuran kecil jauh lebih hemat saat melayani jutaan pengguna. Karena itu banyak tim melatih model kecil jauh melampaui 20 token per parameter. Uji Chinchilla mini ini dijalankan langsung di [Modul 6](../lab/modul6.md).
+Catatan penting: rasio optimal Chinchilla hanya meminimalkan biaya **training**. Model berukuran kecil jauh lebih hemat saat melayani jutaan pengguna. Karena itu banyak tim melatih model kecil jauh melampaui 20 token per parameter. Uji Chinchilla mini ini dijalankan langsung di [Modul 6](../lab/modul6.md).
 
 ## 6. Mixture of Experts (MoE)
 
@@ -317,7 +317,7 @@ N adalah jumlah expert, \(f_i\) fraksi token yang masuk ke expert i, dan \(P_i\)
 | merata | 0,25 untuk tiap expert | 4 × (4 × 0,25 × 0,25) = 1 |
 | collapse ke satu expert | 1 untuk expert 1, 0 untuk lainnya | 4 × 1 = 4 |
 
-Saat terjadi collapse, nilai loss naik empat kali lipat sehingga gradien mendorong router kembali merata. Karena pemilihan top-k bersifat diskrit dan tidak dapat diturunkan, \(f_i\) diperlakukan sebagai konstanta dan gradien mengalir melalui \(P_i\). Efek routing collapse dengan dan tanpa loss ini diukur langsung di [Modul 5](../lab/modul5.md).
+Saat terjadi collapse, nilai loss naik empat kali lipat sehingga gradien mendorong router kembali menyeimbangkan pembagian token. Karena pemilihan top-k bersifat diskrit dan tidak dapat diturunkan, \(f_i\) diperlakukan sebagai konstanta dan gradien mengalir melalui \(P_i\). Efek routing collapse dengan dan tanpa loss ini diukur langsung di [Modul 5](../lab/modul5.md).
 
 ### Tren desain MoE
 
@@ -399,9 +399,9 @@ Instruksi *"jawab dalam JSON"* biasanya berhasil, tetapi tidak menjamin 100% val
 
 ## 9. Prompting dan jendela konteks
 
-*Context window* mencakup seluruh token yang dibaca model saat memprediksi kata berikutnya. Ini meliputi prompt sekaligus jawaban yang telah ditulis. Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, L2).
+*Context window* mencakup seluruh token yang dibaca model saat memprediksi kata berikutnya. Ini meliputi prompt sekaligus jawaban yang telah ditulis. Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, CME295 Lecture 2).
 
-Patokan cepat untuk teks bahasa Inggris (Perkiraan, dari L2):
+Patokan cepat untuk teks bahasa Inggris (Perkiraan, CME295 Lecture 2):
 
 | Patokan | Nilai |
 |---|---|
@@ -412,7 +412,7 @@ Patokan cepat untuk teks bahasa Inggris (Perkiraan, dari L2):
 
 Teks bahasa Indonesia umumnya memakai lebih banyak token per kata. Perbandingan angkanya antar tokenizer diukur di [Modul 1](../lab/modul1.md).
 
-**Context rot.** Konteks yang lebih panjang tidak otomatis meningkatkan mutu. Semakin penuh konteks, semakin sulit model menemukan satu fakta kecil di dalamnya. Pada uji *needle in a haystack*, akurasi menurun pada konteks sangat panjang, terutama ketika fakta berada di tengah dokumen (Literatur, L2). Oleh karena itu, teknik seperti [RAG](agents.md) hanya mengambil potongan teks yang relevan.
+**Context rot.** Konteks yang lebih panjang tidak otomatis meningkatkan mutu. Semakin penuh konteks, semakin sulit model menemukan satu fakta kecil di dalamnya. Pada uji *needle in a haystack*, akurasi menurun pada konteks sangat panjang, terutama ketika fakta berada di tengah dokumen (Literatur, CME295 Lecture 2). Oleh karena itu, teknik seperti [RAG](agents.md) hanya mengambil potongan teks yang relevan.
 
 | Teknik | Cara kerja | Catatan |
 |---|---|---|
@@ -444,7 +444,7 @@ Seluruh resep modern ini dirakit dan dibandingkan dengan resep GPT-2 di [Modul 7
 ??? question "2. Tanpa pembagian √d_k, apa yang terjadi pada softmax saat dimensi head besar?"
     Dot product dua vektor acak membesar seiring dimensi, sehingga rentang skor makin lebar. Softmax dari skor yang terlalu lebar mendekati one-hot: hampir semua bobot jatuh ke satu token dan gradien token lain mendekati nol. Pembagian √d_k menjaga skala skor tetap wajar.
 
-??? question "3. Model 7 miliar parameter: berapa token training menurut titik Chinchilla, dan berapa FLOPs-nya?"
+??? question "3. Model 7 miliar parameter: berapa token training menurut rasio optimal Chinchilla, dan berapa FLOPs-nya?"
     Sekitar 20 × 7 × 10⁹ = 1,4 × 10¹¹ token. Biayanya 6 × 7 × 10⁹ × 1,4 × 10¹¹ ≈ 5,9 × 10²¹ FLOPs.
 
 ??? question "4. Dalam MoE, mengapa loss load-balancing memakai P_i untuk gradien, bukan f_i?"

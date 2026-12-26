@@ -1,7 +1,7 @@
 # Sistem training dan inference LLM
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (sistem dan hardware LLM), ditambah paper yang dirujuk di [Referensi](#referensi). Teks ditulis ulang dengan bahasa sendiri. Ilustrasinya juga dibuat sendiri.
+    Dirangkum dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (sistem dan hardware LLM) serta paper yang tercantum di [Referensi](#referensi).
 
 [Modul 3](../lab/modul3.md) mengukur biaya attention di GPU laptop. Halaman ini menjelaskan alasan di balik angka-angka tersebut. Kita juga membahas cara server LLM melayani banyak pengguna sekaligus, serta cara melatih model besar di banyak GPU.
 
@@ -13,8 +13,8 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 
 | Istilah | Arti sederhana untuk pemula |
 |---|---|
-| **GPU & VRAM (HBM)** | Cip pengolah grafis tempat LLM berjalan. VRAM (atau HBM) adalah gudang memori utamanya yang besar. |
-| **SRAM** | Memori berkecepatan tinggi di dalam cip GPU, tetapi kapasitasnya sangat kecil (memori kerja langsung di samping unit hitung). |
+| **GPU & VRAM (HBM)** | Cip pengolah grafis tempat LLM berjalan. VRAM (*Video RAM*) atau HBM (*High Bandwidth Memory*) adalah memori utamanya yang berkapasitas besar. |
+| **SRAM** | Memori berkecepatan tinggi di dalam cip GPU (*Static RAM*), dengan kapasitas sangat kecil tepat di samping unit hitung. |
 | **Bandwidth memori** | Lebar jalan untuk memindahkan data dari memori ke mesin hitung GPU setiap detik. |
 | **Prefill & Decode** | Dua fase menjawab: *prefill* membaca seluruh pertanyaan sekaligus, lalu *decode* menulis jawaban satu kata demi satu kata. |
 | **KV cache** | Catatan simpanan untuk kata-kata lama supaya GPU tidak perlu menghitung ulang saat menulis kata baru. |
@@ -24,7 +24,7 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 
 | Bagian | Pertanyaan |
 |---|---|
-| 1. Roofline | Kapan GPU menunggu memori, dan kapan GPU sibuk menghitung? |
+| 1. Roofline | Kapan GPU terhambat oleh memori, dan kapan GPU terhambat oleh hitungan? |
 | 2. Prefill dan decode | Kenapa token pertama cepat muncul, lalu sisanya keluar satu per satu? |
 | 3. KV cache | Berapa memori yang dibutuhkan agar model tidak menghitung ulang? |
 | 4. GQA, MQA, MLA | Bagaimana cara memperkecil ukuran cache? |
@@ -33,7 +33,7 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 | 7. Speculative decoding | Bagaimana decode dipercepat 2–3 kali tanpa mengubah hasil akhirnya? |
 | 8. Distributed training | Bagaimana model yang tidak muat di 1 GPU dilatih memakai ZeRO dan 5D parallelism? |
 
-## 1. Roofline: menunggu memori atau sibuk menghitung
+## 1. Roofline: terhambat memori atau terhambat hitungan
 
 Kecepatan mesin hitung GPU sangat tinggi. Namun, unit hitung tetap akan menunggu jika data datang terlalu lambat dari memori utama.
 
@@ -45,7 +45,7 @@ Dari lembar spesifikasi GPU, cukup lihat tiga angka utama:
 | Kapasitas memori | 6 GB | 80 GB |
 | Bandwidth memori | 192 GB/s (spesifikasi) | 3,35 TB/s (Literatur) |
 
-Untuk tahu apakah GPU sedang menunggu memori atau sibuk menghitung, kita memakai **arithmetic intensity**. Ini adalah jumlah hitungan yang dilakukan untuk setiap 1 byte data yang dibaca dari memori.
+Untuk tahu apakah GPU sedang terhambat memori atau terhambat hitungan, kita memakai **arithmetic intensity**. Ini adalah jumlah hitungan yang dilakukan untuk setiap 1 byte data yang dibaca dari memori.
 
 GPU baru bisa berlari di kecepatan puncak jika nilai ini berada di atas **titik belok**:
 
@@ -57,7 +57,7 @@ Jika sebuah tugas berada di bawah titik belok, tugas itu disebut **memory-bound*
 
 Contoh nyata: menghasilkan 1 token dengan batch 1. Tiap angka bobot bf16 berukuran 2 byte. Bobot itu dibaca dari memori lalu hanya dipakai untuk 2 hitungan (1 perkalian dan 1 penjumlahan).
 
-Artinya, intensitasnya hanya 1 operasi per byte. Di H100, GPU hanya memakai sekitar 1/295 ≈ 0,3% dari kemampuan hitungnya (Rumus). Sisanya habis untuk menunggu memori.
+Artinya, intensitasnya hanya 1 operasi per byte. Di H100, GPU hanya memakai sekitar 1/295 ≈ 0,3% dari kemampuan hitungnya (Rumus). Sisanya habis karena terhambat aliran data dari memori.
 
 <div class="viz" data-viz="roofline"></div>
 
@@ -89,7 +89,7 @@ Di server produksi, batching tidak menunggu semua jawaban selesai bersamaan. Ser
 
 Lalu bagaimana jika ada satu pengguna mengirim prompt yang sangat panjang? Proses prefill-nya bisa membuat pengguna lain macet saat decode. Untuk mencegah hal itu, server memakai **chunked prefill**: prompt panjang dipotong menjadi bagian-bagian kecil lalu diselipkan di sela langkah decode.
 
-## 3. KV cache: harga untuk tidak menghitung ulang
+## 3. KV cache: biaya memori untuk menghindari hitung ulang
 
 Saat fase decode, setiap token baru perlu melihat vektor k dan v dari semua token sebelumnya. Karena model memakai causal mask, nilai k dan v token lama tidak pernah berubah. Jadi, nilai itu cukup disimpan saja.
 
@@ -128,7 +128,7 @@ Sebagai contoh, Qwen3-4B memakai 32 head query dan 8 head k/v. Hasilnya, ukuran 
 
 Di lab Modul 3, GQA-2 dan MQA mencapai val loss 2,8961 dan 2,8944. Angka itu setara dengan MHA di 2,9034 (Terukur). Paper GQA melaporkan hasil serupa pada model besar: kualitasnya mendekati MHA, sementara kecepatannya mendekati MQA (Literatur).
 
-Ada juga pendekatan berbeda bernama **MLA** (*multi-head latent attention*) yang dipakai DeepSeek-V2. Alih-alih menyimpan k dan v tiap head, MLA memampatkan keduanya menjadi satu vektor kecil per token. Saat dibutuhkan, k dan v dibentuk ulang dari vektor itu. Paper DeepSeek-V2 mencatat ukuran KV cache turun 93,3% dibanding DeepSeek 67B (Literatur).
+Ada juga pendekatan berbeda bernama **MLA** (*multi-head latent attention*) yang dipakai DeepSeek-V2. Alih-alih menyimpan k dan v tiap head, MLA meringkas keduanya menjadi satu vektor kecil per token. Saat dibutuhkan, k dan v dibentuk ulang dari vektor itu. Paper DeepSeek-V2 mencatat ukuran KV cache turun 93,3% dibanding DeepSeek 67B (Literatur).
 
 ## 5. FlashAttention: tabel T × T tidak pernah ditulis ke memori
 
@@ -200,7 +200,7 @@ Ketika model dan batch tidak lagi muat di 1 GPU, proses training harus dibagi ke
 
 Kelemahan DP biasa adalah boros memori: seluruh isi model diduplikasi di setiap GPU.
 
-**ZeRO** (*Zero Redundancy Optimizer* di DeepSpeed, atau **FSDP** di PyTorch) menghilangkan duplikasi itu (Literatur, Rajbhandari dkk. 2020). Alih-alih menyalin semuanya, ZeRO memecah (*sharding*) data training ke $N$ GPU secara bertahap.
+**ZeRO** (*Zero Redundancy Optimizer* di DeepSpeed, atau **FSDP** / *Fully Sharded Data Parallel* di PyTorch) menghilangkan duplikasi itu (Literatur, Rajbhandari dkk. 2020). Alih-alih menyalin semuanya, ZeRO memecah (*sharding*) data training ke $N$ GPU secara bertahap.
 
 Berikut rincian kebutuhan memorinya. Pada training mixed-precision BF16 dengan AdamW, tiap 1 parameter memakai **16 byte** sebelum aktivasi. Rinciannya: 2 byte untuk bobot BF16, 2 byte untuk gradien BF16, dan 12 byte untuk status optimizer FP32 (4 byte master weight + 4 byte momentum + 4 byte variance).
 
@@ -229,7 +229,7 @@ Jika satu layer atau konteks yang sangat panjang tetap melampaui kapasitas 1 GPU
 
 | Masalah | Teknik | Yang dihemat |
 |---|---|---|
-| decode menunggu memori | continuous batching | bobot yang sudah dibaca dipakai untuk banyak token |
+| decode terhambat memori | continuous batching | bobot yang sudah dibaca dipakai untuk banyak token |
 | menghitung ulang token lama | KV cache | hitungan, dibayar dengan memori |
 | cache terlalu besar | GQA, MQA, MLA | jumlah byte per token |
 | tabel T × T di HBM | FlashAttention | lalu lintas memori, hasil tetap sama persis |

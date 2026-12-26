@@ -1,7 +1,7 @@
 # Diffusion LLM
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 8 (Diffusion LLMs), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri, dan diagramnya dibuat sendiri.
+    Dirangkum dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 8 (Diffusion LLMs) beserta paper rujukannya (lihat [Referensi](#referensi)).
 
 Di [Modul 0](../lab/modul0.md) sampai [Modul 7](../lab/modul7.md), kita merakit model bahasa **autoregressive (AR)** dari nol. Versi terakhirnya di Modul 7 punya 10,98 juta parameter (`ckpt/modul7_modern.pt`) dengan kamus 4.000 token. Semua model itu bekerja dengan 1 cara: menulis teks 1 token demi satu token dari kiri ke kanan.
 
@@ -91,7 +91,7 @@ Masked Diffusion memakai 2 proses berlawanan yang diatur oleh angka waktu $t \in
 
 ```mermaid
 flowchart LR
-    X0["Teks utuh (t = 0)\nJakarta adalah ibu kota Indonesia"] -->|"Proses maju q(x_t | x_0)\ntutup token dengan peluang t"| XT["Sebagian bertopeng (t = 0,5)\nJakarta [MASK] ibu [MASK] Indonesia"]
+    X0["Teks utuh (t = 0)\nJakarta adalah ibu kota Indonesia"] -->|"Proses maju q(x_t | x_0)\ntutup token dengan peluang t"| XT["Sebagian tertutup (t = 0,5)\nJakarta [MASK] ibu [MASK] Indonesia"]
     XT -->|"Lanjut ke t = 1"| X1["Penuh mask (t = 1)\n[MASK] [MASK] [MASK] [MASK] [MASK]"]
     X1 -.->|"Proses balik p_theta(x_0 | x_t)\nTransformer bidirectional, S langkah"| X0
 ```
@@ -110,7 +110,7 @@ Jadwal paling sederhana dan populer adalah jadwal linear $\alpha(t) = 1 - t$. Ar
 
 ### Proses balik: menebak serentak dari dua arah
 
-Untuk membalikkan proses itu, kita melatih model Transformer $p_\theta(x_0 \mid x_t)$. Model membaca kalimat yang penuh lubang `[MASK]`, lalu menebak isi semua lubang sekaligus dalam 1 *forward pass*.
+Untuk membalikkan proses itu, kita melatih model Transformer $p_\theta(x_0 \mid x_t)$. Model membaca kalimat yang berisi bagian kosong `[MASK]`, lalu menebak semua bagian kosong itu sekaligus dalam 1 *forward pass*.
 
 Mengubah kode GPT Modul 7 menjadi Masked Diffusion cukup 1 perubahan kecil: **matikan causal mask**. Di PyTorch, kita cukup mengganti `is_causal=True` menjadi `is_causal=False` pada `scaled_dot_product_attention`. Dengan **bidirectional attention** (baca dua arah), tiap `[MASK]` bisa melihat konteks di kiri sekaligus di kanan.
 
@@ -132,7 +132,7 @@ Sebagai gantinya, kita melatih model memakai **ELBO** (*Evidence Lower Bound*). 
 
 ### Dari ELBO menjadi cross-entropy berbobot $1/t$
 
-Dalam teori difusi bertopeng waktu-kontinu (Sahoo dkk., 2024; Nie dkk., 2025), rumus ELBO menyederhana menjadi rata-rata kesalahan tebak khusus pada posisi `[MASK]` (Rumus):
+Dalam teori Masked Diffusion waktu-kontinu (Sahoo dkk., 2024; Nie dkk., 2025), rumus ELBO menyederhana menjadi rata-rata kesalahan tebak khusus pada posisi `[MASK]` (Rumus):
 
 $$-\log p_\theta(x_0) \le \mathcal{L}_{\text{ELBO}}(\theta) = \mathbb{E}_{t \sim \mathcal{U}(0,1),\, x_t \sim q(\cdot \mid x_0)} \left[ -\frac{\alpha'(t)}{1 - \alpha(t)} \sum_{i=1}^{L} \mathbf{1}\big[x_t^{(i)} = \text{[MASK]}\big] \log p_\theta\big(x_0^{(i)} \mid x_t\big) \right]$$
 
@@ -261,20 +261,20 @@ Saat $L' = 1$, Block Diffusion persis sama dengan GPT biasa. Saat $L' = L$, ia p
 
 ## Soal latihan
 
-??? question "1. Model diminta membangkitkan 512 token. Berapa perbandingan jumlah forward pass antara AR GPT dan Masked Diffusion dengan S = 32 langkah, dan rata-rata berapa token dibuka per langkah?"
+??? question "1. Model diminta menghasilkan 512 token. Berapa perbandingan jumlah forward pass antara AR GPT dan Masked Diffusion dengan S = 32 langkah, dan rata-rata berapa token dibuka per langkah?"
     AR GPT butuh 512 forward pass (1 token per langkah), sedangkan Masked Diffusion butuh 32 forward pass. Rasio forward pass turun $512 / 32 = 16\times$, dengan rata-rata $512 / 32 = 16$ token dibuka per langkah.
 
 ??? question "2. Pada satu langkah training Masked Diffusion dengan jadwal linear, panjang urutan L = 8 dan terpilih t = 0,4. Ternyata 3 token ter-mask dengan nilai -ln p masing-masing 0,60, 0,40, dan 1,00 nat. Hitung estimasi batas atas NLL urutan dan per token."
     Jumlah $-\ln p$ pada token `[MASK]` adalah $0,60 + 0,40 + 1,00 = 2,00$ nat. Bobot $1/t = 1 / 0,4 = 2,5$. Estimasi NLL urutan $= 2,5 \times 2,00 = 5,00$ nat. NLL per token $= 5,00 / 8 = 0,6250$ nat/token.
 
-??? question "3. Mengapa BERT MLM tidak bisa langsung dipakai untuk membangkitkan paragraf dari urutan 100% [MASK]?"
+??? question "3. Mengapa BERT MLM tidak bisa langsung dipakai untuk menghasilkan paragraf dari urutan 100% [MASK]?"
     BERT hanya dilatih dengan rasio mask tetap sekitar 15%, sehingga tidak pernah melihat input yang 80% atau 100% berisi `[MASK]`. Masked Diffusion melatih model secara seragam di seluruh rentang $t \in (0, 1]$ sehingga transisi mundur dari 100% `[MASK]` ke 0% `[MASK]` terdefinisi secara konsisten oleh ELBO.
 
 ??? question "4. Dalam inferensi Masked Diffusion dengan 6 token [MASK] tersisa dan target membuka 2 token di langkah ini, skor confidence posisi 1 sampai 6 adalah [0,42; 0,85; 0,33; 0,77; 0,51; 0,68]. Posisi mana yang dikunci dengan low-confidence remasking?"
     Dua skor tertinggi adalah posisi 2 (0,85) dan posisi 4 (0,77). Keduanya dikunci, sedangkan posisi 1, 3, 5, dan 6 di-remask agar ditebak ulang di langkah berikutnya dengan konteks yang lebih lengkap.
 
 ??? question "5. Bagaimana Block Diffusion dengan ukuran blok L' = 32 mengatasi dua keterbatasan utama Masked Diffusion global?"
-    Pertama, blok yang sudah selesai disimpan di KV cache sehingga tidak perlu dihitung ulang di langkah berikutnya. Kedua, model membangkitkan teks blok demi blok secara autoregresif sehingga panjang keluaran tidak perlu dikunci di awal dan bisa berhenti saat `<eot>` muncul.
+    Pertama, blok yang sudah selesai disimpan di KV cache sehingga tidak perlu dihitung ulang di langkah berikutnya. Kedua, model menghasilkan teks blok demi blok secara autoregresif sehingga panjang keluaran tidak perlu dikunci di awal dan bisa berhenti saat `<eot>` muncul.
 
 ## Referensi
 

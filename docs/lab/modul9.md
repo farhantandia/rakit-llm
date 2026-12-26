@@ -1,6 +1,6 @@
 # Modul 9 · Diffusion LLM
 
-Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh model yang kita rakit adalah model bahasa **autoregressive (AR)**: teks dibuat satu token demi satu token dari kiri ke kanan dengan *causal attention*. Hasil terbaiknya adalah resep modern di [Modul 7](modul7.md) (`ckpt/modul7_modern.pt`, 10.979.328 parameter, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm) yang mencapai `val_loss` 2,8546 (`bpb` 1,2423) pada data validasi IDWiki (Terukur).
+Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh model yang kita rakit adalah model bahasa **autoregressive (AR)**: teks dihasilkan satu token demi satu token dari kiri ke kanan dengan *causal attention*. Hasil terbaiknya adalah resep modern di [Modul 7](modul7.md) (`ckpt/modul7_modern.pt`, 10.979.328 parameter, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm) yang mencapai `val_loss` 2,8546 (`bpb` 1,2423) pada data validasi Wikipedia bahasa Indonesia (IDWiki) (Terukur).
 
 Modul ini menguji paradigma berbeda secara langsung di laptop yang sama (RTX 4050 Laptop 6 GB): **Masked Diffusion Language Model (MDLM)**. Alih-alih mengetik satu token per langkah, model difusi memulai dari urutan berisi token `[MASK]` lalu membuka banyak token sekaligus secara bertahap. Dasar teori lengkap, penurunan ELBO, serta perbandingan MDLM, LLaDA, dan Block Diffusion dibahas di [Teori: Diffusion LLM](../teori/diffusion.md).
 
@@ -13,7 +13,7 @@ Supaya perbandingannya adil, kita mempertahankan arsitektur resep modern Modul 7
 
 Setelah membaca dan menjalankan modul ini, kita bisa:
 
-1. Memverifikasi secara numerik bahwa estimator ELBO berbobot $1/t$ memberi nilai awal model acak yang selaras dengan batas teoretis $\ln(4.002) = 8{,}2945$ nat (Rumus).
+1. Memastikan secara hitungan bahwa estimator ELBO berbobot $1/t$ memberi nilai awal model acak yang mendekati batas teoretis $\ln(4.002) = 8{,}2945$ nat (Rumus).
 2. Membandingkan biaya training dan kualitas pemodelan (ELBO, BPB, kecepatan training, peak VRAM) antara MDLM dan AR Modern GPT pada anggaran 3.000 step yang sama persis.
 3. Mengukur throughput generasi paralel (`tok/s`) pada `steps = 8, 16, 32, 64` untuk `batch = 1` dan `batch = 16`, lalu melihat di titik mana difusi mengalahkan atau kalah dari AR + KV cache.
 4. Menilai langsung perbedaan kualitas teks antara *low-confidence remasking* dan *random remasking*, serta melihat keunggulan bawaan difusi pada tugas *infilling* tengah kalimat.
@@ -30,7 +30,7 @@ Setelah membaca dan menjalankan modul ini, kita bisa:
 |---|---|
 | Absorbing-state / Masked Diffusion | Difusi diskret yang merusak teks dengan mengganti sebagian token menjadi satu token khusus `[MASK]`. |
 | Bidirectional attention | Perhatian penuh tanpa *causal mask* (`is_causal=False`), sehingga setiap token melihat sisi kiri dan kanan sekaligus. |
-| ELBO (Evidence Lower Bound) | Batas bawah $\log p_\theta(x_0)$; bentuk negatifnya menjadi batas atas NLL yang dapat dibandingkan dengan `val_loss` AR. |
+| ELBO (Evidence Lower Bound) | Batas bawah $\log p_\theta(x_0)$; bentuk negatifnya menjadi batas atas NLL (*Negative Log-Likelihood*) yang dapat dibandingkan dengan `val_loss` AR. |
 | Stratified sampling $t$ | Membagi interval $[\epsilon, 1]$ menjadi $B$ sub-interval seragam dalam satu batch untuk menekan varians gradien bobot $1/t$. |
 | Low-confidence remasking | Mempertahankan token hasil prediksi dengan probabilitas tertinggi dan me-remask sisanya untuk ditebak ulang di langkah berikutnya. |
 | Random remasking | Membuka dan me-remask posisi secara acak mengikuti jadwal rasio $s/t$. |
@@ -87,7 +87,7 @@ Selama training, `val_elbo` (20 batch, `k_mc = 2`) turun mulus dari 6,343 (step 
 
 Tiga pelajaran utama dari angka terukur ini:
 
-1. **Biaya training mirip:** kecepatan training MDLM (86.520 tok/s) hanya sekitar 11,7% lebih lambat dari AR (98.037 tok/s) karena *bidirectional attention* menghitung seluruh matriks $T \times T$ tanpa melewatkan segitiga atas. Peak VRAM tetap rendah (1.386 MB, jauh di bawah batas 6 GB).
+1. **Biaya training mirip:** kecepatan training MDLM (86.520 tok/s) hanya sekitar 11,7% lebih lambat dari AR (98.037 tok/s) karena *bidirectional attention* menghitung seluruh matriks $T \times T$ penuh tanpa memotong sisi kanan. Peak VRAM tetap rendah (1.386 MB, jauh di bawah batas 6 GB).
 2. **Kesenjangan NLL di anggaran token kecil:** pada 3.000 step (~24,58 juta token), ELBO MDLM lebih tinggi +1,6065 nat dibanding NLL AR. Ini selaras dengan temuan literatur (Literatur, Sahoo dkk. 2024; Nie dkk. 2025): dalam satu langkah training difusi, rata-rata hanya separuh token yang masuk ke loss, dan model harus belajar memprediksi di seluruh rentang noise $t \in (0, 1]$ sekaligus. Karena itu difusi membutuhkan anggaran token lebih besar untuk mengejar NLL model AR.
 3. **ELBO adalah batas atas:** nilai 4,4611 merupakan batas atas NLL, bukan NLL eksak. Kesenjangan terhadap NLL sejati model bisa sedikit lebih sempit daripada angka batas atasnya.
 
@@ -110,7 +110,7 @@ Pada `gen_len = 128`, strategi `random` mencatat throughput yang hampir sama (`b
 
 Dua pola teknis muncul dengan sangat jelas:
 
-- **Di `batch = 1`, difusi selalu menang sampai `steps = 64`:** pada model 11 juta parameter dengan batch 1, model AR terhambat *launch overhead* 1 token per langkah (254,4 tok/s). Difusi yang membuka 2 sampai 16 token sekaligus per langkah melonjak hingga 2.200,6 tok/s (`gen_len = 128`) dan 5.700,8 tok/s (`gen_len = 252`).
+- **Di `batch = 1`, difusi selalu menang sampai `steps = 64`:** pada model 11 juta parameter dengan batch 1, model AR terhambat biaya panggil GPU (*launch overhead*) per 1 token (254,4 tok/s). Difusi yang membuka 2 sampai 16 token sekaligus per langkah melonjak hingga 2.200,6 tok/s (`gen_len = 128`) dan 5.700,8 tok/s (`gen_len = 252`).
 - **Di `batch = 16`, titik balik terjadi di `steps = 64`:** hingga `steps = 32`, MDLM masih lebih cepat dari AR + KV cache (4.276,3 vs 3.665 tok/s). Begitu masuk `steps = 64`, MDLM turun ke 2.053,9 tok/s karena difusi global **tidak memakai KV cache** dan harus menghitung ulang attention penuh 132 token di setiap langkah. Inilah motivasi langsung lahirnya **Block Diffusion (BD3-LM)** yang menggabungkan KV cache antar-blok dan difusi paralel di dalam blok (Literatur).
 
 **Perbandingan kualitas teks (`low_conf` vs `random`):**
@@ -127,7 +127,7 @@ Untuk menguji keunggulan konteks dua arah, kita mengambil 3 potongan teks sepanj
 **Hasil (Terukur):**
 
 - **Contoh 1:** konteks kiri berakhir pada `197` dan konteks kanan dimulai dari `Guillermo. "Venezuela, integración`. MDLM mengisi celah dengan `8. Legia, Armello,` yang langsung menyambungkan digit tahun `1978.` dan format daftar nama di depan `Guillermo`.
-- **Contoh 2 & 3:** model mengisi celah dengan pola frasa bergaya ensiklopedia yang menyambung secara sintaksis ke kedua sisi, meski akurasi fakta masih dibatasi oleh kapasitas 10,98 juta parameter dan 3.000 step training.
+- **Contoh 2 & 3:** model mengisi celah dengan pola frasa bergaya ensiklopedia yang menyambung rapi secara tata bahasa ke kedua sisi, meski akurasi fakta masih dibatasi oleh kapasitas 10,98 juta parameter dan 3.000 step training.
 
 Model AR standar tidak bisa mengerjakan tugas ini secara alami karena *causal mask* melarang posisi tengah membaca konteks di sebelah kanan.
 

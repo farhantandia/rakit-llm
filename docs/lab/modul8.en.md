@@ -1,6 +1,6 @@
 # Module 8 · Evaluating LLMs and agents
 
-In [Module 0](modul0.md) through [Module 7](modul7.md), every architecture and training choice was measured using `val_loss` and `bpb` (bits per byte) on the IDWiki validation set. In Module 7, the modern recipe (`ckpt/modul7_modern.pt`, 10,979,328 parameters) reached `val_loss` 2.8546 and `bpb` 1.2423 (Measured), beating the GPT-2 recipe (`ckpt/modul7_gpt2.pt`, 12,256,512 parameters) at `val_loss` 2.9932 and `bpb` 1.3027 (Measured).
+In [Module 0](modul0.md) through [Module 7](modul7.md), every architecture and training choice was measured using `val_loss` and `bpb` (bits per byte) on the Indonesian Wikipedia (IDWiki) validation set. In Module 7, the modern recipe (`ckpt/modul7_modern.pt`, 10,979,328 parameters) reached `val_loss` 2.8546 and `bpb` 1.2423 (Measured), beating the GPT-2 recipe (`ckpt/modul7_gpt2.pt`, 12,256,512 parameters) at `val_loss` 2.9932 and `bpb` 1.3027 (Measured).
 
 Validation loss is useful during pretraining, but it does not tell us whether a model's answers are accurate, consistent, or cost-effective in real applications. This module puts five layers of modern evaluation into practice directly on an RTX 4050 Laptop 6 GB GPU using the existing lab checkpoints and data. Full theory, derivations, and interactive animations are in [Theory: Evaluating LLMs and agents](../teori/evaluasi.md).
 
@@ -130,7 +130,7 @@ Results in `results/l7_judge_bias.csv` (Measured):
 
 ## Step 4 · Local deterministic mini-agent evaluation
 
-Multi-step agent evaluation must separate final outcomes from intermediate step accuracy. The notebook builds a local sandbox with 2 deterministic tools (`cari_wiki` over 10 local fact entries and `kalkulator` using a safe Python AST evaluator) and runs 15 tasks: 5 lookups, 5 calculations, and 5 two-step lookup-then-calculate tasks.
+Multi-step agent evaluation must separate final outcomes from intermediate step accuracy. The notebook builds a local sandbox with 2 deterministic tools (`cari_wiki` over 10 local fact entries and `kalkulator` using a safe Python abstract syntax tree / AST evaluator) and runs 15 tasks: 5 lookups, 5 calculations, and 5 two-step lookup-then-calculate tasks.
 
 Two policies are compared in `results/l7_agent_eval.csv` (Measured):
 

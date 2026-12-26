@@ -1,7 +1,7 @@
 # RAG, tool calling, and AI agents
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents), plus the papers and technical docs in [References](#references). The text is written in our own words.
+    Summarized from [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents) and the papers and technical docs in [References](#references).
 
 Even a well-trained LLM running on a fast server has two major limits. First, its knowledge freezes at the end of its training data (*cutoff*). Second, it can only output text and cannot take real actions.
 
@@ -16,7 +16,7 @@ New to RAG and AI agents? Here are plain-English meanings for eight main terms o
 | **Knowledge cutoff** | The end date of a model's training data. Anything that happened after this date is unknown to the model. |
 | **RAG** | *Retrieval-Augmented Generation*: search for matching document snippets first, then paste them into the prompt before answering. |
 | **Chunk & Embedding** | A *chunk* is a small piece of a long document. An *embedding* is a list of numbers representing its meaning. |
-| **BM25 & Re-ranker** | BM25 matches exact keywords. A *re-ranker* re-scores the top candidates so the best match rises to the top. |
+| **BM25 & Re-ranker** | BM25 (an exact keyword matching algorithm) finds exact words. A *re-ranker* re-scores the top candidates so the best match rises to the top. |
 | **Tool calling** | Letting the model ask outside code to run a function, such as searching the web or running a calculator. |
 | **MCP** | *Model Context Protocol*: a shared plug standard so one service connector works across many AI apps without rewriting it. |
 | **Prompt caching** | Reusing the processed static start of a prompt so cost and wait time drop sharply. |
@@ -30,13 +30,13 @@ New to RAG and AI agents? Here are plain-English meanings for eight main terms o
 | 4. Tool calling & router | How does an LLM call functions, and what breaks when tools pile up? |
 | 5. MCP & prompt caching | How are tools standardized, and why does prompt order change cost? |
 | 6. Agents, ReAct, & memory | What separates the model from the harness, and how is long context trimmed? |
-| 7. Coding agents & A2A | Why do coding agents use `grep`, and how do agents talk to each other? |
+| 7. Coding agents & A2A protocol | Why do coding agents use `grep`, and how do agents communicate via Agent2Agent (A2A)? |
 
 ## 1. Two LLM limits and why giant prompts fall short
 
-A base LLM has two built-in limits (Literature, CME295 L6):
+A base LLM has two built-in limits (Literature, CME295 Lecture 6):
 
-1. **Knowledge stops at the cutoff date:** the model knows nothing that happened after training ended. It also knows nothing about local documents, SOP archives, or private codebases it never saw.
+1. **Knowledge stops at the cutoff date:** the model knows nothing that happened after training ended. It also knows nothing about local documents, standard operating procedures (SOPs), or private codebases it never saw.
 2. **It can only reply, not act:** asked to check today's weather, run code tests, or open a ticket, the model can only write back text.
 
 The simplest idea for the first limit is pasting every document into the prompt. In practice, that fails for three reasons:
@@ -55,7 +55,7 @@ How well a RAG system works depends most on the first step.
 
 ### Preparing the knowledge base
 
-Before searching, long documents are cut into smaller pieces (*chunks*). Three settings matter here (Literature, CME295 L6):
+Before searching, long documents are cut into smaller pieces (*chunks*). Three settings matter here (Literature, CME295 Lecture 6):
 
 - **Embedding size:** usually thousands of numbers per vector to capture subtle meaning.
 - **Chunk size:** usually a few hundred tokens, such as 300–500 tokens. Oversized chunks bloat the prompt again and mix topics together.
@@ -99,7 +99,7 @@ flowchart LR
 
 ## 3. Measuring retrieval quality
 
-Do not pick an embedding model or re-ranker by guesswork. Build a test set of real questions paired with their ground-truth chunks first. Over the top $K$ results, we track four metrics (Literature, CME295 L6):
+Do not pick an embedding model or re-ranker by guesswork. Build a test set of real questions paired with their ground-truth chunks first. Over the top $K$ results, we track four metrics (Literature, CME295 Lecture 6):
 
 - **RR (*Reciprocal Rank*):** $1 / \text{rank of the first relevant document}$.
 - **Recall@K:** the share of all relevant documents that make it into the top $K$.
@@ -160,7 +160,7 @@ One MCP server can expose three things: **Tools** (functions the model calls), *
 
 ### Prompt caching and prompt ordering
 
-Many API providers discount cached input tokens by about 10 times. Cache lifetime (*TTL*) is typically 5 minutes or 1 hour. In Anthropic's docs, cache reads cost 0.1 times the full input price (Literature). On self-hosted servers like vLLM, the same trick is called *prefix caching* and cuts prefill time (TTFT).
+Many API providers discount cached input tokens by about 10 times. Cache lifetime (*time-to-live* / TTL) is typically 5 minutes or 1 hour. In Anthropic's docs, cache reads cost 0.1 times the full input price (Literature). On self-hosted servers like vLLM, the same trick is called *prefix caching* and cuts time to first token (TTFT).
 
 The golden rule is simple: **caching only hits when the prompt prefix matches character for character**. So static content (system prompt and tool definitions) must go first. Changing context (time, date, location) goes in the middle, and the user's question goes last.
 
@@ -194,7 +194,7 @@ For **memory**, the context window serves as short-term memory. Long-term memory
 
 ## 7. Coding agents, sub-agents, and the A2A protocol
 
-**Coding agents** are the most mature kind of agent today. The reason is clear: they plug straight into real execution tools like files, a shell, and unit tests. Their main design patterns (Literature, CME295 L6):
+**Coding agents** are the most mature kind of agent today. The reason is clear: they plug straight into real execution tools like files, a shell, and unit tests. Their main design patterns (Literature, CME295 Lecture 6):
 
 - **Use `grep`, not classic RAG:** in code, function and variable names need exact matches. The agent guesses a few name variants and runs `grep`.
 - **Auto-approval:** a smaller model checks if a shell or file-read command is safe to run on its own, without prompting the user at every step.

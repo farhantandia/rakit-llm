@@ -1,11 +1,11 @@
 # Reinforcement learning untuk LLM
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 4 (Reinforcement Learning with LLMs), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
+    Materi disusun dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 4 (Reinforcement Learning with LLMs) beserta paper rujukannya (lihat [Referensi](#referensi)).
 
 Di halaman [Training bertahap](training.md), SFT mengajari model meniru contoh jawaban manusia. Namun meniru saja tidak cukup. Model belum terlatih berpikir sendiri untuk memecahkan soal baru atau menghindari jawaban yang buruk.
 
-Halaman ini membedah cara **reinforcement learning (RL)** melatih LLM lewat coba-coba yang terukur. Kita mulai dari ide dasar REINFORCE, lalu pagar pengaman PPO, efisiensi GRPO beserta perbaikannya (Dr. GRPO dan DAPO), sampai *on-policy distillation* (OPD, OPSD, dan MOPD).
+Halaman ini menjelaskan cara **reinforcement learning (RL)** melatih LLM lewat umpan balik terukur. Kita mulai dari ide dasar REINFORCE, lalu pagar pengaman PPO, efisiensi GRPO beserta perbaikannya (Dr. GRPO dan DAPO), sampai *on-policy distillation* (OPD, OPSD, dan MOPD).
 
 | Bagian | Pertanyaan |
 |---|---|
@@ -28,8 +28,8 @@ Tabel berikut merangkum istilah utama *reinforcement learning* yang dipakai pada
 | **Baseline & Advantage** | Patokan nilai rata-rata (baseline) dan selisih nilai jawaban dibanding patokan itu (advantage). |
 | **Clipping** | Rem darurat yang menahan bobot model agar tidak berubah terlalu drastis dalam satu langkah latihan. |
 | **Penalti KL** | Tali pengaman agar model tidak menyimpang jauh dari kemampuan bahasa awalnya. |
-| **GRPO** | Metode RL hemat memori yang membandingkan beberapa jawaban untuk soal yang sama, tanpa model penilai tambahan. |
-| **OPD** | Murid menulis jawaban sendiri, lalu model guru mengoreksinya kata demi kata tepat di tempat salah. |
+| **GRPO (Group Relative Policy Optimization)** | Metode RL hemat memori yang membandingkan beberapa jawaban untuk soal yang sama, tanpa model penilai tambahan. |
+| **OPD (On-Policy Distillation)** | Murid menulis jawaban sendiri, lalu model guru mengoreksinya kata demi kata tepat di tempat salah. |
 
 ## 1. Memetakan RL ke LLM dan merancang reward
 
@@ -37,7 +37,7 @@ SFT seperti murid yang menyalin kunci jawaban ujian tanpa mencoba mengerjakan se
 
 Pola jawaban yang nilainya di atas rata-rata dibuat makin sering muncul. Sebaliknya, pola yang nilainya di bawah rata-rata ditekan agar jarang dipilih lagi.
 
-Di RL klasik, ada pemain (*agent*) yang melihat situasi (*state* \(s_t\)), mengambil tindakan (*action* \(a_t\)) sesuai aturannya (*policy* \(\pi_\theta\)), lalu menerima nilai \(r_t\). Pada LLM, cara membacanya bisa di dua tingkat:
+Di RL klasik, sebuah agen (*agent*) mengamati keadaan (*state* \(s_t\)), mengambil tindakan (*action* \(a_t\)) sesuai aturannya (*policy* \(\pi_\theta\)), lalu menerima nilai \(r_t\). Pada LLM, pemetaan ini berlaku di dua tingkat:
 
 | Konsep RL klasik | Level token | Level jawaban utuh (umum di LLM) |
 |---|---|---|
@@ -64,7 +64,7 @@ Catatan simbol: \(J(\theta)\) adalah skor yang **dimaksimalkan**, sedangkan loss
 
 ### Log-derivative trick dan REINFORCE
 
-Kenapa kita tidak bisa langsung memakai backprop biasa pada \(J(\theta)\)? Ada dua hambatan. Pertama, jumlah semua kalimat yang mungkin terlalu raksasa untuk dijumlahkan satu per satu. Kedua, nilai \(R(x, y)\) (seperti lulus atau gagal *unit test*) adalah angka putus-putus sehingga tidak punya turunan.
+Kenapa kita tidak bisa langsung memakai backprop biasa pada \(J(\theta)\)? Ada dua hambatan. Pertama, jumlah semua kalimat yang mungkin terlalu raksasa untuk dijumlahkan satu per satu. Kedua, nilai \(R(x, y)\) (seperti lulus atau gagal *unit test*) adalah nilai diskret (bukan kurva kontinu) sehingga tidak punya turunan.
 
 Solusinya adalah satu trik kalkulus bernama **log-derivative trick**: \(\nabla_\theta \pi_\theta = \pi_\theta \cdot \nabla_\theta \log \pi_\theta\). Dengan trik ini, kita tidak perlu menghitung semua kalimat. Cukup minta model menulis \(N\) contoh jawaban (*rollout*), lalu hitung rata-ratanya:
 
@@ -74,7 +74,7 @@ Inilah algoritma **REINFORCE**. Bentuknya persis seperti gradien SFT (\(\nabla_\
 
 ### Importance sampling: mendaur ulang rollout yang mahal
 
-Menulis jawaban (*rollout*) itu lambat karena model harus keluar satu token demi satu token. Tahap ini memakan 70–85% waktu training RL (Literatur, CME295 L4). Sebaliknya, menghitung gradien pada jawaban yang sudah jadi berjalan cepat dan paralel di GPU.
+Menulis jawaban (*rollout*) itu lambat karena model menghasilkan teks satu token demi satu token. Tahap ini memakan 70–85% waktu training RL (Literatur, CME295 Lecture 4). Sebaliknya, menghitung gradien pada jawaban yang sudah jadi berjalan cepat dan paralel di GPU.
 
 Masalahnya, begitu bobot \(\theta\) diubah sekali saja, jawaban lama tadi sudah berasal dari versi model sebelumnya (\(\pi_\text{old}\)), bukan model terbaru (\(\pi_\theta\)). Agar jawaban mahal itu tetap bisa dipakai berulang kali, kita mengoreksi perbedaannya memakai rasio peluang \(\rho = \frac{\pi_\theta(y \mid x)}{\pi_\text{old}(y \mid x)}\). Cara ini disebut **importance sampling**:
 
@@ -100,7 +100,7 @@ Sekarang pasang baseline \(b = 100{,}5\). Jawaban A mendapat +0,5 (dinaikkan), s
 
 Alih-alih memakai satu patokan untuk seluruh kalimat, PPO melatih satu model tambahan bernama **Value Model (Critic)** \(V_\phi(s_t)\). Tugasnya menebak: *"Dari potongan kalimat sampai token ke-\(t\), kira-kira berapa nilai akhirnya?"*
 
-Selisih antara hasil nyata dan tebakan itulah **advantage** per token (di praktik dihitung lewat metode GAE):
+Selisih antara hasil nyata dan tebakan itulah **advantage** per token (di praktik dihitung lewat *Generalized Advantage Estimation* atau GAE):
 
 $$A_t = Q(s_t, a_t) - V(s_t)$$
 
@@ -112,7 +112,7 @@ Agar bobot model tidak berubah terlalu ekstrem dalam satu langkah, PPO membatasi
 
 $$J_\text{PPO}(\theta) = \mathbb{E}\!\left[ \min\!\left(\rho_t A_t,\; \text{clip}(\rho_t, 1 - \varepsilon, 1 + \varepsilon) A_t\right) - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref}) \right]$$
 
-Operator \(\min\) bekerja seperti rem pintar. Ia menahan perubahan saat model sudah melangkah terlalu jauh, tetapi membiarkan model berbalik arah jika salah jalan. Berikut 3 kasus pada \(\varepsilon = 0{,}2\) (Rumus):
+Operator \(\min\) bekerja sebagai pembatas otomatis. Ia menahan perubahan saat model sudah melangkah terlalu jauh, tetapi membiarkan model berbalik arah jika salah jalan. Berikut 3 kasus pada \(\varepsilon = 0{,}2\) (Rumus):
 
 | Kasus | Advantage \(A\) | Rasio \(\rho\) | \(\rho A\) | \(\text{clip}(\rho) A\) | \(\min\) | Efek gradien |
 |---|---|---|---|---|---|---|
@@ -130,13 +130,13 @@ $$\pi^*(y \mid x) = \frac{1}{Z(x)} \, \pi_\text{ref}(y \mid x) \exp\!\left(\frac
 
 Jika persamaan itu dibalik, nilai reward bisa dinyatakan lewat peluang model: \(r(x, y) = \beta \log \frac{\pi^*(y \mid x)}{\pi_\text{ref}(y \mid x)} + \beta \log Z(x)\). Saat dimasukkan ke selisih Bradley-Terry \(r(x, y_w) - r(x, y_l)\), bagian \(\beta \log Z(x)\) yang sulit dihitung langsung saling menghapus karena kedua jawaban memakai soal \(x\) yang sama. Itulah asal rumus **DPO** di [Training bertahap](training.md).
 
-Di DPO, angka \(\beta\) harus dipilih hati-hati. Misalkan selisih log-rasio \(\Delta = +0{,}5\); besar tenaga belajar DPO sebanding dengan \(w = 1 - \sigma(\beta \Delta)\) (Rumus). Jika \(\beta = 0{,}5\), maka \(\sigma(0{,}25) = 0{,}56\) dan \(w = 0{,}44\), jadi model masih giat belajar. Jika \(\beta = 10\), maka \(\sigma(5{,}0) = 0{,}993\) dan \(w = 0{,}007\), sehingga belajar hampir berhenti. Di praktik, \(\beta\) dijaga kecil sekitar 0,05 sampai 0,5.
+Di DPO, angka \(\beta\) harus dipilih hati-hati. Misalkan selisih log-rasio \(\Delta = +0{,}5\); besar pembaruan bobot DPO sebanding dengan \(w = 1 - \sigma(\beta \Delta)\) (Rumus). Jika \(\beta = 0{,}5\), maka \(\sigma(0{,}25) = 0{,}56\) dan \(w = 0{,}44\), jadi model masih aktif belajar. Jika \(\beta = 10\), maka \(\sigma(5{,}0) = 0{,}993\) dan \(w = 0{,}007\), sehingga belajar hampir berhenti. Di praktik, \(\beta\) dijaga kecil sekitar 0,05 sampai 0,5.
 
 ## 4. GRPO, Dr. GRPO, dan DAPO
 
 Value Model di PPO menggandakan kebutuhan memori GPU. Selain itu, Value Model sering meleset saat menebak skor jawaban penalaran yang panjangnya ribuan token. **GRPO (Group Relative Policy Optimization)** dari DeepSeekMath dan DeepSeek-R1 membuang Value Model sama sekali.
 
-Caranya sangat intuitif. Untuk satu soal \(q\), minta model menulis \(G\) jawaban berbeda sekaligus, misalnya \(G = 8\) atau 16. Nilai semua jawabannya, lalu pakai rata-rata kelompok itu sebagai patokan:
+Cara kerjanya sederhana. Untuk satu soal \(q\), minta model menulis \(G\) jawaban berbeda sekaligus, misalnya \(G = 8\) atau 16. Nilai semua jawabannya, lalu pakai rata-rata kelompok itu sebagai patokan:
 
 $$\hat{A}_i = \frac{r_i - \text{mean}(r_1, \dots, r_G)}{\text{std}(r_1, \dots, r_G) + \delta}$$
 
@@ -147,7 +147,7 @@ Semua token di jawaban ke-\(i\) mendapat nilai \(\hat{A}_i\) yang sama. Karena t
 | Model yang dilatih | 2 model besar: Policy + Value | 1 model besar saja: Policy |
 | Sumber reward | Umumnya Reward Model di GPU | Sering verifiable reward otomatis |
 | Cara hitung Advantage | Per token lewat Value Model + GAE | Per jawaban lewat z-score dalam grup \(G\) |
-| Beban VRAM relatif | Sangat tinggi (±4× bobot model) | Hemat ±50% (±2× bobot model) |
+| Beban memori GPU (VRAM) | Sangat tinggi (±4× bobot model) | Hemat ±50% (±2× bobot model) |
 
 Paper DeepSeek-R1 membuktikan kekuatan GRPO murni (*DeepSeek-R1-Zero*, tanpa SFT awal). Akurasi AIME 2024 (pass@1) naik dari 15,6% ke 77,9%, dan mencapai 86,7% dengan suara terbanyak dari 16 jawaban. Model bahkan mulai memeriksa ulang hitungannya sendiri.
 
@@ -159,7 +159,7 @@ Rumus GRPO asli membagi tiap jawaban dengan panjangnya \(1/|o_i|\) dan membagi a
 
 $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \min\!\left(\rho_{i,t}\hat{A}_i,\; \text{clip}(\rho_{i,t}, 1-\varepsilon, 1+\varepsilon)\hat{A}_i\right) - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref}) \right]$$
 
-Riset lanjutan menemukan tiga celah tersembunyi pada rumus ini (Literatur, CME295 L4):
+Riset lanjutan menemukan tiga celah tersembunyi pada rumus ini (Literatur, CME295 Lecture 4):
 
 1. **Bias panjang (*length bias*) dari \(1/|o_i|\)**: saat jawaban salah (\(\hat{A} < 0\)), jawaban panjang justru dihukum lebih ringan per token. Contoh hitungan (Rumus): dua jawaban sama-sama salah dengan \(\hat{A} = -1{,}0\). Jawaban salah pendek 15 token dihukum \(-1{,}0 / 15 = -0{,}0667\) per token. Jawaban salah bertele-tele 240 token hanya dihukum \(-1{,}0 / 240 = -0{,}0042\) per token, yaitu **16 kali lebih ringan**. Model jadi belajar menulis jawaban bertele-tele saat buntu.
 2. **Bias kesulitan (*difficulty bias*) dari \(\text{std}(r)\)**: soal sangat mudah (7 benar, 1 salah) atau sangat sulit (1 benar, 7 salah) punya \(\text{std} \approx 0{,}33\). Angka itu lebih kecil daripada soal sedang (4 benar, 4 salah, \(\text{std} = 0{,}50\)). Akibatnya, soal ekstrem malah mendapat bobot update paling besar.
@@ -177,7 +177,7 @@ Dua varian modern menutup ketiga celah ini:
 
 ## 5. On-policy distillation (OPD): sinyal padat per token
 
-Jika semua metode post-training ditaruh di satu tabel, terlihat satu kotak yang dulu kosong. Ada metode yang belajar dari teks tetap (*off-policy*), ada yang belajar dari jawaban sendiri (*on-policy*). Ada yang memberi koreksi di tiap token (*dense*), ada yang hanya memberi 1 nilai di akhir (*sparse*):
+Jika seluruh metode post-training dipetakan ke dalam tabel berikut, terlihat satu kombinasi yang sebelumnya belum terisi. Ada metode yang belajar dari teks tetap (*off-policy*), ada yang belajar dari jawaban sendiri (*on-policy*). Ada yang memberi koreksi di tiap token (*dense*), ada yang hanya memberi 1 nilai di akhir (*sparse*):
 
 | Metode | Asal jawaban | Kepadatan sinyal | Kelemahan utama |
 |---|---|---|---|
@@ -208,7 +208,7 @@ Jarak antara tebakan murid \(S = \pi_\theta\) dan guru \(T = \pi_\text{teacher}\
 | Dampak pada murid kecil | Menyebar rata di tengah, rawan jawaban kabur | Tajam dan akurat di satu cara menjawab yang disetujui guru |
 | Sumber sampel | Dari guru (*off-policy*, seperti SFT) | Dari murid (*on-policy*, cocok untuk OPD) |
 
-Contoh hitungan (Rumus): misalkan murid mengarang satu token dengan peluang \(S = 0{,}40\), padahal menurut guru nyaris mustahil (\(T = 0{,}01\)). Sumbangan **Reverse KL** adalah \(0{,}40 \cdot \ln(0{,}40 / 0{,}01) = 0{,}40 \times 3{,}69 = +1{,}48\), hukuman yang keras.
+Contoh hitungan (Rumus): misalkan murid mengarang satu token dengan peluang \(S = 0{,}40\), padahal menurut guru nyaris mustahil (\(T = 0{,}01\)). Sumbangan **Reverse KL** adalah \(0{,}40 \cdot \ln(0{,}40 / 0{,}01) = 0{,}40 \times 3{,}69 = +1{,}48\), penalti yang besar.
 
 Sebaliknya, sumbangan **Forward KL** untuk kesalahan yang persis sama hanya \(0{,}01 \times (-3{,}69) = -0{,}037\). Itulah alasan Reverse KL jauh lebih ampuh menekan halusinasi pada model kecil.
 
@@ -252,7 +252,7 @@ flowchart LR
     Karena GRPO menulis \(G\) jawaban untuk satu soal yang sama, lalu memakai rata-rata skor kelompok itu sebagai patokan (baseline) pengganti Value Model.
 
 ??? question "3. Dua jawaban salah (Â = −1) di GRPO asli masing-masing sepanjang 20 token dan 200 token. Berapa perbandingan penalti per token keduanya?"
-    Jawaban 20 token dihukum \(-1/20 = -0{,}05\) per token. Jawaban 200 token dihukum \(-1/200 = -0{,}005\) per token, yaitu 10 kali lebih ringan. Inilah *length bias* yang dihapus Dr. GRPO (Rumus).
+    Jawaban 20 token dikenai penalti \(-1/20 = -0{,}05\) per token. Jawaban 200 token dikenai penalti \(-1/200 = -0{,}005\) per token, yaitu 10 kali lebih ringan. Inilah *length bias* yang dihapus Dr. GRPO (Rumus).
 
 ??? question "4. Kenapa OPD memilih Reverse KL dibanding Forward KL untuk melatih model murid yang lebih kecil?"
     Reverse KL bersifat *mode-seeking*. Ia menghukum keras saat murid memberi peluang tinggi pada token yang dianggap mustahil oleh guru, sehingga menekan halusinasi pada model kecil.

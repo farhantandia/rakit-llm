@@ -1,6 +1,6 @@
 # Module 9 · Diffusion LLMs
 
-In [Module 0](modul0.md) through [Module 7](modul7.md), every model we built is an **autoregressive (AR)** language model: text is generated one token at a time from left to right with *causal attention*. Its best result is the modern recipe in [Module 7](modul7.md) (`ckpt/modul7_modern.pt`, 10,979,328 parameters, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm), which reached `val_loss` 2.8546 (`bpb` 1.2423) on the IDWiki validation set (Measured).
+In [Module 0](modul0.md) through [Module 7](modul7.md), every model we built is an **autoregressive (AR)** language model: text is generated one token at a time from left to right with *causal attention*. Its best result is the modern recipe in [Module 7](modul7.md) (`ckpt/modul7_modern.pt`, 10,979,328 parameters, RoPE, RMSNorm, SwiGLU, GQA-2, QK-norm), which reached `val_loss` 2.8546 (`bpb` 1.2423) on the Indonesian Wikipedia (IDWiki) validation set (Measured).
 
 This module tests a different paradigm directly on the same laptop (RTX 4050 Laptop 6 GB): a **Masked Diffusion Language Model (MDLM)**. Instead of typing one token per step, a diffusion model starts from a sequence filled with `[MASK]` tokens and reveals many tokens at once across iterative steps. The full theory, ELBO derivation, and comparison of MDLM, LLaDA, and Block Diffusion live in [Theory: Diffusion LLMs](../teori/diffusion.md).
 
@@ -30,7 +30,7 @@ After reading and running this module, we can:
 |---|---|
 | Absorbing-state / Masked Diffusion | Discrete diffusion that corrupts text by replacing selected tokens with a single special `[MASK]` token. |
 | Bidirectional attention | Full attention without a *causal mask* (`is_causal=False`), so every token sees both left and right sides at once. |
-| ELBO (Evidence Lower Bound) | Lower bound on $\log p_\theta(x_0)$; its negation gives an upper bound on NLL comparable to AR `val_loss`. |
+| ELBO (Evidence Lower Bound) | Lower bound on $\log p_\theta(x_0)$; its negation gives an upper bound on NLL (*Negative Log-Likelihood*) comparable to AR `val_loss`. |
 | Stratified sampling of $t$ | Splitting $[\epsilon, 1]$ into $B$ uniform sub-intervals within each batch to reduce gradient variance from the $1/t$ weight. |
 | Low-confidence remasking | Locking in predicted tokens with the highest probability and remasking the rest to be re-predicted in later steps. |
 | Random remasking | Unmasking and remasking positions at random following the $s/t$ schedule. |

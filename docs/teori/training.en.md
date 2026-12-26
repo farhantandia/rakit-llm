@@ -1,11 +1,11 @@
 # Staged training
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) [Lecture 3: LLM Training](https://www.youtube.com/watch?v=S3bCDcJhz4s), plus the papers it cites (listed under [References](#references)). The text is written in our own words.
+    Material is based on [Stanford CME295](https://cme295.stanford.edu/) [Lecture 3: LLM Training](https://www.youtube.com/watch?v=S3bCDcJhz4s) and its cited papers (see [References](#references)).
 
 In the Lab section ([Module 2A](../lab/modul2a.md) through [Module 7](../lab/modul7.md)), we trained a miniature language model on one job: predicting the next word on Wikipedia text. A model like that can continue sentences. However, it still cannot answer questions like an assistant.
 
-This page explains how a text completer becomes a working assistant. The process runs across seven sequential stages. We start by reading trillions of words, then teach the model how to answer, and finally align its behaviour.
+This page explains how a base text-completion model becomes a working assistant. The process runs across seven sequential stages. We start by reading trillions of words, then teach the model how to answer, and finally align its behaviour.
 
 | Part | Question |
 |---|---|
@@ -25,12 +25,12 @@ The table below summarizes the key terms used on this page.
 |---|---|
 | **Pre-training** | The early stage where a model reads huge amounts of text to learn language and code patterns. |
 | **Post-training** | The later stage using smaller, cleaner data so the model behaves like an assistant. |
-| **Loss & BPB** | A score for model mistakes; lower is better. BPB keeps scores fair across different tokenizers. |
+| **Loss & BPB (Bits-per-Byte)** | A score for model mistakes; lower is better. BPB keeps scores fair across different tokenizers. |
 | **Teacher forcing** | Training where the model always sees the true previous word, like a tutor fixing each wrong word right away. |
 | **Document packing** | Arranging documents of different lengths into one fixed input block so little space is wasted. |
-| **SFT** | Training on good question-and-answer examples so the model learns how to reply. |
-| **LoRA** | A memory-saving trick that freezes old weights and trains tiny side notes instead. |
-| **RLHF & DPO** | Two ways to shape behaviour using good-versus-bad answer pairs so the model learns what to avoid. |
+| **SFT (Supervised Fine-Tuning)** | Training on good question-and-answer examples so the model learns how to reply. |
+| **LoRA (Low-Rank Adaptation)** | A memory-saving method that freezes old weights and trains tiny side notes instead. |
+| **RLHF & DPO** | Two ways to align behaviour (Reinforcement Learning from Human Feedback and Direct Preference Optimization) using good-versus-bad answer comparisons. |
 
 ## 1. The big picture: seven stages of LLM training
 
@@ -99,7 +99,7 @@ A bigger model is not automatically smarter. At scale, data choice and filtering
 
 ### Data mixture and repetition limits
 
-Modern pre-training corpora usually blend three main sources (Literature, CME295 L3):
+Modern pre-training corpora usually blend three main sources (Literature, CME295 Lecture 3):
 
 | Source | Main contents | Curation approach |
 |---|---|---|
@@ -168,7 +168,7 @@ On top of that, a model right out of pre-training and mid-training does not yet 
 
 ## 5. Supervised fine-tuning (SFT) and LoRA
 
-The **SFT** stage turns a text completer into a helpful assistant. Its data consists of instruction \(x\) and good answer \(y\) pairs. The dataset is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
+The **SFT** stage turns a base model into a helpful assistant. Its data consists of instruction \(x\) and good answer \(y\) pairs. The dataset is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
 
 Training still predicts the next token. However, there is one key rule: **loss is computed only on answer tokens**. The question part is ignored in the error calculation (*loss masking*).
 
@@ -244,7 +244,7 @@ Training then runs like plain supervised learning, with no RL loop. The full mat
 
 ## 7. Full recipe case study: GLM-5
 
-How do all seven stages fit together in one real model? CME295 walks through the technical report of the open-weight model **GLM-5** as a concrete example (Literature, CME295 L3):
+How do all seven stages fit together in one real model? CME295 walks through the technical report of the open-weight model **GLM-5** as a concrete example (Literature, CME295 Lecture 3):
 
 | Stage | Recipe summary | Key scale |
 |---|---|---|
@@ -263,7 +263,7 @@ One key reminder from the lecture: even detailed technical reports never share e
 | Pre-training + BPB | Teacher forcing & byte-normalized cross-entropy | Parallel language learning & fair comparison across tokenizers |
 | Packing & data curation | Best-fit packing, quality classifiers, quality bucketing | Context efficiency & preventing model collapse |
 | Mid-training & YaRN | High-value domain data + staged RoPE frequency scaling | Sharpening reasoning & extending the context window |
-| SFT + LoRA | Answer-only loss masking + low-rank \(BA\) matrices | Turning a completer into an assistant at low cost |
+| SFT + LoRA | Answer-only loss masking + low-rank \(BA\) matrices | Turning a base model into an assistant at low cost |
 | RLHF & DPO | Pairwise win-lose data + \(\pi_\text{ref}\) anchor | Adding negative signals & curbing unwanted replies |
 
 ## Exercises

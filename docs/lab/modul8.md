@@ -1,6 +1,6 @@
 # Modul 8 · Evaluasi LLM dan agent
 
-Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh keputusan arsitektur dan training diukur memakai `val_loss` dan `bpb` (*bits per byte*) pada data validasi IDWiki. Pada Modul 7, resep modern (`ckpt/modul7_modern.pt`, 10.979.328 parameter) mencapai `val_loss` 2,8546 dan `bpb` 1,2423 (Terukur), lebih baik daripada resep GPT-2 (`ckpt/modul7_gpt2.pt`, 12.256.512 parameter) dengan `val_loss` 2,9932 dan `bpb` 1,3027 (Terukur).
+Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh keputusan arsitektur dan training diukur memakai `val_loss` dan `bpb` (*bits per byte*) pada data validasi Wikipedia bahasa Indonesia (IDWiki). Pada Modul 7, resep modern (`ckpt/modul7_modern.pt`, 10.979.328 parameter) mencapai `val_loss` 2,8546 dan `bpb` 1,2423 (Terukur), lebih baik daripada resep GPT-2 (`ckpt/modul7_gpt2.pt`, 12.256.512 parameter) dengan `val_loss` 2,9932 dan `bpb` 1,3027 (Terukur).
 
 Angka `val_loss` berguna saat pretraining, tetapi belum menjawab apakah jawaban model benar, konsisten, atau hemat biaya ketika dipakai di aplikasi nyata. Modul ini mempraktikkan lima lapis evaluasi modern secara langsung di GPU RTX 4050 Laptop 6 GB memakai checkpoint dan data lab yang sudah ada. Penjelasan teori lengkapnya, termasuk rumus penurunan dan animasi interaktif, ada di [Teori: Evaluasi LLM dan agent](../teori/evaluasi.md).
 
@@ -58,7 +58,7 @@ $$
 \kappa = \frac{p_o - p_e}{1 - p_e}
 $$
 
-Notebook terlebih dahulu memverifikasi contoh tabel 2×2 dari teori ($N$ = 50, $p_o$ = 0,8000, $p_e$ = 0,5504, $\kappa$ = 0,5552). Setelah itu, notebook membangkitkan 20 sampel teks tersembunyi (*blind*) dari 10 prompt bahasa Indonesia (10 keluaran `modul7_gpt2.pt` dan 10 keluaran `modul7_modern.pt`, `temperature` = 0,8, `top_k` = 50, `max_new_tokens` = 80, seed 42), lalu membandingkan dua penilai independen pada **rubrik awal (longgar)** dan **rubrik revisi (jelas)**.
+Notebook terlebih dahulu memverifikasi contoh tabel 2×2 dari teori ($N$ = 50, $p_o$ = 0,8000, $p_e$ = 0,5504, $\kappa$ = 0,5552). Setelah itu, notebook menghasilkan 20 sampel teks tanpa label model (*blind*) dari 10 prompt bahasa Indonesia (10 keluaran `modul7_gpt2.pt` dan 10 keluaran `modul7_modern.pt`, `temperature` = 0,8, `top_k` = 50, `max_new_tokens` = 80, seed 42), lalu membandingkan dua penilai independen pada **rubrik awal (longgar)** dan **rubrik revisi (jelas)**.
 
 Hasil terukur dicatat ke `results/l7_kappa.csv` (Terukur):
 
@@ -130,7 +130,7 @@ Hasil di `results/l7_judge_bias.csv` (Terukur):
 
 ## Langkah 4 · Evaluasi mini-agent deterministik lokal
 
-Evaluasi agen multi-langkah harus memisahkan hasil akhir (*outcome*) dari akurasi langkah perantara. Notebook membangun *sandbox* lokal berisi 2 alat deterministik (`cari_wiki` atas 10 entri fakta lokal dan `kalkulator` berbasis AST Python yang aman) lalu menguji 15 tugas: 5 pencarian, 5 kalkulasi, dan 5 tugas gabungan dua langkah.
+Evaluasi agen multi-langkah harus memisahkan hasil akhir (*outcome*) dari akurasi langkah perantara. Notebook membangun *sandbox* lokal berisi 2 alat deterministik (`cari_wiki` atas 10 entri fakta lokal dan `kalkulator` berbasis pengurai ekspresi AST Python yang aman) lalu menguji 15 tugas: 5 pencarian, 5 kalkulasi, dan 5 tugas gabungan dua langkah.
 
 Dua kebijakan dibandingkan di `results/l7_agent_eval.csv` (Terukur):
 

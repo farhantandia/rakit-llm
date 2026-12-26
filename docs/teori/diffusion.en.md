@@ -1,7 +1,7 @@
 # Diffusion LLMs
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 8 (Diffusion LLMs), plus the papers it cites (listed under [References](#references)). The text is written in our own words, and the diagrams are our own.
+    Summarized from [Stanford CME295](https://cme295.stanford.edu/) Lecture 8 (Diffusion LLMs) and its cited papers (see [References](#references)).
 
 Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we build **autoregressive (AR)** language models from scratch. The final Module 7 model has 10.98 million parameters (`ckpt/modul7_modern.pt`) with a 4,000-token vocabulary. Every one of those models works 1 way: writing text 1 token at a time from left to right.
 

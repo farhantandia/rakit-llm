@@ -1,7 +1,7 @@
 # LLM training and inference systems
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (LLM systems and hardware), plus the papers listed under [References](#references). The text is written in our own words. The illustrations are our own too.
+    Summarized from [Stanford CME295](https://cme295.stanford.edu/) Lecture 5 (LLM systems and hardware) and the papers listed under [References](#references).
 
 [Module 3](../lab/modul3.md) measures what attention costs on a laptop GPU. This page explains why those numbers look the way they do. We also cover how LLM servers handle many users at once, and how large models train across many GPUs.
 
@@ -13,8 +13,8 @@ New to GPU hardware and LLM systems? Here are plain-English meanings for eight t
 
 | Term | Plain meaning for beginners |
 |---|---|
-| **GPU & VRAM (HBM)** | The graphics chip where an LLM runs. VRAM (or HBM) is its large main memory warehouse. |
-| **SRAM** | High-speed memory inside the GPU chip, with very small capacity (working memory right next to the compute units). |
+| **GPU & VRAM (HBM)** | The graphics chip where an LLM runs. VRAM (*Video RAM*) or HBM (*High Bandwidth Memory*) is its large main memory. |
+| **SRAM** | High-speed memory inside the GPU chip (*Static RAM*), with very small capacity right next to the compute units. |
 | **Memory bandwidth** | How wide the road is for moving data from memory to the GPU's math units each second. |
 | **Prefill & Decode** | Two phases of answering: *prefill* reads the whole prompt at once, then *decode* writes the reply word by word. |
 | **KV cache** | Saved notes from earlier words so the GPU does not have to redo old math while writing each new word. |
@@ -200,7 +200,7 @@ When a model and its batch no longer fit on 1 GPU, training must be split across
 
 The flaw of plain DP is memory waste: the entire model state is duplicated on every GPU.
 
-**ZeRO** (*Zero Redundancy Optimizer* in DeepSpeed, or **FSDP** in PyTorch) removes that duplication (Literature, Rajbhandari et al. 2020). Instead of copying everything, ZeRO splits (*shards*) training states across $N$ GPUs in stages.
+**ZeRO** (*Zero Redundancy Optimizer* in DeepSpeed, or **FSDP** / *Fully Sharded Data Parallel* in PyTorch) removes that duplication (Literature, Rajbhandari et al. 2020). Instead of copying everything, ZeRO splits (*shards*) training states across $N$ GPUs in stages.
 
 Here is the memory breakdown. In mixed-precision BF16 training with AdamW, every 1 parameter needs **16 bytes** before activations. That breaks down to 2 bytes for BF16 weights, 2 bytes for BF16 gradients, and 12 bytes for FP32 optimizer states (4 bytes master weight + 4 bytes momentum + 4 bytes variance).
 

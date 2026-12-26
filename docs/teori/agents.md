@@ -1,7 +1,7 @@
 # RAG, tool calling, dan AI agents
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents), ditambah paper dan dokumentasi teknis di [Referensi](#referensi). Teks ditulis ulang dengan bahasa sendiri.
+    Dirangkum dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 6 (AI Agents) serta paper dan dokumentasi teknis di [Referensi](#referensi).
 
 Model bahasa yang sudah dilatih dan berjalan cepat di server tetap punya dua batas besar. Pertama, pengetahuannya berhenti di tanggal akhir data latih (*cutoff*). Kedua, ia hanya bisa membalas dengan teks dan tidak bisa melakukan aksi nyata.
 
@@ -16,7 +16,7 @@ Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama d
 | **Knowledge cutoff** | Tanggal batas akhir data latihan model. Peristiwa sesudah tanggal ini tidak diketahui model. |
 | **RAG** | *Retrieval-Augmented Generation*: mencari potongan dokumen yang cocok dulu, lalu menempelkannya ke prompt sebelum model menjawab. |
 | **Chunk & Embedding** | *Chunk* adalah potongan kecil dari dokumen panjang. *Embedding* adalah daftar angka yang mewakili makna potongan itu. |
-| **BM25 & Re-ranker** | BM25 mencari kecocokan kata persis. *Re-ranker* menilai ulang kandidat teratas agar yang paling pas naik ke urutan paling atas. |
+| **BM25 & Re-ranker** | BM25 (algoritma pencocokan kata kunci persis) mencari kecocokan kata. *Re-ranker* menilai ulang kandidat teratas agar yang paling pas naik ke urutan paling atas. |
 | **Tool calling** | Kemampuan model meminta program luar menjalankan fungsi, seperti mencari di web atau menghitung memakai kalkulator. |
 | **MCP** | *Model Context Protocol*: antarmuka standar agar satu konektor layanan bisa dipakai oleh banyak aplikasi AI tanpa ditulis ulang. |
 | **Prompt caching** | Menyimpan hasil baca bagian awal prompt yang selalu sama agar biaya dan waktu tunggu turun drastis. |
@@ -30,13 +30,13 @@ Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama d
 | 4. Tool calling & router | Bagaimana LLM memanggil fungsi, dan apa masalahnya saat tool makin banyak? |
 | 5. MCP & prompt caching | Bagaimana tool distandarkan, dan kenapa urutan isi prompt mengubah biaya? |
 | 6. Agent, ReAct, & memori | Apa beda model dan harness, serta bagaimana konteks panjang diringkas? |
-| 7. Coding agents & A2A | Kenapa coding agent memakai `grep`, dan bagaimana antar-agent saling bicara? |
+| 7. Coding agents & protokol A2A | Kenapa coding agent memakai `grep`, dan bagaimana antar-agent saling berkomunikasi lewat Agent2Agent (A2A)? |
 
 ## 1. Dua batas LLM dan kenapa prompt raksasa tidak cukup
 
-LLM dasar punya dua batas bawaan (Literatur, CME295 L6):
+LLM dasar punya dua batas bawaan (Literatur, CME295 Lecture 6):
 
-1. **Pengetahuan berhenti di tanggal cutoff:** model tidak tahu berita setelah masa training-nya selesai. Ia juga tidak tahu dokumen lokal, arsip SOP, atau kode privat yang belum pernah dibacanya.
+1. **Pengetahuan berhenti di tanggal cutoff:** model tidak tahu berita setelah masa training-nya selesai. Ia juga tidak tahu dokumen lokal, arsip prosedur operasional (SOP), atau kode privat yang belum pernah dibacanya.
 2. **Hanya bisa menjawab, tidak bisa bertindak:** jika diminta mengecek cuaca hari ini, menjalankan tes kode, atau membuat tiket, model hanya bisa menulis teks balasan.
 
 Ide paling sederhana untuk batas pertama adalah menempelkan semua dokumen ke dalam prompt. Di praktik, cara ini gagal karena tiga alasan:
@@ -55,7 +55,7 @@ Bagus tidaknya sistem RAG paling banyak ditentukan oleh langkah pertama.
 
 ### Menyiapkan basis pengetahuan
 
-Sebelum dicari, dokumen panjang dipotong menjadi bagian kecil (*chunk*). Ada tiga setelan penting di sini (Literatur, CME295 L6):
+Sebelum dicari, dokumen panjang dipotong menjadi bagian kecil (*chunk*). Ada tiga setelan penting di sini (Literatur, CME295 Lecture 6):
 
 - **Ukuran embedding:** biasanya ribuan angka per vektor agar bisa menangkap nuansa makna teks.
 - **Ukuran chunk:** biasanya beberapa ratus token, misalnya 300–500 token. Jika chunk terlalu panjang, prompt kembali penuh dan topiknya tercampur.
@@ -99,7 +99,7 @@ flowchart LR
 
 ## 3. Mengukur mutu pencarian (retrieval)
 
-Jangan memilih model embedding atau re-ranker berdasarkan perasaan. Siapkan dulu kumpulan pertanyaan nyata beserta daftar chunk yang benar. Dari $K$ hasil teratas, kita mengukur empat angka utama (Literatur, CME295 L6):
+Jangan memilih model embedding atau re-ranker berdasarkan perasaan. Siapkan dulu kumpulan pertanyaan nyata beserta daftar chunk yang benar. Dari $K$ hasil teratas, kita mengukur empat angka utama (Literatur, CME295 Lecture 6):
 
 - **RR (*Reciprocal Rank*):** $1 / \text{peringkat dokumen relevan pertama}$.
 - **Recall@K:** berapa bagian dokumen relevan yang berhasil masuk $K$ teratas.
@@ -160,7 +160,7 @@ Satu MCP server dapat menyediakan tiga hal: **Tools** (fungsi yang dipanggil mod
 
 ### Prompt caching dan aturan urutan prompt
 
-Banyak penyedia API memberi diskon sekitar 10 kali untuk token input yang dibaca dari cache. Masa simpan cache (*TTL*) umumnya 5 menit atau 1 jam. Di dokumentasi Anthropic, membaca cache berharga 0,1 kali harga input biasa (Literatur). Pada server sendiri seperti vLLM, trik yang sama bernama *prefix caching* dan mempercepat waktu prefill (TTFT).
+Banyak penyedia API memberi diskon sekitar 10 kali untuk token input yang dibaca dari cache. Masa simpan cache (*time-to-live* / TTL) umumnya 5 menit atau 1 jam. Di dokumentasi Anthropic, membaca cache berharga 0,1 kali harga input biasa (Literatur). Pada server sendiri seperti vLLM, trik yang sama bernama *prefix caching* dan mempercepat waktu munculnya token pertama (TTFT).
 
 Aturan kuncinya sederhana: **cache hanya aktif jika awalan (*prefix*) prompt sama persis**. Karena itu, bagian yang selalu tetap (system prompt dan daftar tool) wajib ditaruh paling depan. Konteks yang berubah-ubah (jam, tanggal, lokasi) ditaruh di tengah, lalu pertanyaan pengguna di paling belakang.
 
@@ -194,7 +194,7 @@ Untuk **memori**, isi jendela konteks berperan sebagai memori jangka pendek. Sem
 
 ## 7. Coding agents, sub-agent, dan protokol A2A
 
-**Coding agent** adalah jenis agent paling matang saat ini. Alasannya jelas: ia tersambung langsung ke lingkungan nyata seperti file, terminal, dan uji unit. Beberapa pola utamanya (Literatur, CME295 L6):
+**Coding agent** adalah jenis agent paling matang saat ini. Alasannya jelas: ia tersambung langsung ke lingkungan nyata seperti file, terminal, dan uji unit. Beberapa pola utamanya (Literatur, CME295 Lecture 6):
 
 - **Memakai `grep`, bukan RAG klasik:** di dalam kode program, nama fungsi dan variabel butuh kecocokan persis. Agent cukup menebak beberapa variasi nama lalu menjalankan `grep`.
 - **Auto-approval:** model yang lebih kecil memeriksa apakah perintah terminal atau baca file aman dijalankan otomatis, tanpa terus-menerus bertanya ke pengguna.

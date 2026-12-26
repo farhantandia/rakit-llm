@@ -1,6 +1,6 @@
 # Rakit LLM
 
-Banyak orang menggunakan AI setiap hari, tetapi jarang melihat cara kerjanya di balik layar. Situs ini menjelaskan cara kerja LLM dari dasar. Penjelasan dimulai dari intuisi dan ilustrasi interaktif, lalu diuji langsung lewat eksperimen kecil di laptop.
+Banyak orang menggunakan AI setiap hari, tetapi jarang melihat cara kerjanya di balik layar. Rakit LLM menjelaskan cara kerja LLM dari dasar. Penjelasan dimulai dari intuisi dan ilustrasi interaktif, lalu diuji langsung lewat eksperimen kecil di laptop.
 
 Di bagian Lab, setiap modul terdiri atas tiga bagian. Tersedia penjelasan teori, hasil eksperimen yang diukur langsung, dan notebook gratis yang dapat dijalankan sendiri. Bagian Teori melengkapinya dengan catatan lengkap kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
 
@@ -81,7 +81,7 @@ Jalur praktikum dibagi menjadi empat tahap terstruktur:
 - **Modul 6–7:** menyetel resep training (presisi, `torch.compile`, WSD, Chinchilla mini). Di akhir tahap, resep GPT-2 klasik dibandingkan langsung dengan resep modern.
 - **Modul 8–9:** mengevaluasi kualitas jawaban model dan mini-agent secara lokal. Bagian penutup membandingkan Diffusion LLM melawan GPT modern.
 
-Untuk memahami gambaran utuh sebelum menjalankan kode, baca bagian [Teori](teori/index.md) yang merangkum kuliah CME295 L1 sampai L8. Daftar pertanyaan tiap praktikum tersedia di [peta lab](lab/index.md), atau pembaca dapat langsung memulai dari [Modul 0](lab/modul0.md).
+Untuk memahami gambaran utuh sebelum menjalankan kode, baca bagian [Teori](teori/index.md) yang merangkum kuliah Stanford CME295 Lecture 1 sampai Lecture 8. Daftar pertanyaan tiap praktikum tersedia di [peta lab](lab/index.md), atau pembaca dapat langsung memulai dari [Modul 0](lab/modul0.md).
 
 ## Cara memakai lab
 

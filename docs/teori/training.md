@@ -1,18 +1,18 @@
 # Training bertahap
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 3: LLM Training](https://www.youtube.com/watch?v=S3bCDcJhz4s), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri.
+    Materi disusun dari kuliah [Stanford CME295](https://cme295.stanford.edu/) [Lecture 3: LLM Training](https://www.youtube.com/watch?v=S3bCDcJhz4s) beserta paper rujukannya (lihat [Referensi](#referensi)).
 
 Di bagian Lab ([Modul 2A](../lab/modul2a.md) sampai [Modul 7](../lab/modul7.md)), kita melatih model bahasa mini dengan satu tugas saja: menebak kata berikutnya dari teks Wikipedia. Model seperti itu bisa menyambung kalimat. Namun, ia belum bisa menjawab pertanyaan seperti asisten.
 
-Halaman ini membahas bagaimana model pelanjut teks diubah menjadi asisten yang siap pakai. Prosesnya berjalan lewat tujuh tahap berurutan. Kita mulai dari membaca triliunan kata, lalu melatih cara menjawab, sampai menyelaraskan sikap model.
+Halaman ini membahas bagaimana model dasar yang hanya menyambung kalimat diubah menjadi asisten yang siap pakai. Prosesnya berjalan lewat tujuh tahap berurutan. Kita mulai dari membaca triliunan kata, lalu melatih cara menjawab, sampai menyelaraskan sikap model.
 
 | Bagian | Pertanyaan |
 |---|---|
 | 1. Tujuh tahap training | Kenapa training LLM dibagi menjadi pre-training dan post-training? |
 | 2. Pre-training & BPB | Bagaimana cara melatih prediksi kata, dan apa guna cross-entropy serta BPB? |
 | 3. Data, packing & collapse | Data apa yang paling menentukan mutu, dan apa bahaya teks buatan AI? |
-| 4. Mid-training & konteks panjang | Bagaimana menajamkan kemampuan dan memperpanjang jendela konteks? |
+| 4. Mid-training & konteks panjang | Bagaimana melatih kemampuan khusus dan memperpanjang batas konteks? |
 | 5. SFT dan LoRA | Bagaimana melatih asisten dengan mengubah kurang dari 1% bobot? |
 | 6. Preference tuning | Bagaimana mengajari model apa yang tidak boleh dijawab lewat RLHF dan DPO? |
 | 7. Studi kasus GLM-5 | Seperti apa resep lengkap ketujuh tahap di satu model nyata? |
@@ -25,12 +25,12 @@ Tabel berikut merangkum istilah utama yang dipakai pada halaman ini.
 |---|---|
 | **Pre-training** | Tahap awal saat model membaca banyak sekali teks untuk belajar pola bahasa dan kode. |
 | **Post-training** | Tahap lanjutan memakai data sedikit tapi rapi agar model bersikap seperti asisten. |
-| **Loss & BPB** | Skor kesalahan tebakan model; makin kecil makin bagus. BPB membuatnya adil lintas cara potong teks. |
+| **Loss & BPB (Bits-per-Byte)** | Skor kesalahan tebakan model; makin kecil makin bagus. BPB membuatnya adil lintas cara potong teks. |
 | **Teacher forcing** | Cara latihan saat model selalu diberi kata asli sebelumnya, seperti guru yang langsung membetulkan tiap kata salah. |
 | **Document packing** | Cara menata dokumen berbagai panjang ke dalam satu kotak masukan agar tidak banyak ruang kosong. |
-| **SFT** | Latihan memakai contoh soal dan jawaban yang baik agar model belajar cara menjawab. |
-| **LoRA** | Trik melatih model dengan membekukan bobot lama dan hanya menambah catatan revisi tipis agar hemat memori. |
-| **RLHF & DPO** | Dua cara melatih sikap model memakai pasangan jawaban bagus vs buruk agar tahu apa yang harus dihindari. |
+| **SFT (Supervised Fine-Tuning)** | Latihan memakai contoh soal dan jawaban yang baik agar model belajar cara menjawab. |
+| **LoRA (Low-Rank Adaptation)** | Metode hemat memori yang membekukan bobot lama dan hanya melatih catatan revisi tipis. |
+| **RLHF & DPO** | Dua cara menyelaraskan sikap model (Reinforcement Learning from Human Feedback dan Direct Preference Optimization) memakai perbandingan jawaban baik dan buruk. |
 
 ## 1. Gambaran besar: tujuh tahap training LLM
 
@@ -48,10 +48,10 @@ flowchart LR
 | Tahap | Tujuan | Jenis data | Skala data (Literatur) | Objective |
 |---|---|---|---|---|
 | 1. Pre-training | Belajar pola bahasa dan kode | Web, kode, buku, paper | Triliunan sampai puluhan triliun token | Tebak token berikutnya, semua token |
-| 2. Mid-training | Menajamkan kemampuan sasaran | Kode, matematika, reasoning bermutu tinggi | Ratusan miliar sampai ±1 triliun token | Tebak token berikutnya |
+| 2. Mid-training | Memperkuat kemampuan pada bidang tertentu | Kode, matematika, reasoning bermutu tinggi | Ratusan miliar sampai ±1 triliun token | Tebak token berikutnya |
 | 3. Long-context | Memakai informasi jarak jauh | Dokumen panjang utuh dan data sintetis | Ratusan miliar token | Tebak token berikutnya + penyesuaian RoPE |
 | 4. SFT | Bersikap seperti asisten | Pasangan instruksi dan jawaban | Ratusan sampai jutaan contoh | Tebak token berikutnya, hanya di jawaban |
-| 5. Preference tuning | Selaras dengan preferensi manusia | Pasangan jawaban menang vs kalah | Puluhan sampai ratusan ribu pasangan | Reward model + RL, atau DPO |
+| 5. Preference tuning | Selaras dengan preferensi manusia | Pasangan jawaban lebih disukai vs kurang disukai | Puluhan sampai ratusan ribu pasangan | Reward model + RL, atau DPO |
 | 6. RL reasoning | Memecahkan masalah bertahap | Soal yang jawabannya bisa dicek otomatis | Puluhan ribu soal terverifikasi | Reward aturan otomatis (misalnya GRPO) |
 | 7. On-policy distillation | Menyalurkan keahlian guru, mencegah lupa | Jawaban buatan model sendiri | Prompt beragam lintas bidang | Selisih peluang guru dan murid per token |
 
@@ -63,13 +63,13 @@ Di tahap pre-training, tugas model hanya satu: membaca potongan teks, lalu meneb
 
 ### Teacher forcing dan exposure bias
 
-Bayangkan guru les yang langsung membetulkan setiap kata salah sebelum murid membaca kata berikutnya. Di pre-training, cara ini disebut **teacher forcing**. Masukan untuk posisi berikutnya selalu diambil dari teks asli, bukan dari tebakan model sebelumnya.
+Analoginya seperti guru yang langsung membetulkan setiap kata salah sebelum murid membaca kata berikutnya. Di pre-training, cara ini disebut **teacher forcing**. Masukan untuk posisi berikutnya selalu diambil dari teks asli, bukan dari tebakan model sebelumnya.
 
 Keuntungannya besar. Karena seluruh teks asli sudah ada di depan kita, GPU bisa menghitung tebakan semua posisi sekaligus dalam satu langkah besar. Causal mask ([Modul 2A](../lab/modul2a.md)) menjaga tiap posisi hanya melihat kata di kirinya, jadi model tidak bisa mencontek.
 
 Masalahnya baru muncul saat model dipakai pengguna (*inference*). Di dunia nyata, tidak ada teks kunci. Setiap kata yang ditebak model langsung menjadi masukan untuk kata berikutnya.
 
-Jika model salah di satu kata, kesalahan itu bisa merembet ke kalimat selanjutnya. Perbedaan antara suasana latihan dan suasana pakai ini disebut *exposure bias*. Masalah ini baru ditambal di tahap 5 sampai 7 lewat metode *on-policy*.
+Jika model salah di satu kata, kesalahan itu bisa merembet ke kalimat selanjutnya. Perbedaan antara kondisi latihan dan pemakaian nyata ini disebut *exposure bias*. Masalah ini baru diatasi di tahap 5 sampai 7 lewat metode *on-policy*.
 
 ### Cross-entropy loss dan bits-per-byte (BPB)
 
@@ -99,7 +99,7 @@ Model yang lebih besar tidak otomatis lebih pintar. Pada skala besar, pilihan da
 
 ### Data mixture dan batas pengulangan
 
-Korpus pre-training modern biasanya menggabungkan tiga sumber utama (Literatur, CME295 L3):
+Korpus pre-training modern biasanya menggabungkan tiga sumber utama (Literatur, CME295 Lecture 3):
 
 | Sumber | Isi utama | Cara kurasi |
 |---|---|---|
@@ -132,7 +132,7 @@ Pada **mid-training**, caranya berubah menjadi **best-fit packing**. Dokumen utu
 
 ### Model collapse
 
-Bayangkan Anda memfotokopi hasil fotokopi berulang kali. Lama-lama gambarnya buram dan detail halusnya hilang. Di dunia LLM, gejala yang sama disebut **model collapse**.
+Analoginya seperti memfotokopi hasil fotokopi berulang kali. Lama-lama gambarnya buram dan detail halusnya hilang. Di dunia LLM, gejala yang sama disebut **model collapse**.
 
 Ini terjadi ketika model baru dilatih berulang kali memakai teks buatan model lama. Kasus-kasus langka di dunia nyata hilang duluan. Lama-kelamaan, kosakata model menyempit dan terus mengulang frasa yang itu-itu saja.
 
@@ -168,7 +168,7 @@ Selain itu, model hasil pre-training dan mid-training belum mengerti konsep tany
 
 ## 5. Supervised fine-tuning (SFT) dan LoRA
 
-Tahap **SFT** mengubah pelanjut teks menjadi asisten yang mau menjawab pertanyaan. Datanya berupa pasangan instruksi \(x\) dan contoh jawaban yang baik \(y\). Jumlahnya jauh lebih kecil daripada pre-training: ratusan contoh untuk tugas khusus, atau jutaan untuk asisten umum.
+Tahap **SFT** mengubah model dasar menjadi asisten yang mau menjawab pertanyaan. Datanya berupa pasangan instruksi \(x\) dan contoh jawaban yang baik \(y\). Jumlahnya jauh lebih kecil daripada pre-training: ratusan contoh untuk tugas khusus, atau jutaan untuk asisten umum.
 
 Cara melatihnya masih menebak token berikutnya. Namun ada satu aturan penting: **loss hanya dihitung pada token jawaban**. Bagian pertanyaan diabaikan dari hitungan error (*loss masking*).
 
@@ -213,7 +213,7 @@ SFT punya satu kekurangan besar. Ia hanya menunjukkan contoh jawaban yang baik, 
 
 **Tahap 1: Melatih Reward Model (RM).** Manusia tidak mungkin menilai jutaan jawaban model. Jadi kita melatih model penilai sendiri. Model ini membaca soal \(x\) dan jawaban \(y\), lalu mengeluarkan satu angka skor \(r_\theta(x, y)\).
 
-Pelatihannya memakai rumus **Bradley-Terry**. Idenya sederhana: makin besar selisih skor antara jawaban menang (\(y_w\)) dan jawaban kalah (\(y_l\)), makin yakin penilai bahwa \(y_w\) lebih baik.
+Pelatihannya memakai rumus **Bradley-Terry**. Idenya sederhana: makin besar selisih skor antara jawaban lebih baik (\(y_w\)) dan jawaban kurang baik (\(y_l\)), makin yakin penilai bahwa \(y_w\) lebih unggul.
 
 $$L_\text{RM}(\theta) = -\mathbb{E}_{(x, y_w, y_l)} \left[ \log \sigma\!\left(r_\theta(x, y_w) - r_\theta(x, y_l)\right) \right]$$
 
@@ -244,7 +244,7 @@ Hasilnya cukup dilatih seperti supervised learning biasa, tanpa loop RL. Penurun
 
 ## 7. Studi kasus resep utuh: GLM-5
 
-Bagaimana ketujuh tahap tadi dirangkai pada satu model sungguhan? Kuliah CME295 membedah laporan teknis model open-weight **GLM-5** sebagai contoh nyata (Literatur, CME295 L3):
+Bagaimana ketujuh tahap tadi dirangkai pada satu model sungguhan? Kuliah CME295 membedah laporan teknis model open-weight **GLM-5** sebagai contoh nyata (Literatur, CME295 Lecture 3):
 
 | Tahap | Ringkasan resep | Skala utama |
 |---|---|---|
@@ -254,7 +254,7 @@ Bagaimana ketujuh tahap tadi dirangkai pada satu model sungguhan? Kuliah CME295 
 | RL | Tiga jalur: Reasoning RL (matematika terverifikasi), Agentic RL (memperbaiki tes kode yang gagal), dan General RL | Multi-tahap |
 | Cross-stage distillation | Distilasi terhadap checkpoint tahap sebelumnya (setelah SFT dan RL awal) agar kemampuan lama tidak hilang | Menjaga kestabilan lintas keahlian |
 
-Satu catatan penting dari kuliah: laporan teknis yang rinci sekalipun tetap tidak membuka seluruh rahasia penyaringan data mentahnya. Jadi saat meracik data sendiri, eksperimen kecil yang terukur tetap wajib dilakukan.
+Perlu dicatat, laporan teknis yang rinci sekalipun jarang membuka seluruh detail penyaringan data mentahnya. Saat meracik data sendiri, eksperimen kecil yang terukur tetap diperlukan.
 
 ## Ringkasan
 
@@ -262,9 +262,9 @@ Satu catatan penting dari kuliah: laporan teknis yang rinci sekalipun tetap tida
 |---|---|---|
 | Pre-training + BPB | Teacher forcing & cross-entropy dinormalisasi per byte | Belajar bahasa paralel & adil lintas tokenizer |
 | Packing & kurasi data | Best-fit packing, classifier mutu, quality bucketing | Efisiensi slot konteks & mencegah model collapse |
-| Mid-training & YaRN | Data domain tinggi + perpanjangan frekuensi RoPE bertahap | Menajamkan penalaran & memperluas jendela konteks |
-| SFT + LoRA | Loss masking pada jawaban + matriks low-rank \(BA\) | Mengubah pelanjut teks jadi asisten dengan biaya rendah |
-| RLHF & DPO | Data pairwise menang-kalah + jangkar \(\pi_\text{ref}\) | Menambahkan sinyal negatif & mencegah jawaban melenceng |
+| Mid-training & YaRN | Data domain tinggi + perpanjangan frekuensi RoPE bertahap | Memperkuat penalaran & memperpanjang batas konteks |
+| SFT + LoRA | Loss masking pada jawaban + matriks low-rank \(BA\) | Mengubah model dasar menjadi asisten dengan biaya rendah |
+| RLHF & DPO | Data perbandingan dua jawaban + jangkar \(\pi_\text{ref}\) | Menambahkan sinyal negatif & mencegah jawaban melenceng |
 
 ## Soal latihan
 
@@ -278,7 +278,7 @@ Satu catatan penting dari kuliah: laporan teknis yang rinci sekalipun tetap tida
     Matriks penuh berisi \(2.048 \times 2.048 = 4.194.304\) parameter. LoRA melatih \(8 \times (2.048 + 2.048) = 32.768\) parameter, yaitu sekitar 0,78% (Rumus).
 
 ??? question "4. Apa perbedaan utama antara RLHF dan DPO dari sisi asal jawaban saat training?"
-    RLHF bersifat *on-policy* (model menulis jawaban sendiri lalu dinilai Reward Model). Sebaliknya, DPO bersifat *off-policy* (model hanya belajar dari pasangan jawaban menang-kalah yang sudah ada di dataset).
+    RLHF bersifat *on-policy* (model menulis jawaban sendiri lalu dinilai Reward Model). Sebaliknya, DPO bersifat *off-policy* (model hanya belajar dari pasangan perbandingan dua jawaban yang sudah ada di dataset).
 
 ## Referensi
 

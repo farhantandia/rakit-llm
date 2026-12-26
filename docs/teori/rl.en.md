@@ -1,7 +1,7 @@
 # Reinforcement learning for LLMs
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 4 (Reinforcement Learning with LLMs), plus the papers it cites (listed under [References](#references)). The text is written in our own words.
+    Material is based on [Stanford CME295](https://cme295.stanford.edu/) Lecture 4 (Reinforcement Learning with LLMs) and its cited papers (see [References](#references)).
 
 On the [Staged training](training.md) page, SFT teaches a model to imitate human example answers. Yet imitation alone is not enough. The model has not practiced thinking on its own to solve fresh problems or avoid bad replies.
 
@@ -28,8 +28,8 @@ The table below summarizes the key *reinforcement learning* terms used on this p
 | **Baseline & Advantage** | An average benchmark score (baseline) and how far an answer beats or trails it (advantage). |
 | **Clipping** | An emergency brake stopping weights from changing too sharply in one training step. |
 | **KL penalty** | A safety leash keeping the model from drifting too far from its original language skills. |
-| **GRPO** | A memory-saving RL method that compares several answers to the same prompt without an extra value model. |
-| **OPD** | The student writes its own answer, then a teacher model corrects it word by word right where it slipped. |
+| **GRPO (Group Relative Policy Optimization)** | A memory-saving RL method that compares several answers to the same prompt without an extra value model. |
+| **OPD (On-Policy Distillation)** | The student writes its own answer, then a teacher model corrects it word by word right where it slipped. |
 
 ## 1. Mapping RL to LLMs and designing rewards
 
@@ -74,7 +74,7 @@ This is the **REINFORCE** algorithm. Its shape matches the SFT gradient (\(\nabl
 
 ### Importance sampling: reusing expensive rollouts
 
-Writing answers (*rollouts*) is slow because tokens come out one by one. This step eats up 70–85% of RL training time (Literature, CME295 L4). By contrast, computing gradients on finished answers runs fast and in parallel on the GPU.
+Writing answers (*rollouts*) is slow because tokens come out one by one. This step eats up 70–85% of RL training time (Literature, CME295 Lecture 4). By contrast, computing gradients on finished answers runs fast and in parallel on the GPU.
 
 The catch is that after a single weight update to \(\theta\), those saved answers come from the older model (\(\pi_\text{old}\)), not the new one (\(\pi_\theta\)). To reuse that expensive batch safely, we adjust for the shift using the probability ratio \(\rho = \frac{\pi_\theta(y \mid x)}{\pi_\text{old}(y \mid x)}\). This is **importance sampling**:
 
@@ -100,7 +100,7 @@ Now set baseline \(b = 100.5\). Answer A gets +0.5 (pushed up), while answer B g
 
 Instead of one baseline for the entire sentence, PPO trains an extra model called the **Value Model (Critic)** \(V_\phi(s_t)\). Its job is to guess: *"Given the words written up to token \(t\), what final score should we expect?"*
 
-The gap between the real outcome and that guess is the per-token **advantage** (computed in practice with GAE):
+The gap between the real outcome and that guess is the per-token **advantage** (computed in practice via *Generalized Advantage Estimation*, or GAE):
 
 $$A_t = Q(s_t, a_t) - V(s_t)$$
 
@@ -147,7 +147,7 @@ Every token in answer \(i\) shares the same score \(\hat{A}_i\). Without a Value
 | Trained models | 2 large models: Policy + Value | 1 large model only: Policy |
 | Reward source | Typically a GPU Reward Model | Often automated verifiable rewards |
 | Advantage method | Per-token via Value Model + GAE | Per-answer z-score within a group of \(G\) |
-| Relative VRAM load | Very high (±4× model weights) | Saves ±50% (±2× model weights) |
+| Relative GPU memory (VRAM) | Very high (±4× model weights) | Saves ±50% (±2× model weights) |
 
 The DeepSeek-R1 paper showed how far pure GRPO (*DeepSeek-R1-Zero*, with no initial SFT) can go. AIME 2024 accuracy (pass@1) rose from 15.6% to 77.9%, reaching 86.7% with majority vote over 16 answers. The model even began double-checking its own steps.
 
@@ -159,7 +159,7 @@ Original GRPO divides each answer by its length \(1/|o_i|\) and divides advantag
 
 $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \min\!\left(\rho_{i,t}\hat{A}_i,\; \text{clip}(\rho_{i,t}, 1-\varepsilon, 1+\varepsilon)\hat{A}_i\right) - \beta \, D_\text{KL}(\pi_\theta \parallel \pi_\text{ref}) \right]$$
 
-Follow-up work uncovered three hidden flaws in this formula (Literature, CME295 L4):
+Follow-up work uncovered three hidden flaws in this formula (Literature, CME295 Lecture 4):
 
 1. **Length bias from \(1/|o_i|\)**: when an answer is wrong (\(\hat{A} < 0\)), longer replies get a much lighter per-token penalty. Worked example (Formula): two wrong answers both get \(\hat{A} = -1.0\). A short 15-token wrong answer loses \(-1.0 / 15 = -0.0667\) per token. A verbose 240-token wrong answer loses only \(-1.0 / 240 = -0.0042\) per token, which is **16 times lighter**. The model inadvertently learns to write verbose replies whenever it gets stuck.
 2. **Difficulty bias from \(\text{std}(r)\)**: very easy prompts (7 right, 1 wrong) or very hard ones (1 right, 7 wrong) have \(\text{std} \approx 0.33\). That is smaller than medium prompts (4 right, 4 wrong, \(\text{std} = 0.50\)). Extreme prompts end up getting the largest updates.

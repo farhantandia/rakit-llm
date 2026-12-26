@@ -1,6 +1,6 @@
 # Rakit LLM
 
-Many people use AI every day, yet rarely see how it operates beneath the surface. This site explains how LLMs work from first principles. Explanations begin with clear intuition and interactive visuals, then verify each idea through small laptop experiments.
+Many people use AI every day, yet rarely see how it operates beneath the surface. Rakit LLM explains how LLMs work from first principles. Explanations begin with clear intuition and interactive visuals, then verify each idea through small laptop experiments.
 
 In the Lab section, every module has three parts. Each page provides concise theory, real measured results, and a free notebook to run locally. The Theory section complements it with complete notes on Stanford CME295 Lectures 1 through 8.
 
@@ -30,15 +30,15 @@ Three core concepts summarize how an LLM operates:
   4. **Probabilities:** the final vector is converted into a probability distribution over the model's vocabulary.
   5. **Select 1 token, then repeat:** the model selects 1 next token and appends it to the sequence. The cycle then repeats until the response is complete.
 
-Inside the Transformer block is where the central mechanism of this site operates. Each token attends to other tokens to gather relevant context. Select a word below to inspect its attention weights.
+The central mechanism explored in Rakit LLM operates inside the Transformer block. Each token attends to other tokens to gather relevant context. Select a word below to inspect its attention weights.
 
 <div class="viz" data-viz="attention"></div>
 
-## Who this site is for
+## Who this guide is for
 
 - **Theory section:** accessible to anyone, including readers new to AI. Every term is introduced from the ground up.
 - **Lab section:** suited for readers comfortable with Python and machine learning fundamentals (tensors, loss, training loops). Prior transformer experience is not required, as a mini GPT is built from scratch in Module 2A.
-- **Hardware:** no large server is needed. Every lab result on this site was measured on a single laptop GPU, an RTX 4050 6 GB.
+- **Hardware:** no large server is needed. Every lab result in Rakit LLM was measured on a single laptop GPU, an RTX 4050 6 GB.
 
 ## Learning map
 
@@ -81,7 +81,7 @@ The hands-on curriculum is organized into four stages:
 - **Modules 6–7:** tune the training recipe (precision, `torch.compile`, WSD, mini Chinchilla). The stage concludes by comparing classic GPT-2 directly against a modern recipe.
 - **Modules 8–9:** evaluate model outputs and a local mini-agent. The closing module compares a Diffusion LLM directly against modern GPT.
 
-For the full overview before running code, read the [Theory](teori/index.md) section covering CME295 L1 through L8. Each experiment's question is listed in the [lab map](lab/index.md), or readers can begin directly with [Module 0](lab/modul0.md).
+For the full overview before running code, read the [Theory](teori/index.md) section covering Stanford CME295 Lectures 1 through 8. Each experiment's question is listed in the [lab map](lab/index.md), or readers can begin directly with [Module 0](lab/modul0.md).
 
 ## How to use the labs
 
@@ -92,7 +92,7 @@ For the full overview before running code, read the [Theory](teori/index.md) sec
 
 ## How to read the number labels
 
-Every number on this site carries a label indicating its source:
+Every number in this guide carries a label indicating its source:
 
 | Label | Meaning |
 |---|---|

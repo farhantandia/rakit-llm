@@ -1,7 +1,7 @@
 # Evaluating LLMs and agents
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (LLM evaluation), plus the papers it cites (listed under [References](#references)). The text is written in our own words, and the diagrams are our own.
+    Summarized from [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (LLM evaluation) and its cited papers (see [References](#references)).
 
 Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we judge models using 2 numbers: `val_loss` and `bpb` (*bits-per-byte*). Both measure how well a model predicts the next word on held-out text. In Module 7, the modern recipe (`10,979,328` parameters) reaches `val_loss = 2.8546` and `bpb = 1.2423` (Measured). The GPT-2 recipe (`12,256,512` parameters) records `val_loss = 2.9932` and `bpb = 1.3027` (Measured).
 
@@ -293,7 +293,7 @@ A model is **Pareto-optimal** if no other model is both smarter **and** faster (
 
 The table below uses real measurements from Module 7 on an RTX 4050 6 GB GPU (Measured):
 
-| Local model (IDWiki BPE 4k) | Parameters | `val_loss` | `bpb` | Batch-16 decode speed (`tok/s`) | Batch-16 KV cache memory (`MB`) | Pareto status (quality vs speed) |
+| Local model (Indonesian Wikipedia / IDWiki BPE 4k) | Parameters | `val_loss` | `bpb` | Batch-16 decode speed (`tok/s`) | Batch-16 KV cache memory (`MB`) | Pareto status (quality vs speed) |
 |---|---:|---:|---:|---:|---:|---|
 | `ckpt/modul7_gpt2.pt` | 12,256,512 | 2.9932 | 1.3027 | **6,131** | 72.0 | **Pareto-optimal** (faster) |
 | `ckpt/modul7_modern.pt` | 10,979,328 | **2.8546** | **1.2423** | 3,665 | **24.0** | **Pareto-optimal** (more accurate & 3× less memory) |

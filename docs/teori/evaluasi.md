@@ -1,13 +1,13 @@
 # Evaluasi LLM dan agent
 
 !!! info "Sumber"
-    Disusun dari catatan belajar penulis atas kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (evaluasi LLM), ditambah paper yang dirujuk (daftar di [Referensi](#referensi)). Teks ditulis ulang dengan kata-kata sendiri, dan diagramnya dibuat sendiri.
+    Dirangkum dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (evaluasi LLM) beserta paper rujukannya (lihat [Referensi](#referensi)).
 
 Di [Modul 0](../lab/modul0.md) sampai [Modul 7](../lab/modul7.md), kita menilai model memakai 2 angka: `val_loss` dan `bpb` (*bits-per-byte*). Keduanya mengukur seberapa pintar model menebak kata berikutnya di data latihan. Pada Modul 7, resep modern (`10.979.328` parameter) meraih `val_loss = 2,8546` dan `bpb = 1,2423` (Terukur). Resep GPT-2 (`12.256.512` parameter) mencatat `val_loss = 2,9932` dan `bpb = 1,3027` (Terukur).
 
 Angka `val_loss` cocok untuk mengecek tahap belajar dasar model. Namun, angka itu tidak bisa menjawab pertanyaan sehari-hari saat AI mulai dipakai orang. Apakah jawaban AI benar-benar membantu dan aman? Jika AI disuruh mencari dokumen lalu menghitung angka, apakah langkahnya tepat dan hemat biaya?
 
-Halaman ini membahas 5 cara mengukur kualitas LLM dan agen AI. Kita mulai dari penilaian manusia, lanjut ke rumus otomatis, hingga cara membaca papan peringkat publik tanpa tertipu skor tinggi.
+Halaman ini membahas 5 cara mengukur kualitas LLM dan agen AI. Kita mulai dari penilaian manusia, lanjut ke rumus otomatis, hingga cara membaca daftar peringkat (*leaderboard*) publik tanpa tertipu skor tinggi.
 
 !!! note "Mini-Lab pendamping"
     Halaman ini fokus pada konsep dan contoh hitungannya. Untuk praktik langsung di laptop (menghitung Cohen's kappa, ROUGE/BLEU/`pass@k`, uji bias penilai AI, evaluasi agen mini, dan grafik *Pareto frontier*), buka [Modul 8 · Evaluasi LLM dan agent](../lab/modul8.md).
@@ -226,7 +226,7 @@ Juri AI punya kelemahan. Penelitian Zheng dkk. (2023) menemukan 3 kebiasaan tida
 | Jenis bias | Masalah yang terjadi | Cara mencegahnya |
 |---|---|---|
 | **Position bias (bias urutan)** | Juri cenderung memilih jawaban yang ditaruh di urutan pertama, padahal isinya kalah bagus. | **Tukar posisi (*position swapping*):** uji tiap pasangan 2 kali, `(A, B)` lalu `(B, A)`. Hitung menang hanya jika hasilnya konsisten. Kalau berubah arah, catat sebagai **Seri** dan hitung *flip rate*-nya. |
-| **Verbosity bias (bias panjang)** | Juri memberi nilai lebih tinggi pada jawaban yang panjang, berpoin rapi, dan terdengar meyakinkan meski isinya berputar-putar. | Tulis larangan tegas di rubrik untuk menghukum pengulangan dan basa-basi, atau bandingkan jawaban yang panjangnya mirip. |
+| **Verbosity bias (bias panjang)** | Juri memberi nilai lebih tinggi pada jawaban yang panjang, berpoin rapi, dan terdengar meyakinkan meski isinya bertele-tele. | Tulis larangan tegas di rubrik untuk menghukum pengulangan dan basa-basi, atau bandingkan jawaban yang panjangnya mirip. |
 | **Self-enhancement bias (bias diri sendiri)** | Juri lebih menyukai jawaban buatan dirinya sendiri atau keluarga model yang sama karena gaya bahasanya mirip. | Pakai juri dari **keluarga model berbeda**, sembunyikan nama model (*blind evaluation*), atau pakai beberapa juri sekaligus lalu ambil suara terbanyak. |
 
 ### Contoh hitungan: mengecek bias urutan
@@ -251,7 +251,7 @@ Pada sistem **agent** (agen AI), tugasnya tidak selesai dalam 1 kali jawab. Agen
 Karena itu, menilai agen dibagi menjadi 2 sudut pandang:
 
 1. **Menilai hasil akhir (*outcome-based*):** mengecek apakah tugasnya benar-benar tuntas di dunia nyata. Pada agen coding seperti SWE-bench, yang dinilai bukan indahnya penjelasan agen, melainkan apakah kode perbaikannya lolos semua *unit test*.
-2. **Menilai jejak langkah (*trajectory-based*):** mengecek cara agen bekerja dari awal sampai akhir. Dua agen bisa sama-sama menjawab benar. Namun, Agen 1 hanya butuh 2 kali panggil alat dalam 1,8 detik, sedangkan Agen 2 berputar-putar selama 9 langkah dan menghabiskan 5× lebih banyak token.
+2. **Menilai jejak langkah (*trajectory-based*):** mengecek cara agen bekerja dari awal sampai akhir. Dua agen bisa sama-sama menjawab benar. Namun, Agen 1 hanya butuh 2 kali panggil alat dalam 1,8 detik, sedangkan Agen 2 mengulang langkah hingga 9 tahap dan menghabiskan 5× lebih banyak token.
 
 Ada 4 ukuran utama yang biasa dicatat saat menilai agen (Literatur):
 
@@ -276,9 +276,9 @@ Agen Reflektif memang menuntaskan 15 tugas lebih banyak. Namun, biaya nyata untu
 
 ## 5. Benchmark publik, soal bocor, benchmaxxing, dan Pareto frontier
 
-**Benchmark** publik adalah ujian standar untuk membandingkan banyak AI sekaligus. Ada ujian pengetahuan umum (MMLU, GPQA), matematika (AIME), coding agen (SWE-bench), papan peringkat suara manusia (Chatbot Arena / LMArena), serta situs seperti **Artificial Analysis** yang membandingkan kualitas, kecepatan (`tok/s`), dan harga (Literatur).
+**Benchmark** publik adalah ujian standar untuk membandingkan banyak AI sekaligus. Ada ujian pengetahuan umum (MMLU, GPQA), matematika (AIME), coding agen (SWE-bench), *leaderboard* suara manusia (Chatbot Arena / LMArena), serta situs seperti **Artificial Analysis** yang membandingkan kualitas, kecepatan (`tok/s`), dan harga (Literatur).
 
-Papan peringkat publik bagus untuk saringan awal, tapi punya 2 jebakan besar:
+*Leaderboard* publik bagus untuk saringan awal, tapi punya 2 jebakan besar:
 
 1. **Kontaminasi data (soal bocor):** soal atau kunci jawaban ujian publik ikut terbawa masuk ke data latihan AI. Akibatnya model tampak jenius karena menghafal soal, bukan karena paham. Solusinya adalah memakai ujian yang soalnya rutin diganti (seperti LiveBench) dan menyimpan kumpulan soal tes rahasia milik sendiri (*private held-out eval*).
 2. **Benchmaxxing (mengejar skor ujian semata):** Hukum Goodhart berbunyi, *"Ketika sebuah ukuran menjadi target, ia berhenti menjadi ukuran yang baik."* Tim bisa menyetel model secara sempit agar skor ujian publiknya melesat, padahal saat dipakai pengguna biasa hasilnya tidak membaik.
@@ -293,7 +293,7 @@ Sebuah model disebut **Pareto-optimal** jika tidak ada model lain yang sekaligus
 
 Tabel berikut memakai data asli dari eksperimen Modul 7 di GPU RTX 4050 6 GB (Terukur):
 
-| Model lokal (IDWiki BPE 4k) | Parameter | `val_loss` | `bpb` | Kecepatan decode batch 16 (`tok/s`) | Memori KV cache batch 16 (`MB`) | Status Pareto (kualitas vs kecepatan) |
+| Model lokal (Wikipedia bahasa Indonesia / IDWiki BPE 4k) | Parameter | `val_loss` | `bpb` | Kecepatan decode batch 16 (`tok/s`) | Memori KV cache batch 16 (`MB`) | Status Pareto (kualitas vs kecepatan) |
 |---|---:|---:|---:|---:|---:|---|
 | `ckpt/modul7_gpt2.pt` | 12.256.512 | 2,9932 | 1,3027 | **6.131** | 72,0 | **Pareto-optimal** (lebih cepat) |
 | `ckpt/modul7_modern.pt` | 10.979.328 | **2,8546** | **1,2423** | 3.665 | **24,0** | **Pareto-optimal** (lebih akurat & 3× lebih hemat memori) |
@@ -301,7 +301,7 @@ Tabel berikut memakai data asli dari eksperimen Modul 7 di GPU RTX 4050 6 GB (Te
 Kedua model ini sama-sama berada di *Pareto frontier*. Resep modern menang di kualitas bahasa (`val_loss` 2,8546 vs 2,9932) dan menghemat memori KV cache 3× lipat (24,0 MB vs 72,0 MB berkat GQA 2 head). Di sisi lain, resep GPT-2 menang di kecepatan mentah pada PyTorch standar (6.131 vs 3.665 `tok/s`). Jika ada model ketiga dengan `val_loss` 3,05 dan kecepatan 3.000 `tok/s`, model itu langsung **terdominasi** oleh keduanya.
 
 !!! warning "Jebakan umum"
-    Jangan memilih model untuk produk nyata hanya karena ia juara 1 di 1 papan peringkat publik. Buat grafik *Pareto frontier* memakai soal tes milik sendiri agar terlihat jelas apakah biaya tambahan memang sebanding dengan kenaikan kualitasnya.
+    Jangan memilih model untuk produk nyata hanya karena ia juara 1 di 1 *leaderboard* publik. Buat grafik *Pareto frontier* memakai soal tes milik sendiri agar terlihat jelas apakah biaya tambahan memang sebanding dengan kenaikan kualitasnya.
 
 ## Ringkasan
 
@@ -316,7 +316,7 @@ Kedua model ini sama-sama berada di *Pareto frontier*. Resep modern menang di ku
 ## Soal latihan
 
 ??? question "1. Dua penilai mengevaluasi 40 jawaban model dengan label Baik/Buruk. Keduanya sepakat Baik di 20 kasus dan sepakat Buruk di 10 kasus. Penilai A memberi Baik di 6 kasus yang dilabeli Buruk oleh B, dan B memberi Baik di 4 kasus yang dilabeli Buruk oleh A. Hitung p_o, p_e, dan Cohen's kappa."
-    Total A: Baik = 26 (0,65), Buruk = 14 (0,35). Total B: Baik = 24 (0,60), Buruk = 16 (0,40). Kesepakatan teramati $p_o = (20 + 10) / 40 = 0,7500$. Kesepakatan kebetulan $p_e = (0,65 \times 0,60) + (0,35 \times 0,40) = 0,3900 + 0,1400 = 0,5300$. Maka $\kappa = (0,7500 - 0,5300) / (1 - 0,5300) = 0,2200 / 0,4700 \approx 0,4681$ (kategori sedang, jadi rubrik masih perlu diperjelas).
+    Total A: Baik = 26 (0,65), Buruk = 14 (0,35). Total B: Baik = 24 (0,60), Buruk = 16 (0,40). Tingkat kesepakatan $p_o = (20 + 10) / 40 = 0,7500$. Peluang sepakat kebetulan $p_e = (0,65 \times 0,60) + (0,35 \times 0,40) = 0,3900 + 0,1400 = 0,5300$. Maka $\kappa = (0,7500 - 0,5300) / (1 - 0,5300) = 0,2200 / 0,4700 \approx 0,4681$ (kategori sedang, jadi rubrik masih perlu diperjelas).
 
 ??? question "2. Sebuah model menghasilkan n = 8 solusi untuk 1 soal kode, dan c = 2 di antaranya lolos uji unit. Hitung estimator tak-bias pass@1 dan pass@2."
     Jumlah solusi gagal adalah $n - c = 6$. Untuk `pass@1`: $1 - \binom{6}{1}/\binom{8}{1} = 1 - 6/8 = 0,2500$ (25,0%). Untuk `pass@2`: $1 - \binom{6}{2}/\binom{8}{2} = 1 - 15/28 = 13/28 \approx 0,4643$ (46,4%).

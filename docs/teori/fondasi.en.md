@@ -1,9 +1,9 @@
 # Transformer & LLM foundations
 
 !!! info "Source"
-    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) and [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), plus the papers they cite (listed under [References](#references)). The text is written in our own words.
+    Compiled from the author's study notes on [Stanford CME295](https://cme295.stanford.edu/) [Lecture 1: Transformer](https://www.youtube.com/watch?v=Ub3GoFaUcds) and [Lecture 2: Large Language Models](https://www.youtube.com/watch?v=GaIeu3npx04), plus the papers they cite (listed under [References](#references)). All material is written independently without slide screenshots.
 
-Why did the transformer replace nearly every earlier language modeling method? What has changed since the transformer was first introduced in *Attention Is All You Need* (2017) through to modern LLMs? This page answers both from first principles. Topics with dedicated experiments are summarized here and linked to their lab modules.
+Why did the transformer replace nearly every earlier language processing method? What has changed since the transformer was first introduced in *Attention Is All You Need* (2017) through to modern LLMs? This page answers both from first principles. Topics with dedicated experiments are summarized here and linked to their lab modules.
 
 ## Quick glossary
 
@@ -30,13 +30,13 @@ These nine terms appear throughout this page:
 | 4. Three model families | How do BERT and GPT differ, and why did GPT's design prevail? |
 | 5. Scaling | When is a larger model worth its cost? |
 | 6. Mixture of Experts | How can a model hold more parameters without raising compute per token? |
-| 7. Modern components | Which components of the 2017 transformer have been updated? |
+| 7. Modern components | Which components of the Transformer (2017) architecture have been updated? |
 | 8. Decoding | How does the model select one next word? |
 | 9. Prompting | How much context actually improves output? |
 
 ## 0. Starting from scratch: tokens, vectors, and the LLM flow
 
-Before covering history and equations, we establish three foundational concepts used across the entire site: **tokens**, **vectors**, and the **LLM flow**.
+Before covering history and equations, we establish three foundational concepts used across Rakit LLM: **tokens**, **vectors**, and the **LLM flow**.
 
 ### What is a token?
 
@@ -121,11 +121,11 @@ For text generation tasks such as translation, grading is harder because multipl
 flowchart TB
   subgraph R1[" "]
     direction LR
-    A["One-hot<br>equal distance"] --> B["Word2vec 2013<br>no context"] --> C["RNN / LSTM<br>order, forgets far"]
+    A["One-hot<br>no meaning links"] --> B["Word2vec 2013<br>no context"] --> C["RNN / LSTM<br>sequential read"]
   end
   subgraph R2[" "]
     direction LR
-    D["Attention 2014<br>direct path"] --> E["Transformer 2017<br>attention only"] --> F["LLM<br>transformer + scale"]
+    D["Attention 2014<br>direct context access"] --> E["Transformer 2017<br>attention only"] --> F["LLM<br>transformer + scale"]
   end
   C --> D
 ```
@@ -174,7 +174,7 @@ In practice, *multi-head attention* runs this h times in parallel with separate 
 
 ### The encoder-decoder architecture
 
-The 2017 transformer was designed for translation. It consists of two block stacks: an encoder reads the source sentence, and a decoder writes the translation.
+The Transformer (2017) was originally designed for translation. It consists of two main parts: an encoder reads the source sentence, and a decoder writes the translation.
 
 ```mermaid
 flowchart LR
@@ -256,14 +256,14 @@ GPT adopts a simpler design: use only the decoder. All tasks are framed as text 
 | Input handling | via a separate encoder | one sequence shared with output |
 | Suited for | source → target pairs | all tasks, including dialogue |
 
-Decoder-only prevailed because of its simplicity. One sequence, one loss function, and clean scaling. Every lab on this site uses decoder-only from [Module 2A](../lab/modul2a.md) onward.
+Decoder-only prevailed because of its simplicity. One sequence, one loss function, and clean scaling. Every lab in Rakit LLM uses decoder-only from [Module 2A](../lab/modul2a.md) onward.
 
 ## 5. Scaling: when is a larger model worth it?
 
 In 2020, Kaplan et al. observed a consistent pattern. Loss decreases smoothly as parameters, data, and compute increase. Larger models also require fewer tokens to reach the same loss. This finding drove the expansion of large models during 2020–2022.
 
 !!! note "FLOPs vs FLOPS"
-    The difference lies in the case of the final letter. **FLOPs** (lowercase s) measures total floating-point operations. **FLOPS** (or FLOP/s) measures GPU speed in operations per second. Training a large LLM requires roughly \(10^{25}\) FLOPs (Literature, L2). Our lab GPU speed is measured in [Module 0](../lab/modul0.md).
+    The difference lies in the case of the final letter. **FLOPs** (lowercase s) measures total floating-point operations. **FLOPS** (or FLOP/s) measures GPU speed in operations per second. Training a large LLM requires roughly \(10^{25}\) FLOPs (Literature, CME295 Lecture 2). Our lab GPU speed is measured in [Module 0](../lab/modul0.md).
 
 Two years later, Hoffmann et al. (2022) examined a follow-up question. Under a fixed compute budget, is it better to enlarge the model or add more data? The findings showed both must scale together near **20 training tokens per parameter**.
 
@@ -399,9 +399,9 @@ Prompting *"reply in JSON"* usually works, but does not guarantee 100% validity.
 
 ## 9. Prompting and the context window
 
-The *context window* includes every token the model reads when predicting the next word. It covers both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, L2).
+The *context window* includes every token the model reads when predicting the next word. It covers both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
 
-Quick rules of thumb for English text (Estimate, from L2):
+Quick rules of thumb for English text (Estimate, CME295 Lecture 2):
 
 | Rule of thumb | Value |
 |---|---|
@@ -412,7 +412,7 @@ Quick rules of thumb for English text (Estimate, from L2):
 
 Indonesian text generally requires more tokens per word. Exact comparisons across tokenizers are measured in [Module 1](../lab/modul1.md).
 
-**Context rot.** Longer context does not automatically improve quality. As context fills, locating a single specific fact becomes harder. In *needle in a haystack* tests, recall drops at long contexts, especially when the fact sits near the middle (Literature, L2). Consequently, methods such as [RAG](agents.md) retrieve only the relevant passages.
+**Context rot.** Longer context does not automatically improve quality. As context fills, locating a single specific fact becomes harder. In *needle in a haystack* tests, recall drops at long contexts, especially when the fact sits near the middle (Literature, CME295 Lecture 2). Consequently, methods such as [RAG](agents.md) retrieve only the relevant passages.
 
 | Technique | How it works | Note |
 |---|---|---|
