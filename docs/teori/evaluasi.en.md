@@ -27,13 +27,15 @@ Before diving in, here are 8 key terms used throughout this page in plain Englis
 | **Agent** | An AI that does more than reply with text; it can call tools (like a calculator or search) across multiple steps until a job is done. |
 | **Benchmark** | A standard exam set used to compare many AI models side by side. |
 
-| Part | Question answered |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. Human ratings & Cohen's kappa | When are 2 human graders consistent enough to trust? |
-| 2. Rule-based metrics | How do we grade code (`pass@k`) and summaries (BLEU, ROUGE, METEOR) automatically? |
-| 3. LLM-as-a-Judge | How do we tune an AI judge and stop its 3 main biases? |
-| 4. Agent evaluation | Why is the final answer not enough without checking steps and cost? |
-| 5. Public benchmarks & Pareto frontier | How do we avoid leaked exams and pick the best-balanced model? |
+| [1. Human ratings & Cohen's kappa](#1-human-ratings-and-inter-rater-agreement) | When are 2 human graders consistent enough to trust? |
+| [2. Rule-based metrics](#2-rule-based-and-automatic-metrics) | How do we grade code (`pass@k`) and summaries (BLEU, ROUGE, METEOR) automatically? |
+| [3. LLM-as-a-Judge](#3-llm-as-a-judge) | How do we tune an AI judge and stop its 3 main biases? |
+| [4. Agent evaluation](#4-agent-evaluation) | Why is the final answer not enough without checking steps and cost? |
+| [5. Public benchmarks & Pareto frontier](#5-public-benchmarks-leaked-exams-benchmaxxing-and-the-pareto-frontier) | How do we avoid leaked exams and pick the best-balanced model? |
 
 ## 1. Human ratings and inter-rater agreement
 

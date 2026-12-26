@@ -22,15 +22,17 @@ New to RAG and AI agents? Here are plain-English meanings for eight main terms o
 | **Prompt caching** | Reusing the processed static start of a prompt so cost and wait time drop sharply. |
 | **Agent & Harness** | An *agent* is a model that plans and acts in a loop. The *harness* is the wrapper software that manages its tools, memory, and permissions. |
 
-| Part | Question |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. Two LLM limits | Why not just paste every document into the prompt? |
-| 2. Two-stage RAG | How do we find relevant passages across millions of text chunks? |
-| 3. Retrieval metrics | How do we measure whether search result rankings are good? |
-| 4. Tool calling & router | How does an LLM call functions, and what breaks when tools pile up? |
-| 5. MCP & prompt caching | How are tools standardized, and why does prompt order change cost? |
-| 6. Agents, ReAct, & memory | What separates the model from the harness, and how is long context trimmed? |
-| 7. Coding agents & A2A protocol | Why do coding agents use `grep`, and how do agents communicate via Agent2Agent (A2A)? |
+| [1. Two LLM limits](#1-two-llm-limits-and-why-giant-prompts-fall-short) | Why not just paste every document into the prompt? |
+| [2. Two-stage RAG](#2-two-stage-rag-filter-fast-first-rank-carefully-second) | How do we find relevant passages across millions of text chunks? |
+| [3. Retrieval metrics](#3-measuring-retrieval-quality) | How do we measure whether search result rankings are good? |
+| [4. Tool calling & router](#4-tool-calling-tool-conflicts-and-routers) | How does an LLM call functions, and what breaks when tools pile up? |
+| [5. MCP & prompt caching](#5-mcp-and-prompt-caching) | How are tools standardized, and why does prompt order change cost? |
+| [6. Agents, ReAct, & memory](#6-agents-harness-react-loop-compaction-and-memory) | What separates the model from the harness, and how is long context trimmed? |
+| [7. Coding agents & A2A protocol](#7-coding-agents-sub-agents-and-the-a2a-protocol) | Why do coding agents use `grep`, and how do agents communicate via Agent2Agent (A2A)? |
 
 ## 1. Two LLM limits and why giant prompts fall short
 

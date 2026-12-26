@@ -7,15 +7,17 @@ Di bagian Lab ([Modul 2A](../lab/modul2a.md) sampai [Modul 7](../lab/modul7.md))
 
 Halaman ini membahas bagaimana model dasar yang hanya menyambung kalimat diubah menjadi asisten yang siap pakai. Prosesnya berjalan lewat tujuh tahap berurutan. Kita mulai dari membaca triliunan kata, lalu melatih cara menjawab, sampai menyelaraskan sikap model.
 
-| Bagian | Pertanyaan |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. Tujuh tahap training | Kenapa training LLM dibagi menjadi pre-training dan post-training? |
-| 2. Pre-training & BPB | Bagaimana cara melatih prediksi kata, dan apa guna cross-entropy serta BPB? |
-| 3. Data, packing & collapse | Data apa yang paling menentukan mutu, dan apa bahaya teks buatan AI? |
-| 4. Mid-training & konteks panjang | Bagaimana melatih kemampuan khusus dan memperpanjang batas konteks? |
-| 5. SFT dan LoRA | Bagaimana melatih asisten dengan mengubah kurang dari 1% bobot? |
-| 6. Preference tuning | Bagaimana mengajari model apa yang tidak boleh dijawab lewat RLHF dan DPO? |
-| 7. Studi kasus GLM-5 | Seperti apa resep lengkap ketujuh tahap di satu model nyata? |
+| [1. Tujuh tahap training](#1-gambaran-besar-tujuh-tahap-training-llm) | Kenapa training LLM dibagi menjadi pre-training dan post-training? |
+| [2. Pre-training & BPB](#2-pre-training-teacher-forcing-cross-entropy-dan-bpb) | Bagaimana cara melatih prediksi kata, dan apa guna cross-entropy serta BPB? |
+| [3. Data, packing & collapse](#3-data-mixture-document-packing-dan-model-collapse) | Data apa yang paling menentukan mutu, dan apa bahaya teks buatan AI? |
+| [4. Mid-training & konteks panjang](#4-mid-training-long-context-dan-knowledge-cutoff) | Bagaimana melatih kemampuan khusus dan memperpanjang batas konteks? |
+| [5. SFT dan LoRA](#5-supervised-fine-tuning-sft-dan-lora) | Bagaimana melatih asisten dengan mengubah kurang dari 1% bobot? |
+| [6. Preference tuning](#6-preference-tuning-rlhf-dan-dpo) | Bagaimana mengajari model apa yang tidak boleh dijawab lewat RLHF dan DPO? |
+| [7. Studi kasus GLM-5](#7-studi-kasus-resep-utuh-glm-5) | Seperti apa resep lengkap ketujuh tahap di satu model nyata? |
 
 ## Kamus singkat
 

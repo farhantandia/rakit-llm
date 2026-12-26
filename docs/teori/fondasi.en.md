@@ -21,18 +21,20 @@ These nine terms appear throughout this page:
 | **Loss & Perplexity** | measures of prediction error; lower values indicate a stronger model |
 | **Decoding** | how the model selects 1 next word from vocabulary probabilities |
 
-| Part | Question |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 0. Starting from scratch | What are tokens and vectors, and how does an LLM operate end to end? |
-| 1. What is NLP | What is NLP, what task types exist, and how are they measured? |
-| 2. Before the transformer | Why did earlier methods like one-hot, word2vec, and RNNs have limits? |
-| 3. Self-attention | How does a transformer connect every word simultaneously? |
-| 4. Three model families | How do BERT and GPT differ, and why did GPT's design prevail? |
-| 5. Scaling | When is a larger model worth its cost? |
-| 6. Mixture of Experts | How can a model hold more parameters without raising compute per token? |
-| 7. Modern components | Which components of the Transformer (2017) architecture have been updated? |
-| 8. Decoding | How does the model select one next word? |
-| 9. Prompting | How much context actually improves output? |
+| [0. Starting from scratch](#0-starting-from-scratch-tokens-vectors-and-the-llm-flow) | What are tokens and vectors, and how does an LLM operate end to end? |
+| [1. What is NLP](#1-what-is-nlp-and-how-do-we-measure-it) | What is NLP, what task types exist, and how are they measured? |
+| [2. Before the transformer](#2-before-the-transformer-the-journey-from-words-to-vectors) | Why did earlier methods like one-hot, word2vec, and RNNs have limits? |
+| [3. Self-attention](#3-self-attention-and-the-encoder-decoder-transformer) | How does a transformer connect every word simultaneously? |
+| [4. Three model families](#4-three-model-families-encoder-decoder-encoder-only-decoder-only) | How do BERT and GPT differ, and why did GPT's design prevail? |
+| [5. Scaling](#5-scaling-when-is-a-larger-model-worth-it) | When is a larger model worth its cost? |
+| [6. Mixture of Experts](#6-mixture-of-experts-moe) | How can a model hold more parameters without raising compute per token? |
+| [7. Modern components](#7-components-replaced-in-modern-llms) | Which components of the Transformer (2017) architecture have been updated? |
+| [8. Decoding](#8-decoding-how-the-model-selects-the-next-word) | How does the model select one next word? |
+| [9. Prompting](#9-prompting-and-the-context-window) | How much context actually improves output? |
 
 ## 0. Starting from scratch: tokens, vectors, and the LLM flow
 

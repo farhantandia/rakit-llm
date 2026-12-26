@@ -21,18 +21,20 @@ Sembilan istilah berikut sering digunakan di seluruh halaman ini:
 | **Loss & Perplexity** | ukuran seberapa sering model meleset saat memprediksi; makin kecil angkanya, makin baik |
 | **Decoding** | cara model memilih 1 kata berikutnya dari daftar peluang di kamus |
 
-| Bagian | Pertanyaan |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 0. Mulai dari nol | Apa itu token, vektor, dan bagaimana alur kerja LLM? |
-| 1. Mengenal NLP | Apa itu NLP, apa saja jenis tugasnya, dan bagaimana cara mengukurnya? |
-| 2. Sebelum transformer | Mengapa metode lama seperti one-hot, word2vec, dan RNN memiliki keterbatasan? |
-| 3. Self-attention | Bagaimana transformer menghubungkan semua kata secara bersamaan? |
-| 4. Tiga keluarga model | Apa perbedaan BERT dan GPT, dan mengapa arsitektur GPT yang mendominasi? |
-| 5. Scaling | Kapan memperbesar model sepadan dengan biayanya? |
-| 6. Mixture of Experts | Bagaimana model memiliki parameter besar tanpa biaya hitung per token ikut membesar? |
-| 7. Komponen modern | Bagian apa dari arsitektur Transformer (2017) yang telah diperbarui? |
-| 8. Decoding | Bagaimana model memilih satu kata berikutnya? |
-| 9. Prompting | Seberapa panjang konteks yang benar-benar bermanfaat? |
+| [0. Mulai dari nol](#0-mulai-dari-nol-token-vektor-dan-alur-llm) | Apa itu token, vektor, dan bagaimana alur kerja LLM? |
+| [1. Mengenal NLP](#1-mengenal-nlp-dan-cara-mengukurnya) | Apa itu NLP, apa saja jenis tugasnya, dan bagaimana cara mengukurnya? |
+| [2. Sebelum transformer](#2-sebelum-transformer-perjalanan-dari-kata-ke-vektor) | Mengapa metode lama seperti one-hot, word2vec, dan RNN memiliki keterbatasan? |
+| [3. Self-attention](#3-self-attention-dan-transformer-encoder-decoder) | Bagaimana transformer menghubungkan semua kata secara bersamaan? |
+| [4. Tiga keluarga model](#4-tiga-keluarga-model-encoder-decoder-encoder-only-decoder-only) | Apa perbedaan BERT dan GPT, dan mengapa arsitektur GPT yang mendominasi? |
+| [5. Scaling](#5-scaling-kapan-memperbesar-model-sepadan) | Kapan memperbesar model sepadan dengan biayanya? |
+| [6. Mixture of Experts](#6-mixture-of-experts-moe) | Bagaimana model memiliki parameter besar tanpa biaya hitung per token ikut membesar? |
+| [7. Komponen modern](#7-komponen-yang-diganti-di-llm-modern) | Bagian apa dari arsitektur Transformer (2017) yang telah diperbarui? |
+| [8. Decoding](#8-decoding-cara-model-memilih-kata-berikutnya) | Bagaimana model memilih satu kata berikutnya? |
+| [9. Prompting](#9-prompting-dan-jendela-konteks) | Seberapa panjang konteks yang benar-benar bermanfaat? |
 
 ## 0. Mulai dari nol: token, vektor, dan alur LLM
 

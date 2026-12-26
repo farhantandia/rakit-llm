@@ -7,14 +7,16 @@ Di halaman [Training bertahap](training.md), SFT mengajari model meniru contoh j
 
 Halaman ini menjelaskan cara **reinforcement learning (RL)** melatih LLM lewat umpan balik terukur. Kita mulai dari ide dasar REINFORCE, lalu pagar pengaman PPO, efisiensi GRPO beserta perbaikannya (Dr. GRPO dan DAPO), sampai *on-policy distillation* (OPD, OPSD, dan MOPD).
 
-| Bagian | Pertanyaan |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. RL di LLM & reward | Bagaimana konsep RL klasik dipetakan ke LLM, dan bagaimana merancang reward? |
-| 2. REINFORCE & baseline | Dari mana rumus gradien RL, importance sampling, dan baseline berasal? |
-| 3. PPO & koneksi ke DPO | Bagaimana PPO menstabilkan RL, dan bagaimana DPO menyederhanakannya? |
-| 4. GRPO, Dr. GRPO & DAPO | Bagaimana membuang value model dan memperbaiki bias tersembunyi GRPO? |
-| 5. On-policy distillation | Bagaimana menggabungkan jawaban sendiri dengan koreksi padat per token? |
-| 6. Varian OPSD & MOPD | Bagaimana distilasi tanpa guru lebih besar atau dengan banyak guru spesialis? |
+| [1. RL di LLM & reward](#1-memetakan-rl-ke-llm-dan-merancang-reward) | Bagaimana konsep RL klasik dipetakan ke LLM, dan bagaimana merancang reward? |
+| [2. REINFORCE & baseline](#2-policy-gradient-reinforce-importance-sampling-dan-baseline) | Dari mana rumus gradien RL, importance sampling, dan baseline berasal? |
+| [3. PPO & koneksi ke DPO](#3-ppo-dan-koneksi-matematis-ke-dpo) | Bagaimana PPO menstabilkan RL, dan bagaimana DPO menyederhanakannya? |
+| [4. GRPO, Dr. GRPO & DAPO](#4-grpo-dr-grpo-dan-dapo) | Bagaimana membuang value model dan memperbaiki bias tersembunyi GRPO? |
+| [5. On-policy distillation](#5-on-policy-distillation-opd-sinyal-padat-per-token) | Bagaimana menggabungkan jawaban sendiri dengan koreksi padat per token? |
+| [6. Varian OPSD & MOPD](#6-varian-modern-opsd-dan-mopd) | Bagaimana distilasi tanpa guru lebih besar atau dengan banyak guru spesialis? |
 
 ## Kamus singkat
 

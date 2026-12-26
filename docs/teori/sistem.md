@@ -22,16 +22,18 @@ Baru mengenal istilah hardware dan sistem LLM? Ini arti singkat delapan istilah 
 | **Speculative decoding** | Trik memakai model kecil untuk menebak cepat, lalu model besar memeriksa banyak tebakan sekaligus. |
 | **Sharding (ZeRO)** | Memecah data latihan model besar ke beberapa GPU agar tidak ada salinan dobel yang memboroskan memori. |
 
-| Bagian | Pertanyaan |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. Roofline | Kapan GPU terhambat oleh memori, dan kapan GPU terhambat oleh hitungan? |
-| 2. Prefill dan decode | Kenapa token pertama cepat muncul, lalu sisanya keluar satu per satu? |
-| 3. KV cache | Berapa memori yang dibutuhkan agar model tidak menghitung ulang? |
-| 4. GQA, MQA, MLA | Bagaimana cara memperkecil ukuran cache? |
-| 5. FlashAttention | Bagaimana attention dihitung tanpa menulis tabel T × T ke memori? |
-| 6. PagedAttention | Bagaimana banyak request berbagi memori tanpa banyak ruang terbuang? |
-| 7. Speculative decoding | Bagaimana decode dipercepat 2–3 kali tanpa mengubah hasil akhirnya? |
-| 8. Distributed training | Bagaimana model yang tidak muat di 1 GPU dilatih memakai ZeRO dan 5D parallelism? |
+| [1. Roofline](#1-roofline-terhambat-memori-atau-terhambat-hitungan) | Kapan GPU terhambat oleh memori, dan kapan GPU terhambat oleh hitungan? |
+| [2. Prefill dan decode](#2-prefill-decode-dan-metrik-latensi) | Kenapa token pertama cepat muncul, lalu sisanya keluar satu per satu? |
+| [3. KV cache](#3-kv-cache-biaya-memori-untuk-menghindari-hitung-ulang) | Berapa memori yang dibutuhkan agar model tidak menghitung ulang? |
+| [4. GQA, MQA, MLA](#4-memperkecil-cache-gqa-mqa-dan-mla) | Bagaimana cara memperkecil ukuran cache? |
+| [5. FlashAttention](#5-flashattention-tabel-t-t-tidak-pernah-ditulis-ke-memori) | Bagaimana attention dihitung tanpa menulis tabel T × T ke memori? |
+| [6. PagedAttention](#6-pagedattention-kv-cache-dalam-blok-kecil) | Bagaimana banyak request berbagi memori tanpa banyak ruang terbuang? |
+| [7. Speculative decoding](#7-speculative-decoding-tebak-cepat-periksa-serentak) | Bagaimana decode dipercepat 2–3 kali tanpa mengubah hasil akhirnya? |
+| [8. Distributed training](#8-distributed-training-zero-dan-5-dimensi-paralelisme) | Bagaimana model yang tidak muat di 1 GPU dilatih memakai ZeRO dan 5D parallelism? |
 
 ## 1. Roofline: terhambat memori atau terhambat hitungan
 

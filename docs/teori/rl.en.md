@@ -7,14 +7,16 @@ On the [Staged training](training.md) page, SFT teaches a model to imitate human
 
 This page explains how **reinforcement learning (RL)** trains LLMs through structured trial and error. We start with the core REINFORCE idea, move to PPO's guardrails, cover GRPO and its fixes (Dr. GRPO and DAPO), and finish with *on-policy distillation* (OPD, OPSD, and MOPD).
 
-| Part | Question |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. RL for LLMs & rewards | How do classic RL concepts map onto LLMs, and how do you design rewards? |
-| 2. REINFORCE & baselines | Where do policy gradients, importance sampling, and baselines come from? |
-| 3. PPO & the link to DPO | How does PPO stabilize RL, and how does DPO simplify it? |
-| 4. GRPO, Dr. GRPO & DAPO | How do you drop the value model and fix GRPO's hidden biases? |
-| 5. On-policy distillation | How do you combine self-generated answers with dense per-token feedback? |
-| 6. OPSD & MOPD variants | How do you distill without a bigger teacher or with multiple specialist teachers? |
+| [1. RL for LLMs & rewards](#1-mapping-rl-to-llms-and-designing-rewards) | How do classic RL concepts map onto LLMs, and how do you design rewards? |
+| [2. REINFORCE & baselines](#2-policy-gradient-reinforce-importance-sampling-and-baselines) | Where do policy gradients, importance sampling, and baselines come from? |
+| [3. PPO & the link to DPO](#3-ppo-and-the-mathematical-link-to-dpo) | How does PPO stabilize RL, and how does DPO simplify it? |
+| [4. GRPO, Dr. GRPO & DAPO](#4-grpo-dr-grpo-and-dapo) | How do you drop the value model and fix GRPO's hidden biases? |
+| [5. On-policy distillation](#5-on-policy-distillation-opd-dense-per-token-signal) | How do you combine self-generated answers with dense per-token feedback? |
+| [6. OPSD & MOPD variants](#6-modern-variants-opsd-and-mopd) | How do you distill without a bigger teacher or with multiple specialist teachers? |
 
 ## Quick glossary
 

@@ -27,13 +27,15 @@ Sebelum masuk ke materi, kenali dulu 8 istilah yang sering muncul di halaman ini
 | **Agent (agen AI)** | AI yang tidak hanya menjawab teks, tapi bisa memakai alat (seperti kalkulator atau mesin pencari) berulang kali sampai tugas selesai. |
 | **Benchmark** | Kumpulan soal ujian standar untuk membandingkan banyak model AI sekaligus. |
 
-| Bagian | Pertanyaan yang dijawab |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. Penilaian manusia & Cohen's kappa | Kapan penilaian 2 orang cukup kompak untuk dipercaya? |
-| 2. Metrik berbasis aturan | Bagaimana menilai kode (`pass@k`) dan ringkasan (BLEU, ROUGE, METEOR) secara otomatis? |
-| 3. LLM-as-a-Judge | Bagaimana melatih juri AI dan mencegah 3 bias utamanya? |
-| 4. Evaluasi agent | Kenapa hasil akhir saja tidak cukup tanpa cek langkah dan biaya? |
-| 5. Benchmark publik & Pareto frontier | Bagaimana menghindari soal bocor dan memilih model yang paling pas? |
+| [1. Penilaian manusia & Cohen's kappa](#1-penilaian-manusia-dan-kesepakatan-antar-penilai) | Kapan penilaian 2 orang cukup kompak untuk dipercaya? |
+| [2. Metrik berbasis aturan](#2-metrik-berbasis-aturan-dan-otomatis) | Bagaimana menilai kode (`pass@k`) dan ringkasan (BLEU, ROUGE, METEOR) secara otomatis? |
+| [3. LLM-as-a-Judge](#3-llm-as-a-judge) | Bagaimana melatih juri AI dan mencegah 3 bias utamanya? |
+| [4. Evaluasi agent](#4-evaluasi-agent) | Kenapa hasil akhir saja tidak cukup tanpa cek langkah dan biaya? |
+| [5. Benchmark publik & Pareto frontier](#5-benchmark-publik-soal-bocor-benchmaxxing-dan-pareto-frontier) | Bagaimana menghindari soal bocor dan memilih model yang paling pas? |
 
 ## 1. Penilaian manusia dan kesepakatan antar-penilai
 

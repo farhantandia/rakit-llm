@@ -7,15 +7,17 @@ In the Lab section ([Module 2A](../lab/modul2a.md) through [Module 7](../lab/mod
 
 This page explains how a base text-completion model becomes a working assistant. The process runs across seven sequential stages. We start by reading trillions of words, then teach the model how to answer, and finally align its behaviour.
 
-| Part | Question |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. Seven training stages | Why is LLM training split into pre-training and post-training? |
-| 2. Pre-training & BPB | How do we train next-word prediction, and what are cross-entropy and BPB for? |
-| 3. Data, packing & collapse | What data choices matter most, and what is the danger of AI-generated text? |
-| 4. Mid-training & long context | How do you sharpen skills and extend the context window? |
-| 5. SFT and LoRA | How do you train an assistant while updating under 1% of its weights? |
-| 6. Preference tuning | How do you teach a model what not to say using RLHF and DPO? |
-| 7. GLM-5 case study | What does a full seven-stage recipe look like in a real model? |
+| [1. Seven training stages](#1-the-big-picture-seven-stages-of-llm-training) | Why is LLM training split into pre-training and post-training? |
+| [2. Pre-training & BPB](#2-pre-training-teacher-forcing-cross-entropy-and-bpb) | How do we train next-word prediction, and what are cross-entropy and BPB for? |
+| [3. Data, packing & collapse](#3-data-mixture-document-packing-and-model-collapse) | What data choices matter most, and what is the danger of AI-generated text? |
+| [4. Mid-training & long context](#4-mid-training-long-context-and-knowledge-cutoff) | How do you sharpen skills and extend the context window? |
+| [5. SFT and LoRA](#5-supervised-fine-tuning-sft-and-lora) | How do you train an assistant while updating under 1% of its weights? |
+| [6. Preference tuning](#6-preference-tuning-rlhf-and-dpo) | How do you teach a model what not to say using RLHF and DPO? |
+| [7. GLM-5 case study](#7-full-recipe-case-study-glm-5) | What does a full seven-stage recipe look like in a real model? |
 
 ## Quick glossary
 

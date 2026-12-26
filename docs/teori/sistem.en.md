@@ -22,16 +22,18 @@ New to GPU hardware and LLM systems? Here are plain-English meanings for eight t
 | **Speculative decoding** | A trick where a tiny model guesses fast and the big model checks several guesses at once. |
 | **Sharding (ZeRO)** | Splitting a big model's training data across several GPUs so no duplicate copies waste memory. |
 
-| Part | Question |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. Roofline | When does the GPU wait for memory, and when is it busy computing? |
-| 2. Prefill and decode | Why does the first token appear quickly, then the rest arrive one by one? |
-| 3. KV cache | How much memory does it take to stop recomputing old tokens? |
-| 4. GQA, MQA, MLA | How do we shrink the cache size? |
-| 5. FlashAttention | How is attention computed without writing a T × T table to memory? |
-| 6. PagedAttention | How do many requests share memory without wasting space? |
-| 7. Speculative decoding | How is decode sped up 2–3 times without changing the final output? |
-| 8. Distributed training | How is a model too large for 1 GPU trained using ZeRO and 5D parallelism? |
+| [1. Roofline](#1-roofline-waiting-for-memory-or-busy-computing) | When does the GPU wait for memory, and when is it busy computing? |
+| [2. Prefill and decode](#2-prefill-decode-and-latency-metrics) | Why does the first token appear quickly, then the rest arrive one by one? |
+| [3. KV cache](#3-kv-cache-the-price-of-not-recomputing) | How much memory does it take to stop recomputing old tokens? |
+| [4. GQA, MQA, MLA](#4-shrinking-the-cache-gqa-mqa-and-mla) | How do we shrink the cache size? |
+| [5. FlashAttention](#5-flashattention-the-t-t-table-is-never-written-to-memory) | How is attention computed without writing a T × T table to memory? |
+| [6. PagedAttention](#6-pagedattention-the-kv-cache-in-small-blocks) | How do many requests share memory without wasting space? |
+| [7. Speculative decoding](#7-speculative-decoding-draft-fast-verify-in-parallel) | How is decode sped up 2–3 times without changing the final output? |
+| [8. Distributed training](#8-distributed-training-zero-and-5d-parallelism) | How is a model too large for 1 GPU trained using ZeRO and 5D parallelism? |
 
 ## 1. Roofline: waiting for memory or busy computing
 

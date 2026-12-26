@@ -25,14 +25,16 @@ Before diving in, here are 8 key terms used throughout this page in plain Englis
 | **Remasking** | Hiding low-confidence guesses back into `[MASK]` so they can be fixed in the next round. |
 | **Block Diffusion** | A mix of AR and diffusion: text is generated block by block (like AR), while words inside 1 block are filled in parallel (like diffusion). |
 
-| Part | Question answered |
+Select any section below to jump directly to its explanation:
+
+| Section | Question answered |
 |---|---|
-| 1. Autoregressive (AR) limits | Why does writing 1 token per step make AI slow and rigid? |
-| 2. Image vs text diffusion | Why does image AI use random noise while text AI uses `[MASK]`? |
-| 3. Masked Diffusion LMs | How do hiding words and guessing them back work? |
-| 4. ELBO objective and 1/t weight | Why does the diffusion training loss multiply by $1/t$? |
-| 5. Diffusion training vs BERT | Why can Masked Diffusion write text from scratch while BERT cannot? |
-| 6. Inference, remasking, & Block Diffusion | How do we lock in words and combine diffusion with a KV cache? |
+| [1. Autoregressive (AR) limits](#1-limits-of-the-autoregressive-ar-paradigm) | Why does writing 1 token per step make AI slow and rigid? |
+| [2. Image vs text diffusion](#2-image-diffusion-continuous-vs-text-diffusion-discrete) | Why does image AI use random noise while text AI uses `[MASK]`? |
+| [3. Masked Diffusion LMs](#3-masked-diffusion-language-models) | How do hiding words and guessing them back work? |
+| [4. ELBO objective and 1/t weight](#4-the-elbo-training-objective-and-1t-weight) | Why does the diffusion training loss multiply by $1/t$? |
+| [5. Diffusion training vs BERT](#5-training-masked-diffusion-vs-bert) | Why can Masked Diffusion write text from scratch while BERT cannot? |
+| [6. Inference, remasking, & Block Diffusion](#6-inference-remasking-strategies-and-block-diffusion) | How do we lock in words and combine diffusion with a KV cache? |
 
 ## 1. Limits of the autoregressive (AR) paradigm
 

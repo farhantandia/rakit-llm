@@ -22,15 +22,17 @@ Baru mengenal istilah RAG dan AI agent? Ini arti singkat delapan istilah utama d
 | **Prompt caching** | Menyimpan hasil baca bagian awal prompt yang selalu sama agar biaya dan waktu tunggu turun drastis. |
 | **Agent & Harness** | *Agent* adalah model yang bisa merencanakan dan bertindak berulang kali. *Harness* adalah program pembungkus yang mengatur alat, memori, dan aturan izinnya. |
 
-| Bagian | Pertanyaan |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. Dua batas LLM | Kenapa kita tidak langsung menempelkan semua dokumen ke prompt? |
-| 2. RAG dua tahap | Bagaimana mencari potongan teks relevan dari jutaan dokumen? |
-| 3. Metrik retrieval | Bagaimana mengukur apakah urutan hasil pencarian sudah bagus? |
-| 4. Tool calling & router | Bagaimana LLM memanggil fungsi, dan apa masalahnya saat tool makin banyak? |
-| 5. MCP & prompt caching | Bagaimana tool distandarkan, dan kenapa urutan isi prompt mengubah biaya? |
-| 6. Agent, ReAct, & memori | Apa beda model dan harness, serta bagaimana konteks panjang diringkas? |
-| 7. Coding agents & protokol A2A | Kenapa coding agent memakai `grep`, dan bagaimana antar-agent saling berkomunikasi lewat Agent2Agent (A2A)? |
+| [1. Dua batas LLM](#1-dua-batas-llm-dan-kenapa-prompt-raksasa-tidak-cukup) | Kenapa kita tidak langsung menempelkan semua dokumen ke prompt? |
+| [2. RAG dua tahap](#2-rag-dua-tahap-saring-cepat-dulu-urutkan-teliti-belakangan) | Bagaimana mencari potongan teks relevan dari jutaan dokumen? |
+| [3. Metrik retrieval](#3-mengukur-mutu-pencarian-retrieval) | Bagaimana mengukur apakah urutan hasil pencarian sudah bagus? |
+| [4. Tool calling & router](#4-tool-calling-konflik-tool-dan-router) | Bagaimana LLM memanggil fungsi, dan apa masalahnya saat tool makin banyak? |
+| [5. MCP & prompt caching](#5-mcp-dan-prompt-caching) | Bagaimana tool distandarkan, dan kenapa urutan isi prompt mengubah biaya? |
+| [6. Agent, ReAct, & memori](#6-agent-harness-loop-react-compaction-dan-memori) | Apa beda model dan harness, serta bagaimana konteks panjang diringkas? |
+| [7. Coding agents & protokol A2A](#7-coding-agents-sub-agent-dan-protokol-a2a) | Kenapa coding agent memakai `grep`, dan bagaimana antar-agent saling berkomunikasi lewat Agent2Agent (A2A)? |
 
 ## 1. Dua batas LLM dan kenapa prompt raksasa tidak cukup
 

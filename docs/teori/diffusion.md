@@ -25,14 +25,16 @@ Sebelum masuk ke materi, kenali dulu 8 istilah yang sering muncul di halaman ini
 | **Remasking** | Menutup kembali tebakan yang masih ragu-ragu menjadi `[MASK]` agar bisa diperbaiki di putaran berikutnya. |
 | **Block Diffusion** | Gabungan AR dan difusi: teks ditulis per blok (seperti AR), tapi kata di dalam 1 blok diisi serentak (seperti difusi). |
 
-| Bagian | Pertanyaan yang dijawab |
+Klik bagian di bawah untuk langsung menuju pembahasannya:
+
+| Bagian | Pertanyaan yang dibahas |
 |---|---|
-| 1. Batasan autoregressive (AR) | Kenapa menulis 1 token per langkah membuat AI lambat dan kaku? |
-| 2. Difusi gambar vs difusi teks | Kenapa AI gambar memakai bintik acak, tapi AI teks memakai `[MASK]`? |
-| 3. Masked Diffusion LM | Bagaimana cara kerja menutup teks dan menebaknya kembali? |
-| 4. Rumus ELBO dan bobot 1/t | Kenapa rumus latihan difusi punya pengali $1/t$? |
-| 5. Latihan difusi vs BERT | Kenapa Masked Diffusion bisa mengarang teks dari nol sedangkan BERT tidak? |
-| 6. Inferensi, remasking, & Block Diffusion | Bagaimana cara memilih kata yang dikunci dan menyambungkannya dengan KV cache? |
+| [1. Batasan autoregressive (AR)](#1-keterbatasan-cara-kerja-autoregressive-ar) | Kenapa menulis 1 token per langkah membuat AI lambat dan kaku? |
+| [2. Difusi gambar vs difusi teks](#2-difusi-gambar-kontinu-vs-difusi-teks-diskret) | Kenapa AI gambar memakai bintik acak, tapi AI teks memakai `[MASK]`? |
+| [3. Masked Diffusion LM](#3-masked-diffusion-language-models) | Bagaimana cara kerja menutup teks dan menebaknya kembali? |
+| [4. Rumus ELBO dan bobot 1/t](#4-rumus-latihan-elbo-dan-bobot-1t) | Kenapa rumus latihan difusi punya pengali $1/t$? |
+| [5. Latihan difusi vs BERT](#5-cara-melatih-masked-diffusion-vs-bert) | Kenapa Masked Diffusion bisa mengarang teks dari nol sedangkan BERT tidak? |
+| [6. Inferensi, remasking, & Block Diffusion](#6-inferensi-strategi-remasking-dan-block-diffusion) | Bagaimana cara memilih kata yang dikunci dan menyambungkannya dengan KV cache? |
 
 ## 1. Keterbatasan cara kerja autoregressive (AR)
 
