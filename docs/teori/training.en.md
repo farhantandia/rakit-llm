@@ -17,7 +17,7 @@ Select any section below to jump directly to its explanation:
 | [4. Mid-training & long context](#4-mid-training-long-context-and-knowledge-cutoff) | How do you sharpen skills and extend the context window? |
 | [5. SFT and LoRA](#5-supervised-fine-tuning-sft-and-lora) | How do you train an assistant while updating under 1% of its weights? |
 | [6. Preference tuning](#6-preference-tuning-rlhf-and-dpo) | How do you teach a model what not to say using RLHF and DPO? |
-| [7. GLM-5 case study](#7-full-recipe-case-study-glm-5) | What does a full seven-stage recipe look like in a real model? |
+| [7. GLM-5 case study](#7-full-training-pipeline-case-study-glm-5) | What does a full seven-stage training configuration look like in a real model? |
 
 ## Quick glossary
 
@@ -63,7 +63,7 @@ The last two stages (RL reasoning and on-policy distillation) are covered in det
 
 ## 2. Pre-training: teacher forcing, cross-entropy, and BPB
 
-**Pre-training** is the first training phase where the model performs one task: read a prefix of text and predict the next token. Repeating this task at every position across trillions of tokens teaches the model language patterns.
+Following the seven-stage map in Section 1, Section 2 enters the first stage: how a model learns next-token prediction during pre-training and how its errors are measured. **Pre-training** is the first training phase where the model performs one task: read a prefix of text and predict the next token. Repeating this task at every position across trillions of tokens teaches the model language patterns.
 
 ### Teacher forcing and exposure bias
 
@@ -103,7 +103,7 @@ Worked example (Formula): a 1,000-byte text split into 250 tokens with loss 5.10
 
 ## 3. Data mixture, document packing, and model collapse
 
-**Data curation** is the process of selecting, filtering, and arranging text before training. At scale, data quality and composition often matter more than tweaking architecture details.
+Section 2 covered how per-token loss is computed. Section 3 moves on to the largest quality driver at scale: the composition and cleanliness of data fed into the model. **Data curation** is the process of selecting, filtering, and arranging text before training. At scale, data quality and composition often matter more than tweaking architecture details.
 
 ### Data mixture and repetition limits
 
@@ -113,7 +113,7 @@ Here is the step-by-step workflow for building a measured mixture:
 
 1. Collect raw text from three main sources: web archives (Common Crawl), code repositories (GitHub), and reasoning texts (books, scientific papers).
 2. Remove low-quality text with simple rules and quality *classifiers*; on web crawls, often only ±1% of raw data survives (Literature, CME295 Lecture 3).
-3. Test several blend ratios on small models with an identical recipe and measure their scores. The **DataComp-LM** framework uses this approach across 53 evaluation tasks (Literature, Li et al. 2024).
+3. Test several blend ratios on small models with an identical architecture and training setup, then measure their scores. The **DataComp-LM** framework uses this approach across 53 evaluation tasks (Literature, Li et al. 2024).
 4. Once the best ratio is found, scale it up to the full model.
 
 | Source | Main contents | Curation approach |
@@ -158,7 +158,7 @@ Countermeasures include layered filtering, *quality bucketing* (grouping documen
 
 ## 4. Mid-training, long-context, and knowledge cutoff
 
-Once pre-training finishes, the model is fluent but not yet sharp on specialized domains and still has a short context window. This stage bridges raw language modelling and instruction tuning.
+With pre-training data curated in Section 3, the model becomes fluent but still has two limits: specialized domain skills remain weak and the context window is short. Section 4 continues to mid-training and long-context training to address both limits before instruction tuning.
 
 ### Mid-training
 
@@ -191,7 +191,7 @@ Moreover, a model right out of pre-training and mid-training does not yet act li
 
 ## 5. Supervised fine-tuning (SFT) and LoRA
 
-**Supervised fine-tuning (SFT)** trains a base model on pairs of instructions and good answers so it behaves like an assistant. Dataset size is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
+Section 4 produces a model that handles long text, yet it still cannot answer questions like an assistant. Section 5 continues to the stage that shapes assistant behaviour without heavy memory overhead. **Supervised fine-tuning (SFT)** trains a base model on pairs of instructions and good answers so it behaves like an assistant. Dataset size is much smaller than pre-training: hundreds of examples for a narrow task, or millions for a general assistant.
 
 Here is how SFT works on one example with a 5-token question and a 4-token answer:
 
@@ -225,7 +225,7 @@ The original LoRA paper attached adapters only to attention layers. Recent work 
 
 ## 6. Preference tuning: RLHF and DPO
 
-**Preference tuning** aligns model behaviour using comparisons of preferred and less-preferred answers. SFT only gives positive examples ("answer like this"), whereas this stage adds negative signals ("do not answer like this").
+Section 5 (SFT) shows the model examples of good replies, but never tells it which replies are bad. Section 6 fixes that gap through preference alignment. **Preference tuning** aligns model behaviour using comparisons of preferred and less-preferred answers. SFT only gives positive examples ("answer like this"), whereas this stage adds negative signals ("do not answer like this").
 
 Preference data is collected in three formats:
 
@@ -279,11 +279,11 @@ The full mathematical derivation from RLHF to DPO is on the [RL page](rl.md).
 | Answer source | Generated by the model itself (*on-policy*) | Fixed dataset (*off-policy*) |
 | Cost and stability | Heavy, many hyperparameters | Lightweight and stable |
 
-## 7. Full recipe case study: GLM-5
+## 7. Full training pipeline case study: GLM-5
 
-This section shows how all seven stages connect in one real open-weight model, **GLM-5** (Literature, CME295 Lecture 3). Training progresses sequentially from a 4K-token general corpus, extends to 200K tokens in mid-training, adds SFT and three RL tracks, and stabilizes prior skills via cross-stage distillation.
+After covering each stage separately from Section 2 through Section 6, Section 7 connects all of them in one real open-weight model, **GLM-5** (Literature, CME295 Lecture 3). Training progresses sequentially from a 4K-token general corpus, extends to 200K tokens in mid-training, adds SFT and three RL tracks, and stabilizes prior skills via cross-stage distillation.
 
-| Stage | Recipe summary | Key scale |
+| Stage | Configuration summary | Key scale |
 |---|---|---|
 | Pre-training | Web (Common Crawl, ±1% kept), Wikipedia + rare facts, GitHub code, books/papers; chunk-and-concatenate | 18 trillion general tokens → 9 trillion code & reasoning tokens (27 trillion total, 4K context) |
 | Mid-training | Long context (pull requests + issues, full books, synthetic data against context rot); best-fit packing | 1 trillion tokens @ 32K → 500 billion / 50 billion tokens @ 128K / 200K |

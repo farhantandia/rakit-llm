@@ -1,6 +1,8 @@
 # Module 0 · GPU and measuring tools
 
-Every module in this lab compares two things: two tokenizers, two ways of giving the model position information, two kinds of attention. Such a comparison only means something if the measurement is correct and the same for both sides. Module 0 prepares the measuring tools. Before touching any model, we must be able to answer three questions with correct numbers: how long an operation takes on the GPU (Graphics Processing Unit), how much GPU memory that operation uses, and whether the result is the same when the experiment is repeated.
+**Position in the lab track:** Module 0 is the starting point for all Rakit LLM labs. Before building a tokenizer ([Module 1](modul1.md)) or training a mini GPT ([Module 2A](modul2a.md)), we must make sure our GPU timing, memory, and reproducibility tools measure accurately.
+
+Every module in this lab compares two methods fairly: two tokenizers, two position schemes, or two kinds of attention. Such a comparison only holds if the measurement is accurate and consistent. Before touching any model, we must answer three questions with reliable numbers: how long an operation runs on the GPU (*Graphics Processing Unit*), how much GPU memory it uses, and whether results stay identical when repeated.
 
 For example, multiplying two 4,096 × 4,096 matrices on our laptop GPU measures 0.785 ms when timed the wrong way, and 27.201 ms when timed correctly (Measured). The gap is about 35 times. If the wrong number is used, every conclusion about speed in later modules is wrong too.
 

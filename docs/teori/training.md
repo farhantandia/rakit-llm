@@ -17,7 +17,7 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 | [4. Mid-training & konteks panjang](#4-mid-training-long-context-dan-knowledge-cutoff) | Bagaimana melatih kemampuan khusus dan memperpanjang batas konteks? |
 | [5. SFT dan LoRA](#5-supervised-fine-tuning-sft-dan-lora) | Bagaimana melatih asisten dengan mengubah kurang dari 1% bobot? |
 | [6. Preference tuning](#6-preference-tuning-rlhf-dan-dpo) | Bagaimana mengajari model apa yang tidak boleh dijawab lewat RLHF dan DPO? |
-| [7. Studi kasus GLM-5](#7-studi-kasus-resep-utuh-glm-5) | Seperti apa resep lengkap ketujuh tahap di satu model nyata? |
+| [7. Studi kasus GLM-5](#7-studi-kasus-tahapan-training-glm-5) | Seperti apa konfigurasi training lengkap ketujuh tahap di satu model nyata? |
 
 ## Kamus singkat
 
@@ -63,7 +63,7 @@ Dua tahap terakhir (RL reasoning dan on-policy distillation) dibahas lengkap di 
 
 ## 2. Pre-training: teacher forcing, cross-entropy, dan BPB
 
-**Pre-training** adalah tahap latihan pertama di mana model hanya mengerjakan satu tugas: membaca potongan teks lalu menebak token berikutnya. Tugas ini diulang di setiap posisi pada triliunan token agar model menguasai pola bahasa.
+Melanjutkan peta tujuh tahap di Bagian 1, Bagian 2 masuk ke tahap pertama: bagaimana model belajar menebak kata pada pre-training dan cara mengukur kesalahannya. **Pre-training** adalah tahap latihan pertama di mana model hanya mengerjakan satu tugas: membaca potongan teks lalu menebak token berikutnya. Tugas ini diulang di setiap posisi pada triliunan token agar model menguasai pola bahasa.
 
 ### Teacher forcing dan exposure bias
 
@@ -103,7 +103,7 @@ Contoh hitungan (Rumus): teks 1.000 byte dipotong menjadi 250 token dengan loss 
 
 ## 3. Data mixture, document packing, dan model collapse
 
-**Kurasi data** adalah proses memilih, menyaring, dan menata teks sebelum masuk ke model. Pada skala besar, kebersihan dan komposisi data sering memberi pengaruh lebih besar daripada mengubah detail arsitektur.
+Bagian 2 membahas cara menghitung loss per token. Bagian 3 melanjutkan ke penentu mutu terbesar pada skala besar, yaitu komposisi dan kebersihan data yang masuk ke model. **Kurasi data** adalah proses memilih, menyaring, dan menata teks sebelum training. Pada skala besar, kebersihan dan komposisi data sering memberi pengaruh lebih besar daripada mengubah detail arsitektur.
 
 ### Data mixture dan batas pengulangan
 
@@ -113,7 +113,7 @@ Begini alur menyusun campuran data yang terukur:
 
 1. Kumpulkan data mentah dari tiga sumber utama: arsip web (Common Crawl), repositori kode (GitHub), dan teks penalaran (buku, makalah ilmiah).
 2. Saring teks sampah dengan aturan sederhana dan *classifier* mutu; pada arsip web, sering kali hanya ±1% data mentah yang lolos (Literatur, CME295 Lecture 3).
-3. Uji beberapa rasio campuran pada model kecil dengan resep identik, lalu ukur hasilnya. Kerangka **DataComp-LM** memakai cara ini dengan menguji tiap dataset pada 53 tugas evaluasi (Literatur, Li dkk. 2024).
+3. Uji beberapa rasio campuran pada model kecil dengan arsitektur dan konfigurasi training yang identik, lalu ukur hasilnya. Kerangka **DataComp-LM** memakai cara ini dengan menguji tiap dataset pada 53 tugas evaluasi (Literatur, Li dkk. 2024).
 4. Setelah rasio terbaik ditemukan, baru jalankan training pada model besar.
 
 | Sumber | Isi utama | Cara kurasi |
@@ -158,7 +158,7 @@ Cara mencegahnya adalah penyaringan berlapis, *quality bucketing* (mengelompokka
 
 ## 4. Mid-training, long-context, dan knowledge cutoff
 
-Setelah pre-training selesai, model sudah fasih berbahasa tetapi belum tajam di bidang tertentu dan jendela konteksnya masih pendek. Tahap ini menyiapkan model sebelum masuk ke latihan tanya-jawab.
+Setelah data pre-training tersusun rapi di Bagian 3, model sudah fasih berbahasa tetapi masih memiliki dua batas: belum kuat di bidang khusus dan konteksnya masih pendek. Bagian 4 melanjutkan ke tahap mid-training dan long-context untuk menutup kedua batas tersebut sebelum latihan tanya-jawab.
 
 ### Mid-training
 
@@ -191,7 +191,7 @@ Selain itu, model hasil pre-training dan mid-training belum mengerti peran sebag
 
 ## 5. Supervised fine-tuning (SFT) dan LoRA
 
-**Supervised fine-tuning (SFT)** adalah tahap melatih model dasar memakai pasangan contoh instruksi dan jawaban yang baik agar ia bersikap seperti asisten. Jumlah datanya jauh lebih kecil daripada pre-training: ratusan contoh untuk tugas khusus, atau jutaan untuk asisten umum.
+Bagian 4 menghasilkan model yang paham teks panjang, tetapi belum bisa menjawab pertanyaan seperti asisten. Bagian 5 melanjutkan ke tahap pembentukan perilaku asisten secara hemat memori. **Supervised fine-tuning (SFT)** adalah tahap melatih model dasar memakai pasangan contoh instruksi dan jawaban yang baik agar ia bersikap seperti asisten. Jumlah datanya jauh lebih kecil daripada pre-training: ratusan contoh untuk tugas khusus, atau jutaan untuk asisten umum.
 
 Begini cara kerja SFT pada satu contoh dengan 5 token pertanyaan dan 4 token jawaban:
 
@@ -225,7 +225,7 @@ Awalnya, paper LoRA hanya memasang adapter di lapisan attention. Penelitian terb
 
 ## 6. Preference tuning: RLHF dan DPO
 
-**Preference tuning** adalah tahap penyelarasan sikap model memakai perbandingan jawaban yang disukai dan tidak disukai manusia. SFT hanya memberi contoh positif ("jawab seperti ini"), sedangkan tahap ini menambahkan sinyal negatif ("jangan jawab seperti ini").
+Bagian 5 (SFT) mengajari model contoh jawaban yang baik, tetapi tidak memberi tahu jawaban mana yang buruk. Bagian 6 memperbaiki celah tersebut lewat penyelarasan preferensi. **Preference tuning** adalah tahap penyelarasan sikap model memakai perbandingan jawaban yang disukai dan tidak disukai manusia. SFT hanya memberi contoh positif ("jawab seperti ini"), sedangkan tahap ini menambahkan sinyal negatif ("jangan jawab seperti ini").
 
 Data preferensi dikumpulkan dalam tiga bentuk:
 
@@ -279,11 +279,11 @@ Penurunan matematis lengkap dari RLHF ke DPO dibahas di [halaman RL](rl.md).
 | Asal jawaban | Dibuat model sendiri (*on-policy*) | Dataset tetap (*off-policy*) |
 | Biaya dan stabilitas | Berat, banyak hyperparameter | Ringan dan stabil |
 
-## 7. Studi kasus resep utuh: GLM-5
+## 7. Studi kasus tahapan training: GLM-5
 
-Bagian ini memperlihatkan bagaimana ketujuh tahap tadi dirangkai pada satu model open-weight nyata, yaitu **GLM-5** (Literatur, CME295 Lecture 3). Alurnya berjalan berurutan dari korpus umum 4K token, diperpanjang ke 200K token pada mid-training, dibentuk lewat SFT dan tiga jalur RL, lalu distabilkan lewat distilasi lintas tahap agar ilmu lamanya tidak hilang.
+Setelah seluruh tahap dibahas terpisah dari Bagian 2 sampai Bagian 6, Bagian 7 merangkai semuanya pada satu model open-weight nyata, yaitu **GLM-5** (Literatur, CME295 Lecture 3). Alurnya berjalan berurutan dari korpus umum 4K token, diperpanjang ke 200K token pada mid-training, dibentuk lewat SFT dan tiga jalur RL, lalu distabilkan lewat distilasi lintas tahap agar ilmu lamanya tidak hilang.
 
-| Tahap | Ringkasan resep | Skala utama |
+| Tahap | Ringkasan konfigurasi | Skala utama |
 |---|---|---|
 | Pre-training | Web (Common Crawl, ±1% tersisa), Wikipedia + fakta langka, kode GitHub, buku/paper; chunk-and-concatenate | 18 triliun token umum → 9 triliun token kode & reasoning (total 27 triliun, konteks 4K) |
 | Mid-training | Konteks panjang (pull request + issue, buku utuh, data sintetis melawan context rot); best-fit packing | 1 triliun token @ 32K → 500 miliar / 50 miliar token @ 128K / 200K |

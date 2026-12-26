@@ -1,10 +1,12 @@
 # Module 4 · Normalization
 
+[Module 3](modul3.md) tested attention mechanisms and found that adding normalization to queries and keys (QK-norm) kept training stable at 30 times the normal learning rate. Module 4 moves on to the next stabilizing component inside every transformer block: the main **normalization** layers.
+
 **Normalization** is an operation that brings a vector back to a fixed scale. In a GPT model, every token is represented by one vector of 384 numbers (in the lab model). This vector passes through 6 Blocks in a row, and every Block adds the output of attention and of the MLP (multilayer perceptron, the two-layer neural network inside the Block) to it. Without a safeguard, the size of the numbers in the vector can keep changing from layer to layer. A normalization layer measures the size of the vector and divides by it, so the next layer always receives input at a similar scale.
 
 A small example: the vectors [1, 2, 3, 4] and [100, 200, 300, 400] have the same pattern, but their scale differs by 100 times. After LayerNorm, both become the same vector: [−1.3416, −0.4472, 0.4472, 1.3416] (Formula, computed in Step 1).
 
-[Module 3](modul3.md) used one form of normalization, QK-norm (RMSNorm on q and k), and found that training kept going at 30 times the normal learning rate. Module 4 looks at the norm layers inside every Block and answers two design questions:
+Module 4 answers two design questions about the norm layers inside every Block:
 
 | Question | Options tested | Used by (Literature) |
 |---|---|---|

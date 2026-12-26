@@ -35,7 +35,7 @@ Tabel berikut merangkum istilah utama *reinforcement learning* yang dipakai pada
 
 ## 1. Memetakan RL ke LLM dan merancang reward
 
-**Reinforcement learning (RL) untuk LLM** adalah metode latihan di mana model menulis jawabannya sendiri, menerima skor (**reward**), lalu memperkuat pola jawaban yang bernilai tinggi. Berbeda dari SFT yang hanya menyalin kunci jawaban, RL melatih model memperbaiki caranya lewat percobaan nyata.
+Melanjutkan halaman [Training bertahap](training.md) di mana SFT hanya meniru contoh, Bagian 1 memetakan bagaimana RL melatih LLM lewat umpan balik terukur. **Reinforcement learning (RL) untuk LLM** adalah metode latihan di mana model menulis jawabannya sendiri, menerima skor (**reward**), lalu memperkuat pola jawaban yang bernilai tinggi. Berbeda dari SFT yang hanya menyalin kunci jawaban, RL melatih model memperbaiki caranya lewat percobaan nyata.
 
 Begini alur satu putaran RL pada satu soal matematika:
 
@@ -65,7 +65,7 @@ Masalahnya, nilai biasanya baru keluar di akhir jawaban (*outcome reward*). Akib
 
 ## 2. Policy gradient, REINFORCE, importance sampling, dan baseline
 
-**Policy gradient** adalah keluarga metode yang mengubah skor reward menjadi arah pembaruan bobot LLM. Targetnya sederhana: memaksimalkan rata-rata nilai dari semua jawaban yang mungkin ditulis model.
+Bagian 1 menjelaskan peran reward, tetapi reward diskret tidak bisa langsung masuk backpropagation biasa. Bagian 2 memecahkan hambatan tersebut lewat policy gradient, REINFORCE, importance sampling, dan baseline. **Policy gradient** adalah keluarga metode yang mengubah skor reward menjadi arah pembaruan bobot LLM. Targetnya sederhana: memaksimalkan rata-rata nilai dari semua jawaban yang mungkin ditulis model.
 
 $$J(\theta) = \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\!\left[R(x, y)\right] = \sum_y \pi_\theta(y \mid x) \cdot R(x, y)$$
 
@@ -108,7 +108,7 @@ Begini cara baseline memisahkan jawaban bagus dan kurang bagus (Rumus):
 
 ## 3. PPO dan koneksi matematis ke DPO
 
-**PPO (Proximal Policy Optimization)** adalah algoritma RL yang menjaga latihan tetap stabil lewat empat komponen: advantage per token, rasio importance sampling, pemotong rasio (*clipping*), dan penalti KL.
+REINFORCE di Bagian 2 masih rawan guncangan gradien dan lonjakan pembaruan bobot. Bagian 3 memperbaiki masalah stabilitas tersebut dengan PPO, lalu menunjukkan bagaimana DPO menyederhanakannya secara aljabar. **PPO (Proximal Policy Optimization)** adalah algoritma RL yang menjaga latihan tetap stabil lewat empat komponen: advantage per token, rasio importance sampling, pemotong rasio (*clipping*), dan penalti KL.
 
 ### Value model dan Advantage per token
 
@@ -159,7 +159,7 @@ Di DPO, angka \(\beta\) harus dipilih hati-hati. Misalkan selisih log-rasio \(\D
 
 ## 4. GRPO, Dr. GRPO, dan DAPO
 
-**GRPO (Group Relative Policy Optimization)** adalah algoritma RL dari DeepSeekMath dan DeepSeek-R1 yang membuang Value Model sepenuhnya. Dengan mengganti Value Model memakai perbandingan antar jawaban dalam satu kelompok, GRPO memangkas kebutuhan memori GPU sekitar 50% dibanding PPO penuh (Perkiraan).
+PPO di Bagian 3 stabil, tetapi harus memuat 4 model besar di memori GPU sekaligus. Bagian 4 memperbaiki beban memori tersebut lewat GRPO, lalu menutup tiga bias tersembunyinya lewat Dr. GRPO dan DAPO. **GRPO (Group Relative Policy Optimization)** adalah algoritma RL dari DeepSeekMath dan DeepSeek-R1 yang membuang Value Model sepenuhnya. Dengan mengganti Value Model memakai perbandingan antar jawaban dalam satu kelompok, GRPO memangkas kebutuhan memori GPU sekitar 50% dibanding PPO penuh (Perkiraan).
 
 Ambil contoh satu soal sederhana: *"12 × 13 = ?"* dengan ukuran kelompok \(G = 4\) jawaban (Rumus):
 
@@ -201,7 +201,7 @@ $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}
 
 ## 5. On-policy distillation (OPD): sinyal padat per token
 
-**On-Policy Distillation (OPD)** adalah metode di mana model murid menulis jawabannya sendiri (*on-policy*), lalu model guru menilai peluang setiap token di jawaban tersebut (*dense signal*). Tujuannya menggabungkan kelebihan RL (belajar dari kesalahan sendiri) dan kelebihan SFT (koreksi tepat di tiap token).
+GRPO di Bagian 4 hemat memori, tetapi masih hanya memberi satu skor akhir untuk ratusan token. Bagian 5 memperbaiki masalah sinyal jarang tersebut dengan On-Policy Distillation. **On-Policy Distillation (OPD)** adalah metode di mana model murid menulis jawabannya sendiri (*on-policy*), lalu model guru menilai peluang setiap token di jawaban tersebut (*dense signal*). Tujuannya menggabungkan kelebihan RL (belajar dari kesalahan sendiri) dan kelebihan SFT (koreksi tepat di tiap token).
 
 Begini cara kerja OPD pada jawaban 4 kata di mana murid salah di kata ke-3:
 
@@ -245,7 +245,7 @@ Bandingkan keduanya pada satu token halusinasi (Rumus):
 
 ## 6. Varian modern: OPSD dan MOPD
 
-OPD dasar mengandaikan kita memiliki satu guru eksternal yang lebih pintar di semua bidang. Dua varian modern, **OPSD** dan **MOPD**, memperluas OPD saat tidak ada guru yang lebih besar atau saat keahlian terpecah di beberapa model spesialis.
+OPD di Bagian 5 mengandalkan satu guru eksternal yang lebih pintar di semua bidang. Bagian 6 melanjutkan ke dua varian modern saat guru eksternal tidak tersedia (**OPSD**) atau saat keahlian terpecah di beberapa model spesialis (**MOPD**).
 
 1. **OPSD (On-Policy Self-Distillation):** satu model yang sama memainkan dua peran sekaligus. Langkahnya: (a) sisi murid \(\pi_\theta(y \mid x)\) hanya menerima soal \(x\) tanpa kunci lalu menulis jawaban \(y\); (b) sisi guru \(\pi_\theta(y \mid x, c^*)\) memakai bobot yang persis sama tetapi diberi konteks kunci \(c^*\) (kunci solusi atau log *unit test*); (c) sisi guru mendeteksi token yang mulai melenceng lalu mengirim koreksi Reverse KL ke sisi murid. Model belajar mengubah kemampuan "paham saat melihat kunci" menjadi "mampu menjawab tanpa kunci".
 2. **MOPD (Multi-Teacher On-Policy Distillation):** melatih banyak keahlian sekaligus dalam satu loop RL sering membuat reward saling tarik-menarik. Langkahnya: (a) latih tiap guru spesialis (matematika, coding, keamanan) terpisah dengan RL sampai puncak; (b) gunakan seluruh guru spesialis tersebut untuk mengawasi satu model murid serbaguna lewat OPD sesuai topik soalnya. Satu model menguasai banyak bidang tanpa melupakan ilmu lamanya (*catastrophic forgetting*).

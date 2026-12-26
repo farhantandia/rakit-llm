@@ -30,7 +30,7 @@ Select any section below to jump directly to its explanation:
 | [2. Before the transformer](#2-before-the-transformer-the-journey-from-words-to-vectors) | Why did earlier methods like one-hot, word2vec, and RNNs have limits? |
 | [3. Self-attention](#3-self-attention-and-the-encoder-decoder-transformer) | How does a transformer connect every word simultaneously? |
 | [4. Three model families](#4-three-model-families-encoder-decoder-encoder-only-decoder-only) | How do BERT and GPT differ, and why did GPT's design prevail? |
-| [5. Scaling](#5-scaling-when-is-a-larger-model-worth-it) | When is a larger model worth its cost? |
+| [5. Scaling](#5-scaling-balancing-model-size-and-data-efficiently) | How do you balance model size and data volume for an efficient compute budget? |
 | [6. Mixture of Experts](#6-mixture-of-experts-moe) | How can a model hold more parameters without raising compute per token? |
 | [7. Modern components](#7-components-replaced-in-modern-llms) | Which components of the Transformer (2017) architecture have been updated? |
 | [8. Decoding](#8-decoding-how-the-model-selects-the-next-word) | How does the model select one next word? |
@@ -93,6 +93,8 @@ With this end-to-end map established, parts 1 through 9 examine each component i
 
 ## 1. What is NLP and how do we measure it?
 
+Part 0 introduced the basic LLM flow from text to tokens and vectors. Part 1 continues with the next question: what tasks do language systems solve, and how do we measure their performance?
+
 Everyday tools such as Google Translate, mobile spell-check, email spam filters, and AI assistants all belong to **NLP** (*Natural Language Processing*). In short, NLP is the field of training computers to understand and generate human language.
 
 Most NLP tasks fall into three categories based on their output format:
@@ -118,6 +120,8 @@ For text generation tasks such as translation, grading is harder because multipl
 **Perplexity**, in contrast, requires no reference text. It measures the model's uncertainty on a text using its own predicted probabilities. Lower values are better. In the labs, we track its close counterparts: *loss* and *bits-per-byte* ([Module 2A](../lab/modul2a.md)).
 
 ## 2. Before the transformer: the journey from words to vectors
+
+Part 1 mapped out NLP tasks and evaluation metrics. Part 2 continues to the core representation challenge: how do we turn words into numbers while preserving meaning and word order?
 
 ```mermaid
 flowchart TB
@@ -171,7 +175,9 @@ RNNs are also slow because execution is sequential. Each step waits for the prio
 
 ## 3. Self-attention and the encoder-decoder transformer
 
-Recall Word2vec's limitation: the vector for `"bank"` stays fixed regardless of whether the sentence discusses a river or finance. To disambiguate its meaning, `"bank"` must inspect the other words in the same sentence and update its vector from context. This mechanism of words exchanging context within one sentence is **self-attention**.
+Part 2 ended with two major problems: Word2vec vectors stay fixed regardless of sentence context (`"bank"` in a river vs finance is identical), while RNNs run slowly and forget distant context. Part 3 introduces **self-attention**, the mechanism that solves both problems at once.
+
+To disambiguate its meaning, `"bank"` must inspect the other words in the same sentence and update its vector from context. This mechanism of words exchanging context within one sentence is **self-attention**.
 
 In 2017, *Attention Is All You Need* (Vaswani et al. 2017) removed recurrence entirely and built the **Transformer** purely from attention. To let each word exchange the right information, input embeddings X are projected into three roles via learned weight matrices (\(Q = XW_q\), \(K = XW_k\), and \(V = XW_v\)):
 
@@ -248,7 +254,7 @@ With this softer target, the model avoids concentrating all probability mass on 
 
 ## 4. Three model families: encoder-decoder, encoder-only, decoder-only
 
-After the Transformer (2017) architecture was introduced, researchers split it into three model families depending on whether a task requires reading full context, generating text, or both.
+Part 3 built the complete Encoder-Decoder architecture (Transformer 2017). Part 4 continues to how it evolved: why researchers split it into three model families depending on task needs, and why the GPT family came to dominate modern LLMs.
 
 | Family | Parts used | How it works | Examples |
 |---|---|---|---|
@@ -300,16 +306,18 @@ Take sentiment classification with GPT:
 
 Decoder-only prevailed because of its simplicity. One sequence, one loss function, and clean scaling. Every lab in Rakit LLM uses decoder-only from [Module 2A](../lab/modul2a.md) onward.
 
-## 5. Scaling: when is a larger model worth it?
+## 5. Scaling: balancing model size and data efficiently
 
-A **scaling law** is an empirical rule linking model size (parameters), training data size (tokens), and compute budget to final prediction error (*loss*). It lets teams plan the right model size before committing large GPU budgets.
+Having chosen a decoder-only architecture in Part 4, Part 5 continues to the next question: how large should the model and dataset be to use a *compute budget* (total available GPU compute) as efficiently as possible?
 
-In 2020, Kaplan et al. found that loss falls smoothly as parameters, data, and compute increase, and larger models need fewer tokens to hit the same loss. Two years later, Hoffmann et al. (2022) showed that under a fixed compute budget, model size and data must scale together near **20 training tokens per parameter** (the Chinchilla optimal ratio).
+A **scaling law** is an empirical rule linking model size (parameters), training data size (tokens), and *compute budget* to final prediction error (*loss*). It lets teams plan the right model size before committing large GPU budgets.
+
+In 2020, Kaplan et al. found that prediction error (*loss*) drops consistently and predictably as model size, data volume, or compute increases, and larger models need fewer tokens to hit the same loss. Two years later, Hoffmann et al. (2022) showed that under a fixed *compute budget*, model size and data must scale together near **20 training tokens per parameter** (the Chinchilla optimal ratio).
 
 Applying the Chinchilla rule to plan training takes three steps:
 
-1. **Set the compute budget:** estimate total math operations available using \(C \approx 6 \times N \times D\) FLOPs, where N is parameters and D is tokens.
-2. **Balance model size and data:** instead of building an oversized, *undertrained* model, allocate budget so D stays near 20 times N. As evidence, Chinchilla (70B parameters, 1.4 trillion tokens) beat Gopher (280B parameters) at equal compute (Literature, Chinchilla paper).
+1. **Set the *compute budget*:** estimate total math operations available using \(C \approx 6 \times N \times D\) FLOPs, where N is parameters and D is tokens.
+2. **Balance model size and data:** instead of building an oversized, *undertrained* model, allocate the *compute budget* so D stays near 20 times N. As evidence, Chinchilla (70B parameters, 1.4 trillion tokens) beat Gopher (280B parameters) at the same *compute budget* (Literature, Chinchilla paper).
 3. **Work a concrete example:** a 1 billion parameter model at the Chinchilla optimal ratio needs ±20 billion tokens, costing \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1.2 \times 10^{20}\) FLOPs (Formula).
 
 $$C \approx 6 \times N \times D \text{ FLOPs}$$
@@ -321,7 +329,7 @@ One key caveat: the Chinchilla optimal ratio minimizes **training** cost only. S
 
 ## 6. Mixture of Experts (MoE)
 
-**Mixture of Experts (MoE)** splits a large FFN layer into several smaller specialist sub-networks (*experts*) and activates only a few per token. Just as consulting a math teacher for a math question is more efficient than calling the whole faculty, total parameters can scale large while compute per token stays low.
+Part 5 showed that scaling up a dense model always increases compute per token. Part 6 introduces **Mixture of Experts (MoE)**, which solves that trade-off by splitting a large FFN layer into several smaller specialist sub-networks (*experts*) and activating only a few per token. Just as consulting a math teacher for a math question is more efficient than calling the whole faculty, total parameters can scale large while compute per token stays low.
 
 *Sparse MoE* in modern LLMs operates in three steps per token:
 
@@ -379,7 +387,7 @@ Because Chinchilla laws were derived for dense models, teams designing MoE archi
 
 ## 7. Components replaced in modern LLMs
 
-Modern LLMs retain the core Transformer (2017) blueprint, but upgrade four internal components for greater stability, longer context, and lower memory:
+Parts 3 through 6 introduced the core Transformer blueprint and how it scales. Part 7 continues inside the block: four core components from Transformer (2017) that modern LLMs replace to fix training stability, context length, and memory overhead:
 
 | Component | Transformer 2017 | LLMs today | Covered in |
 |---|---|---|---|
@@ -387,6 +395,8 @@ Modern LLMs retain the core Transformer (2017) blueprint, but upgrade four inter
 | Attention | full multi-head attention | GQA + sliding window | [Module 3](../lab/modul3.md) |
 | Normalization | post-norm + LayerNorm | pre-norm + RMSNorm | [Module 4](../lab/modul4.md) |
 | FFN | dense | dense or MoE | [Module 5](../lab/modul5.md) |
+
+<div class="viz" data-viz="modern-block"></div>
 
 **Position (RoPE).** Self-attention has no inherent notion of order, so position must be injected. The older approach added position at the input layer, carrying it into FFNs that do not require it. **RoPE** injects position directly inside attention by rotating Q and K according to word index, making scores depend naturally on token distance. Four position methods and YaRN context extension are evaluated in [Module 2B](../lab/modul2b.md).
 
@@ -409,7 +419,7 @@ Full tests of pre-norm, post-norm, and RMSNorm are in [Module 4](../lab/modul4.m
 
 ## 8. Decoding: how the model selects the next word
 
-**Decoding** is the rule for picking 1 next word from the vocabulary probability list produced at the top of the decoder. Without it, the model only outputs raw scores (*logits*) for thousands of words rather than a single chosen word.
+Once the transformer blocks in Part 7 finish computing probabilities over the vocabulary, Part 8 continues to the final step at inference time: how does the model pick one next word? **Decoding** is the rule for picking 1 next word from the vocabulary probability list produced at the top of the decoder. Without it, the model only outputs raw scores (*logits*) for thousands of words rather than a single chosen word.
 
 Suppose after softmax, the top 5 words have probabilities `[0.5, 0.2, 0.15, 0.1, 0.05]` (Formula). Each strategy selects a word in three steps:
 
@@ -468,7 +478,7 @@ It operates in three steps:
 
 ## 9. Prompting and the context window
 
-**Prompting** is how instructions, examples, and supporting text are structured inside the **context window**, the model's total token limit covering both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
+Part 8 governs how the model selects output words. Part 9 completes these foundations from the input side: how should instructions and context be structured inside the context window so answers stay accurate? **Prompting** is how instructions, examples, and supporting text are structured inside the **context window**, the model's total token limit covering both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
 
 Quick rules of thumb for English text (Estimate, CME295 Lecture 2):
 
@@ -495,7 +505,9 @@ In practice, teams start with the simplest prompting pattern and step up only wh
 | Chain of thought | instruct the model to write reasoning steps first | improves accuracy; leads into [reasoning models](rl.md) |
 | Self-consistency | generate multiple reasoning paths and take the majority vote | more stable, higher token cost |
 
-## Summary: the modern LLM recipe
+## Summary: modern LLM architecture and configuration
+
+The table below separates two concepts that are often conflated: **architecture** (the internal structure of the model: position, attention, normalization, FFN) and **configuration** (how the model is trained and decoded):
 
 | Layer | Common choice | Reason |
 |---|---|---|
@@ -505,10 +517,10 @@ In practice, teams start with the simplest prompting pattern and step up only wh
 | Attention | GQA + mix of sliding window and global | smaller KV cache, lower cost |
 | Normalization | pre-norm + RMSNorm | stable gradients and light computation |
 | FFN | dense or MoE | MoE scales parameters while keeping per-token compute low |
-| Training | ±20 tokens per parameter, or more for economical inference | compute-optimal |
+| Training | ±20 tokens per parameter, or more for economical inference | optimal for the *compute budget* |
 | Decoding | sampling (temperature, top-p), guided decoding for strict formats | flexible yet controlled |
 
-This complete modern recipe is assembled and compared against GPT-2 in [Module 7 · Wrap-up](../lab/modul7.md). To explore subsequent stages such as mid-training, SFT, LoRA, and alignment, continue to [Staged training](training.md).
+This complete modern architecture and configuration is assembled and compared directly against the GPT-2 architecture in [Module 7 · Wrap-up](../lab/modul7.md). To explore subsequent stages such as mid-training, SFT, LoRA, and alignment, continue to [Staged training](training.md).
 
 ## Self-check
 

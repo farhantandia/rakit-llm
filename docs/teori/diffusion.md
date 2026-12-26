@@ -38,7 +38,7 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Keterbatasan cara kerja autoregressive (AR)
 
-Model **autoregressive (AR)** adalah model bahasa yang menulis teks secara berurutan, 1 token demi satu token dari kiri ke kanan. Model ini menjadi standar sejak GPT karena mudah dilatih, tetapi sifat berurutannya membatasi kecepatan.
+Sebelum membahas difusi, kita perlu melihat dulu akar masalah pada model standar yang kita bangun di Modul 0 sampai 7. Model **autoregressive (AR)** adalah model bahasa yang menulis teks secara berurutan, 1 token demi satu token dari kiri ke kanan. Model ini menjadi standar sejak GPT karena mudah dilatih, tetapi sifat berurutannya membatasi kecepatan.
 
 Cara kerjanya dapat dilihat dalam 3 langkah pada kalimat `"Jakarta adalah ibu kota"`:
 
@@ -75,6 +75,8 @@ Dengan $S = 32$ langkah, jumlah *forward pass* turun 8× dibanding AR. Meski beg
 
 ## 2. Difusi gambar (kontinu) vs difusi teks (diskret)
 
+Bagian 1 menunjukkan mengapa penulisan 1 token per langkah mentok di kecepatan dan arah baca. Bagian 2 memperkenalkan solusi alternatifnya, yaitu **difusi**, serta menjelaskan mengapa cara difusi pada gambar harus diubah agar cocok untuk teks.
+
 **Difusi** adalah cara kerja AI yang belajar membalikkan proses perusakan data, dari data yang rusak penuh kembali menjadi data utuh. Pada gambar, perusakannya memakai derau halus (kontinu), sedangkan pada teks memakai tanda kosong `[MASK]` (diskret).
 
 Pada AI gambar (seperti Stable Diffusion), warna piksel adalah angka desimal yang bisa digeser sedikit demi sedikit. Menambahkan derau acak (*Gaussian noise*) membuat gambar agak buram, lalu lama-lama menjadi derau acak murni. AI lalu belajar menjernihkannya kembali.
@@ -99,7 +101,7 @@ Solusinya adalah **Discrete Diffusion** (difusi diskret), khususnya versi **Mask
 
 ## 3. Masked Diffusion Language Models
 
-**Masked Diffusion** adalah model bahasa yang menghasilkan teks dengan mengisi banyak tanda `[MASK]` secara serentak dalam beberapa putaran. Model ini memakai 2 proses berlawanan yang diatur oleh angka waktu $t \in [0, 1]$, yaitu tingkat kerusakan teks.
+Bagian 2 menyimpulkan bahwa difusi teks bekerja dengan mengganti token menjadi `[MASK]`. Bagian 3 melanjutkan ke cara kerja lengkap arsitektur **Masked Diffusion**, yaitu model bahasa yang menghasilkan teks dengan mengisi banyak tanda `[MASK]` secara serentak dalam beberapa putaran. Model ini memakai 2 proses berlawanan yang diatur oleh angka waktu $t \in [0, 1]$, yaitu tingkat kerusakan teks.
 
 Sebelum melihat rumusnya, ikuti alur konkret pada kalimat `"Jakarta adalah ibu kota Indonesia"` dalam 4 langkah:
 
@@ -151,7 +153,7 @@ Cara ini sudah terbukti berhasil di riset dan produk besar (Literatur):
 
 ## 4. Rumus latihan ELBO dan bobot 1/t
 
-**ELBO** (*Evidence Lower Bound*) adalah rumus skor kesalahan (*loss*) yang dipakai untuk melatih model difusi. Kita memerlukannya karena 1 kalimat bisa terbentuk dari jutaan urutan pembukaan `[MASK]` yang berbeda, sehingga nilai kesalahan eksak seperti di model AR tidak bisa dihitung langsung.
+Bagian 3 menjelaskan cara model menutup teks dan menebaknya dari dua arah. Bagian 4 melanjutkan ke pertanyaan teknis berikutnya: bagaimana mengukur skor kesalahan (*loss*) saat latihan? Jawabannya adalah **ELBO** (*Evidence Lower Bound*). Kita memerlukannya karena 1 kalimat bisa terbentuk dari jutaan urutan pembukaan `[MASK]` yang berbeda, sehingga nilai kesalahan eksak seperti di model AR tidak bisa dihitung langsung.
 
 Cara kerja perhitungan ELBO pada 1 kalimat mengikuti 3 langkah inti:
 
@@ -212,7 +214,7 @@ Bandingkan jika di langkah lain terpilih $t = 0,25$ dan hanya 1 token yang ditut
 
 ## 5. Cara melatih Masked Diffusion vs BERT
 
-Tahap latihan Masked Diffusion mirip dengan **BERT** (model lama yang juga menebak kata `[MASK]`), tetapi memakai rasio tutup yang acak dari 0% sampai 100% agar model mampu menulis teks dari nol.
+Setelah mendapatkan rumus loss ELBO berbobot $1/t$ di Bagian 4, Bagian 5 merangkum seluruh langkah latihannya dan membandingkannya dengan **BERT**. Tahap latihan Masked Diffusion mirip dengan BERT (model lama yang juga menebak kata `[MASK]`), tetapi memakai rasio tutup yang acak dari 0% sampai 100% agar model mampu menulis teks dari nol.
 
 Satu langkah latihan Masked Diffusion cukup memakai 5 tahap sederhana:
 
@@ -239,7 +241,7 @@ Fakta menarik dari MDLM dan LLaDA: kita bahkan tidak wajib memasukkan angka $t$ 
 
 ## 6. Inferensi, strategi remasking, dan Block Diffusion
 
-**Inferensi difusi** adalah proses menghasilkan teks baru dengan memulai dari deretan `[MASK]` penuh lalu membukanya sedikit demi sedikit selama $S$ putaran.
+Bagian 5 selesai melatih model untuk menebak `[MASK]` di segala tingkat kerusakan. Bagian 6 melanjutkan ke tahap pemakaian nyata (**inferensi difusi**), yaitu proses menghasilkan teks baru dari deretan `[MASK]` penuh dalam $S$ putaran, sekaligus memperbaiki 2 kelemahan difusi penuh memakai Block Diffusion.
 
 Kita mulai dari deretan `[MASK]` sepanjang $L$ (bagian perintah / *prompt* dibiarkan terbuka), lalu bergerak mundur dari $t = 1$ ke $t = 0$ dengan langkah $\Delta t = 1/S$.
 

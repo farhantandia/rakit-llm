@@ -37,6 +37,8 @@ Click any section below to jump straight to it:
 
 ## 1. Roofline: waiting for memory or busy computing
 
+This page starts from GPU hardware basics to answer one core question before diving into server optimizations.
+
 **Plain definition:** The Roofline model is a quick way to spot the main bottleneck on a GPU. It tells us whether a task is slowed down by memory transfer speed (*memory-bound*) or by the compute units running at full load (*compute-bound*).
 
 A GPU can compute at very high speed. Still, its compute units sit idle when data arrives too slowly from main memory.
@@ -67,6 +69,8 @@ For the RTX 4050, that gives 21.2 TFLOPS / 192 GB/s ≈ 110 operations per byte 
 <div class="viz" data-viz="roofline"></div>
 
 ## 2. Prefill, decode, and latency metrics
+
+Section 1 showed that a GPU can be limited either by memory or by compute. Section 2 moves on to the two main phases of answering a prompt, which sit on opposite sides of the Roofline curve.
 
 **Plain definition:** Whenever a prompt is sent to an LLM, the server handles it in two distinct phases. **Prefill** reads the whole prompt at once, and **decode** writes the answer one token at a time.
 
@@ -104,6 +108,8 @@ Production servers run batching dynamically using two techniques:
 
 ## 3. KV cache: the price of not recomputing
 
+In Section 2, decode looked slow because every new token reads all model weights. Section 3 covers the **KV cache**, which solves another problem so decode does not get even slower from recomputing old tokens at every step.
+
 **Plain definition:** A **KV cache** is temporary memory that stores the key (k) and value (v) vectors of earlier tokens. It stops the model from recomputing old tokens every time it writes one new token.
 
 Step by step, here is the difference when the model writes token 5 of a sentence:
@@ -135,6 +141,8 @@ That is why the KV cache often decides how many users a server can handle at onc
 
 ## 4. Shrinking the cache: GQA, MQA, and MLA
 
+Section 3 showed that the KV cache avoids recomputation, yet its memory fills up fast on long contexts. Section 4 (GQA, MQA, and MLA) solves that memory growth problem.
+
 **Plain definition:** Because the KV cache fills GPU memory quickly, modern architectures shrink how much data is stored per token without sacrificing language quality.
 
 Step by step, here are four ways to organize k and v storage (using a model with 32 query heads as an example):
@@ -151,6 +159,8 @@ In the Module 3 lab, GQA-2 and MQA reached val loss 2.8961 and 2.8944. That matc
 For MLA, the DeepSeek-V2 paper reports a 93.3% smaller KV cache than DeepSeek 67B (Literature).
 
 ## 5. FlashAttention: the T × T table is never written to memory
+
+Sections 3 and 4 shrink cache memory during decode. Section 5 solves a different memory bottleneck inside attention itself: the T × T score table that blows up during long prompt prefill or training.
 
 **Plain definition:** **FlashAttention** computes a 100% identical result to standard attention, yet runs much faster and uses far less memory. Its key idea is never writing the T × T score table to main GPU memory (HBM).
 
@@ -183,6 +193,8 @@ Later versions use GPU hardware even better. FlashAttention-2 balances work acro
 
 ## 6. PagedAttention: the KV cache in small blocks
 
+FlashAttention in Section 5 cleans up attention compute per step, yet KV cache memory across users is still wasted when reserved rigidly up front. Section 6 (PagedAttention) solves that memory fragmentation problem.
+
 **Plain definition:** **PagedAttention** splits KV cache memory into small blocks allocated only as needed. This stops GPU memory from going to waste when an answer turns out shorter than the maximum limit.
 
 When a request arrives, the server does not know how long the answer will be. Older systems reserved one contiguous block up to the maximum token limit. When the answer was short, the unused space stayed locked. The vLLM paper found that earlier systems wasted 60–80% of KV cache memory this way (Literature).
@@ -200,6 +212,8 @@ As a result, each request wastes less than one block. The vLLM paper reports was
 This design unlocks **prefix caching**. When many users share the same system prompt, their block tables point to the same physical blocks. Memory is saved, and that prefix does not need to be prefilled again.
 
 ## 7. Speculative decoding: draft fast, verify in parallel
+
+In Section 6, PagedAttention packs memory tightly so more users fit on the server, yet decode still produces only 1 token per step. Section 7 (Speculative decoding) solves that speed bottleneck.
 
 **Plain definition:** **Speculative decoding** speeds up text generation by pairing two models: a tiny model guesses several words at once, and the big model checks all guesses in one pass. The final output is guaranteed to be 100% identical to running the big model alone.
 
@@ -224,6 +238,8 @@ Speculative decoding speeds up decode 2–3 times without losing any quality (Li
 <div class="viz" data-viz="speculative"></div>
 
 ## 8. Distributed training: ZeRO and 5D parallelism
+
+Sections 1 through 7 focused on inference on a server. Section 8 moves to the other side: how to train giant models when their weights and data no longer fit on 1 GPU.
 
 **Plain definition:** **Distributed training** splits the work of training a giant model across many GPUs when its weights and data no longer fit in 1 GPU's memory.
 

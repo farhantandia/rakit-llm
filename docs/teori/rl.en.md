@@ -35,7 +35,7 @@ The table below summarizes the key *reinforcement learning* terms used on this p
 
 ## 1. Mapping RL to LLMs and designing rewards
 
-**Reinforcement learning (RL) for LLMs** is a training method where a model writes its own answers, receives a score (**reward**), and reinforces high-scoring patterns. Unlike SFT, which copies reference answers, RL trains the model to improve through actual attempts.
+Continuing from the [Staged training](training.md) page where SFT only imitates examples, Section 1 maps how RL trains LLMs through structured feedback. **Reinforcement learning (RL) for LLMs** is a training method where a model writes its own answers, receives a score (**reward**), and reinforces high-scoring patterns. Unlike SFT, which copies reference answers, RL trains the model to improve through actual attempts.
 
 Here is one RL loop on a math prompt:
 
@@ -65,7 +65,7 @@ The catch is that scores usually arrive only at the very end (*outcome reward*).
 
 ## 2. Policy gradient, REINFORCE, importance sampling, and baselines
 
-**Policy gradient** is a family of methods that converts reward scores into weight updates for an LLM. The target is simple: maximize the average score across all answers the model might generate.
+Section 1 established the role of rewards, but discrete rewards cannot pass through standard backpropagation. Section 2 solves that bottleneck using policy gradients, REINFORCE, importance sampling, and baselines. **Policy gradient** is a family of methods that converts reward scores into weight updates for an LLM. The target is simple: maximize the average score across all answers the model might generate.
 
 $$J(\theta) = \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\!\left[R(x, y)\right] = \sum_y \pi_\theta(y \mid x) \cdot R(x, y)$$
 
@@ -108,7 +108,7 @@ Here is how a baseline separates good and weak replies (Formula):
 
 ## 3. PPO and the mathematical link to DPO
 
-**PPO (Proximal Policy Optimization)** is an RL algorithm that keeps training steady with four components: per-token advantage, importance sampling ratios, ratio *clipping*, and a KL penalty.
+REINFORCE in Section 2 still suffers from noisy gradients and unstable weight jumps. Section 3 fixes that stability issue with PPO, then shows how DPO simplifies it algebraically. **PPO (Proximal Policy Optimization)** is an RL algorithm that keeps training steady with four components: per-token advantage, importance sampling ratios, ratio *clipping*, and a KL penalty.
 
 ### Value model and per-token Advantage
 
@@ -159,7 +159,7 @@ In DPO, \(\beta\) must be chosen carefully. Suppose the log-ratio gap is \(\Delt
 
 ## 4. GRPO, Dr. GRPO, and DAPO
 
-**GRPO (Group Relative Policy Optimization)** is an RL algorithm from DeepSeekMath and DeepSeek-R1 that removes the Value Model completely. By comparing answers within a group instead, GRPO cuts GPU memory by roughly 50% compared to full PPO (Estimate).
+PPO in Section 3 is stable, but it must hold 4 large models in GPU memory at once. Section 4 fixes that memory bottleneck with GRPO, then resolves its three hidden biases through Dr. GRPO and DAPO. **GRPO (Group Relative Policy Optimization)** is an RL algorithm from DeepSeekMath and DeepSeek-R1 that removes the Value Model completely. By comparing answers within a group instead, GRPO cuts GPU memory by roughly 50% compared to full PPO (Estimate).
 
 Walk through one simple prompt: *"12 × 13 = ?"* with a group of \(G = 4\) answers (Formula):
 
@@ -201,7 +201,7 @@ $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}
 
 ## 5. On-policy distillation (OPD): dense per-token signal
 
-**On-Policy Distillation (OPD)** lets a student model write its own answer (*on-policy*), then has a teacher model grade every token in that answer (*dense signal*). It combines RL's strength (learning from its own mistakes) with SFT's strength (exact per-token feedback).
+GRPO in Section 4 saves memory, yet it still gives only one final score for hundreds of tokens. Section 5 fixes that sparse-signal problem with On-Policy Distillation. **On-Policy Distillation (OPD)** lets a student model write its own answer (*on-policy*), then has a teacher model grade every token in that answer (*dense signal*). It combines RL's strength (learning from its own mistakes) with SFT's strength (exact per-token feedback).
 
 Walk through a 4-word answer where the student slips on word 3:
 
@@ -245,7 +245,7 @@ Compare both on one hallucinated token (Formula):
 
 ## 6. Modern variants: OPSD and MOPD
 
-Plain OPD assumes one stronger external teacher exists across every field. Two modern variants, **OPSD** and **MOPD**, extend OPD when no bigger teacher exists or when skills live in separate specialist models.
+OPD in Section 5 assumes one stronger external teacher exists across every field. Section 6 extends OPD to two modern cases: when no larger external teacher exists (**OPSD**) or when skills live in separate specialist models (**MOPD**).
 
 1. **OPSD (On-Policy Self-Distillation):** one model serves both roles at once. Step by step: (a) the student side \(\pi_\theta(y \mid x)\) sees only question \(x\) with no key and writes answer \(y\); (b) the teacher side \(\pi_\theta(y \mid x, c^*)\) uses the exact same weights but receives privileged context \(c^*\) (a solution key or *unit test* log); (c) the teacher spots the exact token where the student went astray and sends Reverse KL feedback. The model turns "understands with the key" into "solves without the key".
 2. **MOPD (Multi-Teacher On-Policy Distillation):** training many skills inside one RL loop often makes rewards fight each other. Step by step: (a) train each specialist teacher (math, coding, safety) separately with RL until strong; (b) let each specialist supervise one generalist student via OPD on its own domain prompts. One model gains every skill without forgetting older ones (*catastrophic forgetting*).

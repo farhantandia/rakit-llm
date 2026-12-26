@@ -1,6 +1,8 @@
 # Module 3 · Attention
 
-**Attention** is the part of the model that lets every token use information from the tokens before it. For every pair of tokens (the token being processed and the token it looks at), attention computes one number called a **score**: how relevant the token being looked at is to the token being processed. The scores are turned into weights with **softmax** (all weights are positive and sum to 1), and then the information of all the tokens being looked at is summed according to those weights.
+In [Module 2B](modul2b.md), we replaced the learned position table with RoPE (dropping val loss to 2.9034) and showed how YaRN extends context length. Extending context exposes a new bottleneck: attention memory and compute grow quadratically with sequence length. Module 3 addresses that bottleneck by measuring attention cost directly and testing the techniques modern LLMs use to tame it.
+
+**Attention** is the part of the model that lets every token draw information from earlier tokens. For each pair of tokens, attention computes a relevance **score**, turns those scores into positive weights summing to 1 via **softmax**, and sums the earlier token representations using those weights.
 
 The cost is set by the number of token pairs. With T tokens there are T × T scores. An example for T = 2,048 tokens (Formula):
 
@@ -10,7 +12,7 @@ The cost is set by the number of token pairs. With T tokens there are T × T sco
 
 If the context length (the number of tokens processed at once) is doubled to 4,096, the table becomes 4 times larger: 1,536 MB. Growth in proportion to the square of T is written **O(T²)**. On a 6 GB laptop GPU, this cost quickly becomes the limit.
 
-[Module 2B](modul2b.md) compared four ways of giving the model position information and chose RoPE (val loss 2.9034). Module 3 takes that RoPE model and asks: how expensive is attention as the context length grows, and which techniques do modern LLMs use to deal with it? The techniques fall into two kinds:
+The attention optimization techniques tested in Module 3 fall into two groups:
 
 | Kind | The question | Affects | In this module |
 |---|---|---|---|

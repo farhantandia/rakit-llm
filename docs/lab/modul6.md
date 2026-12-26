@@ -1,6 +1,8 @@
 # Modul 6 · Resep training
 
-**Resep training** adalah semua keputusan di luar arsitektur model yang menentukan seberapa cepat dan seberapa baik model belajar. Contohnya: format angka yang dipakai saat menghitung, besar learning rate, cara learning rate berubah dari step pertama sampai terakhir, dan pembagian budget komputasi antara ukuran model dan jumlah token. Model, data, dan kode yang sama bisa memberi val loss yang berbeda jauh hanya karena resepnya berbeda. Di modul ini, mengganti schedule learning rate saja menurunkan val loss model lab dari 2,9034 menjadi 2,8639 (Terukur, Langkah 5, satu seed).
+[Modul 3](modul3.md) sampai [Modul 5](modul5.md) menguji komponen arsitektur di dalam block transformer (attention, normalisasi, dan FFN). Modul 6 melanjutkan ke sisi sebaliknya: menjaga arsitektur model tetap sama, lalu menguji **konfigurasi training** (*resep training*).
+
+**Resep training (konfigurasi training)** adalah semua keputusan di luar arsitektur model yang menentukan seberapa cepat dan seberapa baik model belajar. Contohnya: format angka yang dipakai saat menghitung, besar learning rate, cara learning rate berubah dari step pertama sampai terakhir, dan pembagian **compute budget** (total daya hitung GPU yang tersedia) antara ukuran model dan jumlah token. Model, data, dan kode yang sama bisa memberi val loss yang berbeda jauh hanya karena konfigurasi training-nya berbeda. Di modul ini, mengganti schedule learning rate saja menurunkan val loss model lab dari 2,9034 menjadi 2,8639 (Terukur, Langkah 5, satu seed).
 
 Lima keputusan yang dibahas:
 
@@ -10,7 +12,7 @@ Lima keputusan yang dibahas:
 | Presisi | format angka apa yang dipakai saat menghitung | bf16 autocast |
 | Learning rate | seberapa besar weight diubah di setiap step | puncak 1e-3 = 0,001 |
 | Schedule | bagaimana learning rate berubah selama training | warmup 200 step, lalu cosine turun ke 1e-4 |
-| Ukuran model | untuk budget komputasi tetap, lebih baik model besar dengan sedikit token atau model kecil dengan banyak token | 12,2 juta parameter, 24,6 juta token |
+| Ukuran model | untuk compute budget tetap, lebih baik model besar dengan sedikit token atau model kecil dengan banyak token | 12,2 juta parameter, 24,6 juta token |
 
 **Posisi di lab.** [Modul 3](modul3.md), [Modul 4](modul4.md), dan [Modul 5](modul5.md) mengganti komponen di dalam block: attention, normalisasi, dan feed-forward network. Modul 5 menemukan bahwa Mixture of Experts menurunkan val loss dengan jumlah parameter aktif yang sama, dan SwiGLU tidak lebih buruk dari GELU. Modul 6 membiarkan arsitektur tetap, yaitu model RoPE dari [Modul 2B](modul2b.md) (12.158.208 parameter, 6 layer, 6 head, context length 256 token, val loss 2,9034), dan hanya mengganti resep training-nya. [Modul 7](modul7.md) lalu menggabungkan temuan semua modul.
 
@@ -24,7 +26,7 @@ Setelah modul ini, kita bisa:
 4. Menimbang untung dan rugi `torch.compile`.
 5. Mencari learning rate yang baik dengan sweep, dan mengenali pola "terlalu kecil, pas, terlalu besar" dari angka.
 6. Membandingkan schedule cosine dan WSD (warmup-stable-decay), dan menjelaskan kenapa WSD praktis untuk training yang panjangnya belum pasti.
-7. Membagi budget compute yang tetap antara ukuran model dan jumlah token, lalu membandingkan hasilnya dengan aturan Chinchilla (sekitar 20 token per parameter).
+7. Membagi compute budget yang tetap antara ukuran model dan jumlah token, lalu membandingkan hasilnya dengan aturan Chinchilla (sekitar 20 token per parameter).
 
 ## Kenapa ini penting
 
@@ -33,7 +35,7 @@ Setelah modul ini, kita bisa:
 | Merencanakan training | tanpa hitungan FLOP, kita tidak tahu berapa lama training akan berjalan. Paper PaLM melaporkan MFU 46,2% untuk model 540 miliar parameter (Literatur); angka seperti ini dipakai untuk memperkirakan waktu dan biaya | Langkah 1 |
 | Speed training | format angka dan cara kode dijalankan bisa membuat training beberapa kali lebih cepat atau lebih lambat, dengan model dan data yang sama, tanpa ada pesan error | Langkah 2 dan 3 |
 | Kualitas model | learning rate yang salah baru ketahuan setelah training berjalan lama; schedule menentukan berapa banyak yang didapat dari compute yang sama. MiniCPM memakai schedule WSD supaya training bisa diperpanjang tanpa mengulang (Literatur) | Langkah 4 dan 5 |
-| Ukuran model | model yang terlalu besar untuk budget compute-nya kekurangan data. Chinchilla (70 miliar parameter, 1,4 triliun token) mengalahkan Gopher (280 miliar parameter, 300 miliar token) dengan compute yang hampir sama (Literatur) | Langkah 6 |
+| Ukuran model | model yang terlalu besar untuk compute budget-nya kekurangan data. Chinchilla (70 miliar parameter, 1,4 triliun token) mengalahkan Gopher (280 miliar parameter, 300 miliar token) dengan compute yang hampir sama (Literatur) | Langkah 6 |
 
 ## Prasyarat
 
@@ -1159,7 +1161,7 @@ Semua hasil di modul ini dari model lab (12,2 juta parameter kecuali di Langkah 
 | `torch.compile` | pakai untuk training panjang (lebih dari sekitar 1.000 step); matikan selama kode masih sering diubah | 1,41 kali lebih cepat, tetapi compile butuh sekitar 21 detik setiap kali dijalankan (Langkah 3) |
 | Learning rate | sweep dengan jarak sekitar 3 kali (misalnya 3e-4, 1e-3, 3e-3, 1e-2) di training pendek, sebelum training panjang | lr bawaan 1e-3 belum optimal untuk model lab (Langkah 4) |
 | Schedule | WSD dengan decay sekitar 20% terakhir; simpan snapshot lengkap (weight, optimizer, RNG) di fase stable | setara atau lebih baik dari cosine, dan training bisa diperpanjang atau dicabangkan tanpa mengulang (Langkah 5) |
-| Ukuran model | untuk budget compute tertentu, mulai dari sekitar 20 token per parameter; naikkan token per parameter kalau model akan sering dipakai | model yang terlalu besar untuk compute-nya kalah (Langkah 6) |
+| Ukuran model | untuk compute budget tertentu, mulai dari sekitar 20 token per parameter; naikkan token per parameter kalau model akan sering dipakai | model yang terlalu besar untuk compute-nya kalah (Langkah 6) |
 
 **Batasan:**
 

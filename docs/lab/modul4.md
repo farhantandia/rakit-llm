@@ -1,10 +1,12 @@
 # Modul 4 · Normalisasi
 
+[Modul 3](modul3.md) menguji mekanisme attention dan menemukan bahwa menambahkan normalisasi pada query dan key (QK-norm) menjaga training tetap stabil di learning rate 30 kali normal. Modul 4 melanjutkan ke komponen pengaman berikutnya di dalam setiap block transformer: lapisan **normalisasi** utama.
+
 **Normalisasi** adalah operasi yang mengembalikan sebuah vektor ke skala yang tetap. Di model GPT, setiap token diwakili satu vektor berisi 384 angka (di model lab). Vektor ini melewati 6 Block berturut-turut, dan setiap Block menambahkan hasil attention dan MLP (multilayer perceptron, jaringan saraf dua lapis di dalam Block) ke vektor itu. Tanpa pengaman, besar angka-angka di vektor bisa terus berubah dari layer ke layer. Lapisan normalisasi menghitung ukuran vektor lalu membaginya, sehingga layer berikutnya selalu menerima input dengan skala yang mirip.
 
 Contoh kecil: vektor [1, 2, 3, 4] dan [100, 200, 300, 400] punya pola yang sama, tetapi skalanya berbeda 100 kali. Setelah LayerNorm, keduanya menjadi vektor yang sama: [−1,3416; −0,4472; 0,4472; 1,3416] (Rumus, dihitung di Langkah 1).
 
-[Modul 3](modul3.md) memakai satu bentuk normalisasi, QK-norm (RMSNorm pada q dan k), dan menemukan bahwa training tetap berjalan di learning rate 30 kali normal. Modul 4 melihat lapisan norm yang ada di setiap Block, dan menjawab dua pertanyaan desain:
+Modul 4 menjawab dua pertanyaan desain untuk lapisan norm di setiap Block:
 
 | Pertanyaan | Pilihan yang diuji | Dipakai oleh (Literatur) |
 |---|---|---|

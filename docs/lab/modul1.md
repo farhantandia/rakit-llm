@@ -1,6 +1,8 @@
 # Modul 1 · Tokenizer
 
-Model bahasa seperti GPT tidak bisa membaca huruf. Di dalamnya hanya ada perkalian matriks, jadi yang bisa diterima model hanyalah angka. Sebelum teks masuk ke model, teks harus diubah menjadi deretan angka, dan saat model menghasilkan jawaban, deretan angka itu harus diubah kembali menjadi teks. Bagian yang mengerjakan kedua arah ini disebut **tokenizer**. Tokenizer memotong teks menjadi potongan kecil yang disebut **token**, lalu memberi setiap token sebuah nomor, yaitu **token id**. Daftar semua token yang dikenal tokenizer beserta nomornya disebut **kamus** (vocabulary).
+**Posisi dalam jalur lab:** [Modul 0](modul0.md) telah menyiapkan alat ukur kecepatan, seed, dan pencatatan CSV. Modul 1 melanjutkan ke tahap pertama pemrosesan bahasa: mengubah teks mentah menjadi deretan angka (token) yang siap dimasukkan ke model GPT mini di [Modul 2A](modul2a.md).
+
+Model bahasa seperti GPT tidak dapat membaca huruf secara langsung. Di dalamnya hanya berlangsung perkalian matriks, sehingga masukan yang diterima model hanyalah angka. Sebelum teks masuk ke model, teks diubah menjadi deretan angka, dan saat model menghasilkan jawaban, deretan angka tersebut dikembalikan menjadi teks. Komponen yang menangani kedua arah ini disebut **tokenizer**. Tokenizer memotong teks menjadi unit kecil bernama **token**, lalu memberi setiap token nomor **token id** dari daftar yang disebut **kamus** (*vocabulary*).
 
 ```mermaid
 flowchart LR

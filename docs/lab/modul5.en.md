@@ -1,5 +1,7 @@
 # Module 5 · Feed-forward network
 
+[Module 3](modul3.md) and [Module 4](modul4.md) tested attention and normalization inside the transformer block. Module 5 moves on to the largest remaining component in every block: the **feed-forward network (FFN)**.
+
 Every transformer block has two parts. The first, attention, lets each token pull information from the tokens before it. The second is the **feed-forward network (FFN)**, often also called the MLP (multi-layer perceptron). The FFN processes each token on its own. In our lab model, one token's vector holds 384 numbers. The FFN widens it to 1,536 numbers, applies an activation function to each number, then narrows it back to 384 numbers. No information moves between tokens inside the FFN.
 
 It works in a simple way, but the FFN holds the largest share of parameters. One layer of the lab model has 589,824 attention parameters and 1,179,648 FFN parameters (Formula, computed in Step 1), so about two thirds of each layer's parameters sit in the FFN.

@@ -1,8 +1,8 @@
 # Modul 7 · Penutup
 
-Modul 0 sampai 6 masing-masing menguji satu komponen model bahasa: tokenizer, cara memberi informasi posisi, attention, normalisasi, FFN (feed-forward network), dan cara training. Setiap kali, model lainnya dibiarkan sama dan hanya satu bagian yang diganti. Eksperimen seperti ini disebut **ablation**. Dengan cara ini kita tahu perubahan mana yang menyebabkan selisih val loss.
+Setelah [Modul 0](modul0.md) sampai [Modul 6](modul6.md) menguji komponen model bahasa satu per satu (tokenizer, posisi, attention, normalisasi, FFN, dan konfigurasi training), modul ini melanjutkan ke tahap penggabungan penuh. Pada eksperimen tunggal sebelumnya (disebut **ablation**), hanya satu bagian yang ditukar agar kita tahu pasti sumber selisih `val_loss`.
 
-LLM modern tidak memakai satu komponen baru saja. LLaMA, OLMo 2, dan Qwen3 memakai beberapa komponen baru sekaligus. Modul ini menggabungkan komponen-komponen itu menjadi dua **resep**, yaitu dua susunan model yang lengkap:
+LLM modern seperti LLaMA, OLMo 2, dan Qwen3 tidak memakai satu komponen baru saja, melainkan menggabungkan semuanya sekaligus. Di modul ini, istilah **resep** berarti **paket arsitektur model** (susunan 5 komponen utama: posisi, normalisasi, FFN, attention, dan QK-norm), bukan sekadar kiasan. Kita membandingkan dua paket arsitektur lengkap:
 
 | | Resep GPT-2 | Resep modern |
 |---|---|---|

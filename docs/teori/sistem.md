@@ -37,6 +37,8 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Roofline: terhambat memori atau terhambat hitungan
 
+Halaman ini dimulai dari dasar hardware GPU untuk menjawab satu pertanyaan utama sebelum masuk ke optimasi server.
+
 **Pengertian sederhana:** Model Roofline adalah cara cepat untuk mengecek penghambat utama di GPU. Ia menjawab apakah GPU sedang lambat karena aliran data dari memori kurang lebar (*memory-bound*), atau karena mesin hitungnya sudah bekerja penuh (*compute-bound*).
 
 Kecepatan mesin hitung GPU sangat tinggi. Namun, unit hitung tetap akan menganggur jika data datang terlalu lambat dari memori utama.
@@ -67,6 +69,8 @@ Untuk RTX 4050, hitungannya 21,2 TFLOPS / 192 GB/s ≈ 110 operasi per byte (Rum
 <div class="viz" data-viz="roofline"></div>
 
 ## 2. Prefill, decode, dan metrik latensi
+
+Bagian 1 menunjukkan bahwa GPU bisa terhambat memori atau terhambat hitungan. Bagian 2 melanjutkan ke dua fase utama saat LLM menjawab prompt, yang masing-masing berada di sisi berbeda pada kurva Roofline.
 
 **Pengertian sederhana:** Setiap kali sebuah prompt dikirim ke LLM, server memprosesnya dalam dua tahap berbeda. Tahap **prefill** membaca seluruh prompt sekaligus, lalu tahap **decode** menulis jawaban satu token demi satu token.
 
@@ -104,6 +108,8 @@ Di server produksi, batching dijalankan secara dinamis lewat dua teknik:
 
 ## 3. KV cache: biaya memori untuk menghindari hitung ulang
 
+Di Bagian 2, fase decode terlihat lambat karena setiap token baru harus membaca seluruh bobot model. Bagian 3 membahas **KV cache**, yang memecahkan masalah lain agar fase decode tidak semakin lambat karena menghitung ulang token lama di setiap langkah.
+
 **Pengertian sederhana:** **KV cache** adalah memori penyimpanan sementara untuk vektor key (k) dan value (v) dari token-token yang sudah lewat. Tujuannya agar model tidak perlu menghitung ulang token lama setiap kali menulis satu token baru.
 
 Langkah demi langkah bedanya saat model sedang menulis token ke-5 dari sebuah kalimat:
@@ -135,6 +141,8 @@ Karena itulah di server produksi, KV cache sering menjadi penentu berapa banyak 
 
 ## 4. Memperkecil cache: GQA, MQA, dan MLA
 
+Bagian 3 menunjukkan KV cache mencegah hitung ulang, tetapi memorinya cepat habis di konteks panjang. Bagian 4 (GQA, MQA, dan MLA) memecahkan masalah pembengkakan memori tersebut.
+
 **Pengertian sederhana:** Karena KV cache cepat memenuhi memori GPU, arsitektur modern mengecilkan jumlah data yang disimpan per token tanpa mengorbankan kualitas bahasa.
 
 Langkah demi langkah perbandingan empat cara mengatur penyimpanan k dan v (misalnya pada model dengan 32 head query):
@@ -151,6 +159,8 @@ Di lab Modul 3, GQA-2 dan MQA mencapai val loss 2,8961 dan 2,8944. Angka itu set
 Untuk MLA, paper DeepSeek-V2 mencatat ukuran KV cache turun 93,3% dibanding DeepSeek 67B (Literatur).
 
 ## 5. FlashAttention: tabel T × T tidak pernah ditulis ke memori
+
+Bagian 3 dan 4 mengecilkan memori cache saat decode. Bagian 5 memecahkan masalah memori lain di dalam attention sendiri: tabel skor T × T yang membengkak saat membaca prompt panjang (prefill) atau saat training.
 
 **Pengertian sederhana:** **FlashAttention** adalah cara menghitung attention yang hasilnya 100% sama dengan attention biasa, tetapi jauh lebih cepat dan hemat memori. Kuncinya adalah menghindari menulis tabel skor berukuran T × T ke memori utama GPU (HBM).
 
@@ -183,6 +193,8 @@ Versi-versi berikutnya makin mengoptimalkan hardware GPU. FlashAttention-2 memba
 
 ## 6. PagedAttention: KV cache dalam blok kecil
 
+FlashAttention di Bagian 5 merapikan hitung attention per langkah, tetapi memori KV cache antar pengguna tetap banyak terbuang jika dipesan kaku di awal. Bagian 6 (PagedAttention) memecahkan masalah fragmentasi memori tersebut.
+
 **Pengertian sederhana:** **PagedAttention** adalah cara mengatur memori KV cache menjadi blok-blok kecil yang diambil secukupnya. Teknik ini mencegah memori GPU terbuang percuma ketika jawaban model ternyata lebih pendek dari batas maksimum.
 
 Saat sebuah request masuk, server belum tahu panjang jawabannya. Sistem lama langsung memesan satu blok memori bersambung sepanjang batas maksimum token. Jika jawabannya pendek, sisa ruang itu terkunci dan terbuang. Paper vLLM mencatat sistem lama membuang 60–80% memori KV cache dengan cara ini (Literatur).
@@ -200,6 +212,8 @@ Dengan cara ini, ruang yang terbuang paling banyak kurang dari satu blok per req
 Ada bonus menarik bernama **prefix caching**. Jika banyak pengguna memakai system prompt yang sama, *block table* mereka cukup menunjuk ke blok fisik yang sama. Memori jadi lebih hemat, dan prefill untuk bagian itu tidak perlu diulang.
 
 ## 7. Speculative decoding: tebak cepat, periksa serentak
+
+Di Bagian 6, PagedAttention merapikan memori sehingga lebih banyak pengguna muat di server, namun fase decode tetap menghasilkan 1 token per langkah. Bagian 7 (Speculative decoding) memecahkan hambatan kecepatan tersebut.
 
 **Pengertian sederhana:** **Speculative decoding** mempercepat penulisan jawaban dengan memasangkan dua model: model kecil menebak beberapa kata sekaligus, lalu model besar memeriksa semua tebakan itu dalam satu kali jalan. Hasil akhirnya dijamin 100% sama dengan jika model besar bekerja sendiri.
 
@@ -224,6 +238,8 @@ Speculative decoding mempercepat decode 2–3 kali tanpa menurunkan kualitas sed
 <div class="viz" data-viz="speculative"></div>
 
 ## 8. Distributed training: ZeRO dan 5 dimensi paralelisme
+
+Bagian 1 sampai 7 berfokus pada inference di server. Bagian 8 melanjutkan ke sisi sebaliknya: bagaimana melatih model raksasa ketika bobot dan datanya tidak lagi muat di 1 GPU.
 
 **Pengertian sederhana:** **Distributed training** adalah cara membagi beban latihan model raksasa ke banyak GPU ketika bobot dan datanya tidak lagi muat di memori 1 GPU.
 

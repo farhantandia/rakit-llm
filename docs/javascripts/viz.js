@@ -2304,6 +2304,236 @@
     draw();
   };
 
+  // ---------- 23. modern-block: Transformer 2017 vs Modern LLM block ----------
+  VIZ["modern-block"] = (root) => {
+    const T = {
+      id: {
+        title: "Blok Transformer: versi 2017 vs LLM modern",
+        caption: "Bandingkan susunan 1 blok Transformer 2017 (Post-LN) dengan blok LLM modern (Pre-RMSNorm). Klik salah satu dari 4 komponen yang diganti (Posisi, Normalisasi, Attention, FFN) di tombol atau langsung pada diagram untuk melihat jalur residual dan alasan perubahannya.",
+        mCmp: "Bandingkan (2017 vs Modern)", mOld: "Transformer 2017", mNew: "LLM Modern",
+        hOld: "Transformer 2017 (Post-LN)", hNew: "LLM Modern (Pre-RMSNorm)",
+        inp: "Input token (x)", out: "Output blok", res: "jalur residual",
+        comps: {
+          pos: {
+            btn: "1. Posisi",
+            oldLbl: "Sinusoidal (+ embedding)",
+            newLbl: "RoPE (putar Q & K)",
+            oldIssue: "2017: ditambah sekali di embedding; sinyal posisi melemah di lapisan dalam",
+            newFix: "Modern: memutar vektor Q & K di tiap attention; jarak relatif terjaga & bisa diperpanjang (YaRN)",
+          },
+          norm: {
+            btn: "2. Normalisasi",
+            oldLbl: "Post-LayerNorm (di jalur utama)",
+            newLbl: "Pre-RMSNorm (di cabang)",
+            oldIssue: "2017: LayerNorm memotong jalur residual; butuh warmup ketat agar gradien tidak meledak",
+            newFix: "Modern: RMSNorm sebelum sublayer (tanpa mean/beta); jalur residual bersih & gradien stabil",
+          },
+          attn: {
+            btn: "3. Attention",
+            oldLbl: "Full MHA (tiap head punya K, V)",
+            newLbl: "GQA + Sliding Window",
+            oldIssue: "2017: KV cache membengkak & biaya O(n²) untuk konteks panjang",
+            newFix: "Modern: berbagi K/V antar grup head (KV cache 3×–8× lebih kecil) + jendela lokal O(n·w)",
+          },
+          ffn: {
+            btn: "4. FFN",
+            oldLbl: "ReLU MLP (2 matriks)",
+            newLbl: "SwiGLU / Sparse MoE",
+            oldIssue: "2017: gerbang linear sederhana & seluruh parameter aktif di tiap token",
+            newFix: "Modern: gerbang 3 matriks (SwiGLU) atau top-k expert (MoE); kualitas lebih tinggi pada compute sama",
+          },
+        },
+        info: (c) => `${c.oldIssue} · ${c.newFix}`,
+      },
+      en: {
+        title: "Transformer block: 2017 original vs modern LLM",
+        caption: "Compare one Transformer 2017 block (Post-LN) against a modern LLM block (Pre-RMSNorm). Click any of the 4 swapped components (Position, Normalization, Attention, FFN) via the buttons or directly on the diagram to inspect the residual stream and why it changed.",
+        mCmp: "Compare (2017 vs Modern)", mOld: "Transformer 2017", mNew: "Modern LLM",
+        hOld: "Transformer 2017 (Post-LN)", hNew: "Modern LLM (Pre-RMSNorm)",
+        inp: "Input tokens (x)", out: "Block output", res: "residual stream",
+        comps: {
+          pos: {
+            btn: "1. Position",
+            oldLbl: "Sinusoidal (+ embedding)",
+            newLbl: "RoPE (rotate Q & K)",
+            oldIssue: "2017: added once to embeddings; positional signal fades in deeper layers",
+            newFix: "Modern: rotates Q & K inside attention; preserves relative distance & extends via YaRN",
+          },
+          norm: {
+            btn: "2. Normalization",
+            oldLbl: "Post-LayerNorm (on main path)",
+            newLbl: "Pre-RMSNorm (on branch)",
+            oldIssue: "2017: LayerNorm interrupts the residual path; needs careful warmup for stable gradients",
+            newFix: "Modern: RMSNorm before each sublayer (no mean/beta); clean residual highway & stable gradients",
+          },
+          attn: {
+            btn: "3. Attention",
+            oldLbl: "Full MHA (1 K, V per head)",
+            newLbl: "GQA + Sliding Window",
+            oldIssue: "2017: KV cache balloons & attention scales as O(n²) on long contexts",
+            newFix: "Modern: shared K/V across head groups (3×–8× smaller KV cache) + local window O(n·w)",
+          },
+          ffn: {
+            btn: "4. FFN",
+            oldLbl: "ReLU MLP (2 matrices)",
+            newLbl: "SwiGLU / Sparse MoE",
+            oldIssue: "2017: simple ReLU gate & every parameter activates on every token",
+            newFix: "Modern: 3-matrix gated SwiGLU or top-k Sparse MoE; higher accuracy at the same active compute",
+          },
+        },
+        info: (c) => `${c.oldIssue} · ${c.newFix}`,
+      },
+    }[lang()];
+
+    const KEYS = ["pos", "norm", "attn", "ffn"];
+    let mode = "cmp", active = "norm";
+    const narrow = isNarrow(root);
+    const { stage, controls, info } = frame(root, T.title, T.caption);
+    const W = narrow ? 380 : 760;
+    const svg = svgBox(W, 360, T.title, narrow);
+    stage.append(svg);
+
+    let compGroup = null;
+    function setActive(k) {
+      active = k;
+      if (compGroup) {
+        compGroup.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === k)));
+      }
+      draw();
+    }
+
+    function clickableBox(x, y, w, hgt, label, compKey, isModern) {
+      const sel = active === compKey;
+      const g = s("g", { class: "viz__token", tabindex: 0, role: "button", "aria-label": label });
+      const cls = sel ? "viz__cell is-hot" : (isModern ? "viz__cell is-on" : "viz__cell is-fixed");
+      g.append(
+        s("rect", { x, y, width: w, height: hgt, rx: 7, class: cls }),
+        s("text", { x: x + w / 2, y: y + hgt / 2 + 4, "text-anchor": "middle", class: "viz__small" + (sel ? " viz__onaccent" : isModern ? " viz__oncell" : "") }, label),
+      );
+      g.addEventListener("click", () => setActive(compKey));
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActive(compKey); } });
+      return g;
+    }
+
+    function drawOldPanel(px, py, pw, ph) {
+      svg.append(
+        s("rect", { x: px, y: py, width: pw, height: ph, rx: 10, class: "viz__panel" }),
+        s("text", { x: px + pw / 2, y: py + 22, "text-anchor": "middle", class: "viz__label" }, T.hOld),
+      );
+      const rx = px + 26, bx = px + 54, bw = pw - 70;
+      const yPos = py + 34, yAttn = py + 74, yAdd1 = py + 114, yLn1 = py + 130, yFfn = py + 170, yAdd2 = py + 210, yLn2 = py + 226;
+      // Spine & residual bypasses (Post-LN: residual merges BEFORE LayerNorm, so LN sits on main path)
+      svg.append(
+        s("line", { x1: bx + bw / 2, y1: yPos + 28, x2: bx + bw / 2, y2: yLn2 + 28, class: "viz__link" }),
+        s("path", { d: `M ${bx + bw / 2} ${yPos + 32} L ${rx} ${yPos + 32} L ${rx} ${yAdd1} L ${bx + bw / 2 - 10} ${yAdd1}`, class: "viz__link is-faint" }),
+        s("path", { d: `M ${bx + bw / 2} ${yLn1 + 32} L ${rx} ${yLn1 + 32} L ${rx} ${yAdd2} L ${bx + bw / 2 - 10} ${yAdd2}`, class: "viz__link is-faint" }),
+        s("circle", { cx: bx + bw / 2, cy: yAdd1, r: 9, class: "viz__node" }),
+        s("text", { x: bx + bw / 2, y: yAdd1 + 4, "text-anchor": "middle", class: "viz__small" }, "+"),
+        s("circle", { cx: bx + bw / 2, cy: yAdd2, r: 9, class: "viz__node" }),
+        s("text", { x: bx + bw / 2, y: yAdd2 + 4, "text-anchor": "middle", class: "viz__small" }, "+"),
+      );
+      svg.append(
+        clickableBox(bx, yPos, bw, 28, T.comps.pos.oldLbl, "pos", false),
+        clickableBox(bx, yAttn, bw, 28, T.comps.attn.oldLbl, "attn", false),
+        clickableBox(bx, yLn1, bw, 28, T.comps.norm.oldLbl, "norm", false),
+        clickableBox(bx, yFfn, bw, 28, T.comps.ffn.oldLbl, "ffn", false),
+        clickableBox(bx, yLn2, bw, 28, T.comps.norm.oldLbl, "norm", false),
+      );
+    }
+
+    function drawNewPanel(px, py, pw, ph) {
+      svg.append(
+        s("rect", { x: px, y: py, width: pw, height: ph, rx: 10, class: "viz__panel" }),
+        s("text", { x: px + pw / 2, y: py + 22, "text-anchor": "middle", class: "viz__label is-good" }, T.hNew),
+      );
+      const rx = px + 26, bx = px + 56, bw = pw - 72;
+      const yN1 = py + 44, yAttn = py + 80, yAdd1 = py + 124, yN2 = py + 144, yFfn = py + 180, yAdd2 = py + 224;
+      // Clean unbroken residual highway on the left!
+      svg.append(
+        s("line", { x1: rx, y1: py + 34, x2: rx, y2: py + ph - 12, class: "viz__line" }),
+        // Branch 1: Pre-RMSNorm -> GQA+RoPE -> +
+        s("path", { d: `M ${rx} ${yN1 - 4} L ${bx + bw / 2} ${yN1 - 4} L ${bx + bw / 2} ${yAttn + 34} L ${rx + 10} ${yAdd1}`, class: "viz__link" }),
+        // Branch 2: Pre-RMSNorm -> SwiGLU/MoE -> +
+        s("path", { d: `M ${rx} ${yN2 - 4} L ${bx + bw / 2} ${yN2 - 4} L ${bx + bw / 2} ${yFfn + 34} L ${rx + 10} ${yAdd2}`, class: "viz__link" }),
+        s("circle", { cx: rx, cy: yAdd1, r: 9, class: "viz__node is-accent" }),
+        s("text", { x: rx, y: yAdd1 + 4, "text-anchor": "middle", class: "viz__small viz__onaccent" }, "+"),
+        s("circle", { cx: rx, cy: yAdd2, r: 9, class: "viz__node is-accent" }),
+        s("text", { x: rx, y: yAdd2 + 4, "text-anchor": "middle", class: "viz__small viz__onaccent" }, "+"),
+        s("text", { x: rx + 14, y: py + ph - 14, class: "viz__small is-good" }, T.res),
+      );
+      const attnW = Math.round(bw * 0.62), posW = bw - attnW - 6;
+      svg.append(
+        clickableBox(bx, yN1, bw, 28, T.comps.norm.newLbl, "norm", true),
+        clickableBox(bx, yAttn, attnW, 30, T.comps.attn.newLbl, "attn", true),
+        clickableBox(bx + attnW + 6, yAttn, posW, 30, T.comps.pos.newLbl, "pos", true),
+        clickableBox(bx, yN2, bw, 28, T.comps.norm.newLbl, "norm", true),
+        clickableBox(bx, yFfn, bw, 30, T.comps.ffn.newLbl, "ffn", true),
+      );
+    }
+
+    function draw() {
+      const ph = 266;
+      const stacked = mode === "cmp" && narrow;
+      const calloutY = stacked ? (10 + ph + 12 + ph + 10) : (10 + ph + 10);
+      const calloutH = narrow ? 74 : 52;
+      const H = calloutY + calloutH + 8;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      clear(svg);
+
+      if (mode === "cmp") {
+        if (narrow) {
+          drawOldPanel(10, 10, W - 20, ph);
+          drawNewPanel(10, 10 + ph + 12, W - 20, ph);
+        } else {
+          const pw = (W - 32) / 2;
+          drawOldPanel(10, 10, pw, ph);
+          drawNewPanel(22 + pw, 10, pw, ph);
+        }
+      } else if (mode === "old") {
+        const pw = narrow ? W - 20 : 480;
+        drawOldPanel((W - pw) / 2, 10, pw, ph);
+      } else {
+        const pw = narrow ? W - 20 : 480;
+        drawNewPanel((W - pw) / 2, 10, pw, ph);
+      }
+
+      // Bottom comparison callout for selected component
+      const c = T.comps[active];
+      svg.append(s("rect", { x: 10, y: calloutY, width: W - 20, height: calloutH, rx: 8, class: "viz__panel" }));
+      if (narrow) {
+        const wrap = (str, lim) => {
+          const out = []; let cur = "";
+          str.split(" ").forEach((w) => {
+            if ((cur + " " + w).trim().length > lim) { out.push(cur.trim()); cur = w; }
+            else cur += " " + w;
+          });
+          if (cur.trim()) out.push(cur.trim());
+          return out.slice(0, 2);
+        };
+        const l1 = wrap(c.oldIssue, 50), l2 = wrap(c.newFix, 50);
+        svg.append(
+          s("text", { x: 20, y: calloutY + 18, class: "viz__small" }, l1[0] || ""),
+          s("text", { x: 20, y: calloutY + 34, class: "viz__small" }, l1[1] || ""),
+          s("text", { x: 20, y: calloutY + 52, class: "viz__small is-good" }, l2[0] || ""),
+          s("text", { x: 20, y: calloutY + 66, class: "viz__small is-good" }, l2[1] || ""),
+        );
+      } else {
+        svg.append(
+          s("text", { x: 22, y: calloutY + 21, class: "viz__small" }, c.oldIssue),
+          s("text", { x: 22, y: calloutY + 41, class: "viz__small is-good" }, c.newFix),
+        );
+      }
+      info.textContent = T.info(c);
+    }
+
+    compGroup = choice(KEYS.map((k) => [k, T.comps[k].btn]), active, (v) => setActive(v));
+    controls.append(
+      choice([["cmp", T.mCmp], ["old", T.mOld], ["new", T.mNew]], mode, (v) => { mode = v; draw(); }),
+      compGroup,
+    );
+    draw();
+  };
+
   // ---------- boot ----------
   function mount(el) {
     (el._vizCleanup || []).forEach((fn) => fn());

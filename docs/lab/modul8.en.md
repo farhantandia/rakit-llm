@@ -1,8 +1,8 @@
 # Module 8 · Evaluating LLMs and agents
 
-In [Module 0](modul0.md) through [Module 7](modul7.md), every architecture and training choice was measured using `val_loss` and `bpb` (bits per byte) on the Indonesian Wikipedia (IDWiki) validation set. In Module 7, the modern recipe (`ckpt/modul7_modern.pt`, 10,979,328 parameters) reached `val_loss` 2.8546 and `bpb` 1.2423 (Measured), beating the GPT-2 recipe (`ckpt/modul7_gpt2.pt`, 12,256,512 parameters) at `val_loss` 2.9932 and `bpb` 1.3027 (Measured).
+[Module 7](modul7.md) wrapped up architecture design by comparing two model architecture bundles (the GPT-2 *recipe* and modern *recipe*, covering the 5 choices of position, normalization, FFN, attention, and QK-norm) using `val_loss` and `bpb` (bits per byte) on the Indonesian Wikipedia (IDWiki) validation set. The modern architecture bundle (`ckpt/modul7_modern.pt`, 10,979,328 parameters) reached `val_loss` 2.8546 and `bpb` 1.2423 (Measured), beating the GPT-2 architecture bundle (`ckpt/modul7_gpt2.pt`, 12,256,512 parameters) at `val_loss` 2.9932 and `bpb` 1.3027 (Measured).
 
-Validation loss is useful during pretraining, but it does not tell us whether a model's answers are accurate, consistent, or cost-effective in real applications. This module puts five layers of modern evaluation into practice directly on an RTX 4050 Laptop 6 GB GPU using the existing lab checkpoints and data. Full theory, derivations, and interactive animations are in [Theory: Evaluating LLMs and agents](../teori/evaluasi.md).
+Module 8 addresses the gap left by Module 7: `val_loss` only measures pretraining compression, not whether answers are accurate, consistent, or cost-effective in real applications. This module puts five layers of modern evaluation into practice directly on an RTX 4050 Laptop 6 GB GPU using the existing lab checkpoints and data. Full theory, derivations, and interactive animations are in [Theory: Evaluating LLMs and agents](../teori/evaluasi.md).
 
 ## Goals
 

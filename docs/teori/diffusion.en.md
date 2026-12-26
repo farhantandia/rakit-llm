@@ -38,7 +38,7 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Limits of the autoregressive (AR) paradigm
 
-An **autoregressive (AR)** language model writes text sequentially, 1 token after another from left to right. This design has powered GPT-style models because it is stable to train, but its sequential nature limits speed.
+Before introducing diffusion, we need to look at the root limits of the standard models built in Modules 0 through 7. An **autoregressive (AR)** language model writes text sequentially, 1 token after another from left to right. This design has powered GPT-style models because it is stable to train, but its sequential nature limits speed.
 
 You can see how it works in 3 steps on `"Jakarta adalah ibu kota"`:
 
@@ -75,6 +75,8 @@ With $S = 32$ steps, forward passes drop 8× compared to AR. Keep in mind that e
 
 ## 2. Image diffusion (continuous) vs text diffusion (discrete)
 
+Section 1 showed why writing 1 token per step hits speed and direction limits. Section 2 introduces the alternative, **diffusion**, and explains why image diffusion must be adapted to work on text.
+
 **Diffusion** is a method where an AI learns to reverse data corruption, turning fully corrupted data back into clean output. Image models use smooth noise (continuous), while text models use blank `[MASK]` slots (discrete).
 
 In image AI (like Stable Diffusion), pixel colors are decimal numbers that can shift slightly up or down. Adding random noise (*Gaussian noise*) makes a photo blurry, then turns it into pure random noise. The AI then learns to remove the noise.
@@ -99,7 +101,7 @@ The fix is **Discrete Diffusion**, especially **Masked Diffusion**. Here, adding
 
 ## 3. Masked Diffusion Language Models
 
-**Masked Diffusion** is a language model that generates text by filling in many `[MASK]` blanks in parallel over several rounds. It uses 2 opposite processes controlled by a time value $t \in [0, 1]$ representing the corruption level.
+Section 2 established that text diffusion works by replacing tokens with `[MASK]`. Section 3 moves on to the full **Masked Diffusion** mechanism, a language model that generates text by filling in many `[MASK]` blanks in parallel over several rounds. It uses 2 opposite processes controlled by a time value $t \in [0, 1]$ representing the corruption level.
 
 Before looking at equations, trace `"Jakarta adalah ibu kota Indonesia"` in 4 concrete steps:
 
@@ -151,7 +153,7 @@ This approach has scaled well in research and real products (Literature):
 
 ## 4. The ELBO training objective and 1/t weight
 
-**ELBO** (*Evidence Lower Bound*) is the training loss formula used for diffusion models. We need it because 1 sentence can be unmasked in millions of different orders, making exact AR-style probability calculation impossible.
+Section 3 showed how the model masks text and predicts missing tokens from both sides. Section 4 moves to the next technical question: how do we measure training error (*loss*)? The answer is **ELBO** (*Evidence Lower Bound*). We need it because 1 sentence can be unmasked in millions of different orders, making exact AR-style probability calculation impossible.
 
 Computing the ELBO on 1 sentence follows 3 core steps:
 
@@ -212,7 +214,7 @@ Compare that with another step where $t = 0.25$ and only 1 token is masked with 
 
 ## 5. Training Masked Diffusion vs BERT
 
-Masked Diffusion training resembles **BERT** (an older model that also predicts `[MASK]` words), except it trains across every mask rate from 0% to 100% so it can generate text from scratch.
+With the $1/t$-weighted ELBO loss in hand from Section 4, Section 5 puts the full training loop together and compares it with **BERT**. Masked Diffusion training resembles BERT (an older model that also predicts `[MASK]` words), except it trains across every mask rate from 0% to 100% so it can generate text from scratch.
 
 One Masked Diffusion training step needs just 5 simple steps:
 
@@ -239,7 +241,7 @@ A useful finding from MDLM and LLaDA is that you do not even need to feed the nu
 
 ## 6. Inference, remasking strategies, and Block Diffusion
 
-**Diffusion inference** generates new text by starting from a row of `[MASK]` blanks and revealing words gradually over $S$ rounds.
+Section 5 finished training the model to predict `[MASK]` across every corruption level. Section 6 moves to real-world text generation (**diffusion inference**), starting from a full row of `[MASK]` tokens over $S$ rounds, and fixes 2 practical limits of full diffusion using Block Diffusion.
 
 We start from `[MASK]` tokens of length $L$ (leaving any prompt words visible), then walk backward from $t = 1$ to $t = 0$ in steps of $\Delta t = 1/S$.
 

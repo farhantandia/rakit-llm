@@ -3,7 +3,7 @@
 !!! info "Sumber"
     Dirangkum dari kuliah [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (evaluasi LLM) beserta paper rujukannya (lihat [Referensi](#referensi)).
 
-Di [Modul 0](../lab/modul0.md) sampai [Modul 7](../lab/modul7.md), kita menilai model memakai 2 angka: `val_loss` dan `bpb` (*bits-per-byte*). Keduanya mengukur seberapa pintar model menebak kata berikutnya di data latihan. Pada Modul 7, resep modern (`10.979.328` parameter) meraih `val_loss = 2,8546` dan `bpb = 1,2423` (Terukur). Resep GPT-2 (`12.256.512` parameter) mencatat `val_loss = 2,9932` dan `bpb = 1,3027` (Terukur).
+Di [Modul 0](../lab/modul0.md) sampai [Modul 7](../lab/modul7.md), kita menilai model memakai 2 angka: `val_loss` dan `bpb` (*bits-per-byte*). Keduanya mengukur seberapa pintar model menebak kata berikutnya di data latihan. Pada Modul 7, paket arsitektur modern (*resep modern*, `10.979.328` parameter) meraih `val_loss = 2,8546` dan `bpb = 1,2423` (Terukur). Paket arsitektur GPT-2 (*resep GPT-2*, `12.256.512` parameter) mencatat `val_loss = 2,9932` dan `bpb = 1,3027` (Terukur).
 
 Angka `val_loss` cocok untuk mengecek tahap belajar dasar model. Namun, angka itu tidak bisa menjawab pertanyaan sehari-hari saat AI mulai dipakai orang. Apakah jawaban AI benar-benar membantu dan aman? Jika AI disuruh mencari dokumen lalu menghitung angka, apakah langkahnya tepat dan hemat biaya?
 
@@ -39,7 +39,7 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Penilaian manusia dan kesepakatan antar-penilai
 
-Penilaian manusia adalah cara mengukur kualitas jawaban AI langsung melalui pembaca manusia. Metode ini dipakai ketika satu pertanyaan punya banyak jawaban yang sama-sama benar.
+Karena `val_loss` tidak bisa menilai apakah jawaban benar-benar membantu pengguna, kita mulai dari acuan paling langsung: **penilaian manusia**. Penilaian manusia adalah cara mengukur kualitas jawaban AI langsung melalui pembaca manusia, dan dipakai ketika 1 pertanyaan punya banyak jawaban yang sama-sama benar.
 
 Menilai jawaban AI jauh lebih sulit daripada menilai soal pilihan ganda. Jika kita meminta AI meringkas berita, gaya bahasa, panjang kalimat, dan susunannya bisa berbeda semua. Karena tidak ada 1 kunci jawaban pasti, penilaian manusia masih menjadi standar terbaik untuk teks bebas (Literatur).
 
@@ -110,7 +110,7 @@ Sekilas mereka terlihat kompak di 80% soal ($p_o = 0,8000$). Namun setelah dikur
 
 ## 2. Metrik berbasis aturan dan otomatis
 
-Metrik berbasis aturan adalah cara menilai jawaban AI menggunakan program atau rumus pasti tanpa juri manusia. Metode ini cocok saat soal memiliki kebenaran objektif, seperti kode program yang bisa dijalankan atau soal matematika.
+Bagian 1 mengandalkan penilai manusia yang akurat tetapi mahal dan lambat. Bagian 2 memperbaiki hambatan biaya dan kecepatan tersebut untuk tugas yang punya kebenaran objektif, seperti kode program atau soal matematika, dengan memakai **metrik berbasis aturan** (program atau rumus pasti tanpa juri manusia).
 
 Karena dinilai langsung oleh komputer, hasilnya jauh lebih cepat, murah, dan selalu konsisten setiap kali dijalankan.
 
@@ -202,7 +202,7 @@ $$\text{METEOR} = 0,6780 \times (1 - 0,0078) = 0,6727$$
 
 ## 3. LLM-as-a-Judge
 
-**LLM-as-a-Judge** adalah metode memakai model AI yang lebih kuat sebagai juri otomatis untuk menilai jawaban AI lain. Metode ini menjembatani tugas teks bebas yang terlalu kompleks untuk hitung kata seperti ROUGE, tetapi terlalu mahal jika harus dibaca manusia setiap hari (Literatur, Zheng dkk. 2023).
+Bagian 2 cepat dan murah, tetapi metrik hitung kata seperti ROUGE gagal menilai jawaban esai terbuka atau ketepatan fakta. Bagian 3 memecahkan celah di antara penilai manusia (Bagian 1) dan rumus kata (Bagian 2) dengan **LLM-as-a-Judge**, yaitu memakai model AI yang lebih kuat sebagai juri otomatis (Literatur, Zheng dkk. 2023).
 
 ### a. Dua cara menilai: Pointwise vs Pairwise
 
@@ -281,7 +281,7 @@ Dari sini, **flip rate** (tingkat berubah pikiran) adalah $6 / 20 = 30\%$ (Rumus
 
 ## 4. Evaluasi agent
 
-**Evaluasi agent** adalah cara menguji AI yang bekerja dalam beberapa langkah dan memakai alat bantu seperti mesin pencari atau kalkulator. Evaluasi tanya-jawab biasa tidak cukup karena kesalahan sering terjadi di tengah rangkaian langkah.
+Bagian 1 sampai 3 menilai jawaban AI dalam 1 kali balas. Bagian 4 melanjutkan ke sistem yang lebih kompleks: **evaluasi agent**, yaitu cara menguji AI yang bekerja dalam beberapa langkah dan memakai alat bantu seperti mesin pencari atau kalkulator. Evaluasi tanya-jawab biasa tidak cukup karena kesalahan sering terjadi di tengah rangkaian langkah.
 
 Bayangkan agen diminta menjawab: *"Berapa pajak 11% dari harga produk X di katalog?"* Alur kerjanya melewati 3 langkah:
 
@@ -316,6 +316,8 @@ Agen Reflektif memang menuntaskan 15 tugas lebih banyak. Namun, biaya nyata untu
     Jangan memaksa agen memakai 1 urutan langkah yang kaku. Jika ada 2 cara berbeda yang sama-sama sah dan hasil akhirnya benar, luluskan keduanya berdasarkan hasil akhir. Pakai jumlah langkah dan biaya untuk mengukur efisiensinya.
 
 ## 5. Benchmark publik, soal bocor, benchmaxxing, dan Pareto frontier
+
+Setelah mengetahui cara mengukur kualitas teks (Bagian 1 sampai 3) dan kinerja agen (Bagian 4), Bagian 5 melanjutkan ke keputusan akhir sebelum model dipakai di produksi: bagaimana membaca hasil perbandingan model di **benchmark publik** secara kritis tanpa tertipu skor tinggi.
 
 **Benchmark** publik adalah ujian standar untuk membandingkan banyak AI sekaligus. Ada ujian pengetahuan umum (MMLU, GPQA), matematika (AIME), coding agen (SWE-bench), *leaderboard* suara manusia (Chatbot Arena / LMArena), serta situs seperti **Artificial Analysis** yang membandingkan kualitas, kecepatan (`tok/s`), dan harga (Literatur).
 

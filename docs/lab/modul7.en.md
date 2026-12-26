@@ -1,8 +1,8 @@
 # Module 7 · Wrap-up
 
-Modules 0 to 6 each test one component of a language model: the tokenizer, the way position information is given, attention, normalization, the FFN (feed-forward network), and the way training is done. Each time, the rest of the model stays the same and only one part is swapped. An experiment like this is called an **ablation**. It tells us which change caused a difference in val loss.
+After [Module 0](modul0.md) through [Module 6](modul6.md) tested language-model components one by one (tokenizer, position, attention, normalization, FFN, and training configuration), this module moves to full integration. In those earlier single-change experiments (called **ablations**), only one part was swapped so we knew exactly what caused a change in `val_loss`.
 
-Modern LLMs do not use just one new component. LLaMA, OLMo 2, and Qwen3 use several new components at once. This module combines those components into two **recipes**, that is, two complete model configurations:
+Modern LLMs such as LLaMA, OLMo 2, and Qwen3 do not adopt one new component at a time; they combine all of them together. In this module, **recipe** means a complete **model architecture bundle** (the 5 core choices: position, normalization, FFN, attention, and QK-norm). We compare two complete architecture bundles:
 
 | | GPT-2 recipe | Modern recipe |
 |---|---|---|

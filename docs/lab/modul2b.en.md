@@ -1,8 +1,8 @@
 # Module 2B · Positional encoding
 
-**Positional encoding** is any way of telling a model the order of its tokens. This information has to be added on purpose, because attention, the core of the Transformer, computes how relevant tokens are to each other from their vectors alone. That computation does not look at order. Take the two sentences "dog bites man" and "man bites dog". Both contain the same three tokens. Without position information, attention gives the pair "dog" and "bites" the same score in both sentences, and the model cannot tell who bit whom.
+In [Module 2A](modul2a.md), we built a 12.3-million-parameter mini GPT with a learned position table (as in GPT-2) and reached a val loss of 2.993. That fixed table has one clear limitation: it breaks as soon as the input exceeds its training length. Module 2B fixes that limitation by comparing the learned table against three modern position methods (Sinusoidal, RoPE, and ALiBi) using the exact same architecture, data, and training setup; only `GPTConfig(pos=...)` changes.
 
-In [Module 2A](modul2a.md) we built a mini GPT with 12.3 million parameters using the simplest method: a learned position table, as in GPT-2, with a val loss of 2.993. This module compares that method with three others used by modern language models. The model, data, and training settings are exactly the same; only `GPTConfig(pos=...)` changes.
+**Positional encoding** is the mechanism that tells a model the order of its tokens. This information must be injected explicitly because attention scores pairs of tokens from their vector contents alone, ignoring order. Take the two sentences "dog bites man" and "man bites dog". Both contain the same three tokens. Without position information, attention gives "dog" and "bites" the same score in both sentences, so the model cannot tell who bit whom.
 
 | Method | Where position enters | Learned during training? | Used in (Literature) |
 |---|---|---|---|

@@ -3,7 +3,7 @@
 !!! info "Source"
     Summarized from [Stanford CME295](https://cme295.stanford.edu/) Lecture 7 (LLM evaluation) and its cited papers (see [References](#references)).
 
-Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we judge models using 2 numbers: `val_loss` and `bpb` (*bits-per-byte*). Both measure how well a model predicts the next word on held-out text. In Module 7, the modern recipe (`10,979,328` parameters) reaches `val_loss = 2.8546` and `bpb = 1.2423` (Measured). The GPT-2 recipe (`12,256,512` parameters) records `val_loss = 2.9932` and `bpb = 1.3027` (Measured).
+Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we judge models using 2 numbers: `val_loss` and `bpb` (*bits-per-byte*). Both measure how well a model predicts the next word on held-out text. In Module 7, the modern architecture bundle (*modern recipe*, `10,979,328` parameters) reaches `val_loss = 2.8546` and `bpb = 1.2423` (Measured). The GPT-2 architecture bundle (*GPT-2 recipe*, `12,256,512` parameters) records `val_loss = 2.9932` and `bpb = 1.3027` (Measured).
 
 `val_loss` works well for checking the model's basic learning stage. However, it cannot answer everyday questions once real people start using the AI. Are the answers actually helpful and safe? If the AI has to search documents and run math, does it pick the right steps without wasting money?
 
@@ -39,7 +39,7 @@ Select any section below to jump directly to its explanation:
 
 ## 1. Human ratings and inter-rater agreement
 
-Human rating is the practice of having people directly grade AI answers. It is used when a single prompt has many valid ways to answer.
+Because `val_loss` cannot tell us whether an answer actually helps a user, we start with the most direct benchmark: **human rating**. Human rating is the practice of having people directly grade AI answers, used when 1 prompt has many valid ways to answer.
 
 Grading an AI answer is much harder than grading a multiple-choice quiz. If you ask an AI to summarize a news article, tone, length, and sentence order can all differ. Because there is no 1 exact answer key, human grading remains the gold standard for free-form text (Literature).
 
@@ -110,7 +110,7 @@ At first glance they agreed on 80% of items ($p_o = 0.8000$). After adjusting fo
 
 ## 2. Rule-based and automatic metrics
 
-Rule-based metrics grade AI answers using deterministic programs or formulas instead of human judges. They work best when a task has an objective right answer, such as runnable code or math problems.
+Section 1 relies on human graders, who are accurate but slow and costly. Section 2 solves that speed and cost bottleneck for tasks with an objective right answer, such as runnable code or math problems, by using **rule-based metrics** (deterministic programs or formulas without human judges).
 
 Because a computer grades them directly, the process is far faster, cheaper, and gives the exact same result on every run.
 
@@ -202,7 +202,7 @@ $$\text{METEOR} = 0.6780 \times (1 - 0.0078) = 0.6727$$
 
 ## 3. LLM-as-a-Judge
 
-**LLM-as-a-Judge** uses a stronger AI model as an automated grader to evaluate another AI's answers. It fills the gap for open-ended tasks that are too flexible for word counting like ROUGE, yet too expensive for daily human grading (Literature, Zheng et al. 2023).
+Section 2 is fast and cheap, yet surface overlap metrics like ROUGE cannot judge open-ended essays or factual accuracy. Section 3 bridges the gap between human graders (Section 1) and word formulas (Section 2) using **LLM-as-a-Judge**, where a stronger AI model acts as an automated grader (Literature, Zheng et al. 2023).
 
 ### a. Two grading styles: Pointwise vs Pairwise
 
@@ -281,7 +281,7 @@ That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positi
 
 ## 4. Agent evaluation
 
-**Agent evaluation** measures how well an AI handles multi-step tasks using external tools like search engines or calculators. Single-turn grading is not enough because failures often happen midway through the chain of actions.
+Sections 1 through 3 evaluate AI answers in 1 single turn. Section 4 moves to a harder setup: **agent evaluation**, which tests an AI that works across multiple steps using tools like search engines or calculators. Single-turn grading is not enough because failures often happen midway through the chain of actions.
 
 Imagine an agent is asked: *"What is the 11% tax on product X from the catalog?"* Its workflow runs through 3 steps:
 
@@ -316,6 +316,8 @@ The Reflective Agent solves 15 more tasks. However, the real cost for every 1 so
     Do not force an agent into 1 rigid sequence of steps. If 2 different tool orders are both valid and reach the right end state, pass both based on the final outcome. Use step count and cost to judge efficiency.
 
 ## 5. Public benchmarks, leaked exams, benchmaxxing, and the Pareto frontier
+
+After covering how to grade text quality (Sections 1 through 3) and agent reliability (Section 4), Section 5 moves to the final decision before production deployment: how to read **public benchmarks** critically without being misled by inflated scores.
 
 Public **benchmarks** are standard exams for comparing many AI models at once. There are general knowledge tests (MMLU, GPQA), math contests (AIME), coding agents (SWE-bench), human voting boards (Chatbot Arena / LMArena), and sites like **Artificial Analysis** that compare quality, speed (`tok/s`), and price (Literature).
 

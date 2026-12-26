@@ -1,6 +1,8 @@
 # Modul 3 · Attention
 
-**Attention** adalah bagian model yang membuat setiap token bisa memakai informasi dari token-token sebelumnya. Untuk setiap pasangan token (token yang sedang diproses dan token yang dilihat), attention menghitung satu angka yang disebut **skor**: seberapa relevan token yang dilihat bagi token yang sedang diproses. Skor-skor itu diubah menjadi bobot dengan **softmax** (semua bobot positif dan jumlahnya 1), lalu informasi semua token yang dilihat dijumlahkan sesuai bobotnya.
+Di [Modul 2B](modul2b.md), kita mengganti tabel posisi lama dengan RoPE (val loss turun ke 2,9034) dan menunjukkan cara memperpanjang konteks dengan YaRN. Namun memperpanjang konteks memunculkan hambatan baru: biaya memori dan waktu attention tumbuh kuadratik terhadap panjang teks. Modul 3 memecahkan hambatan tersebut dengan mengukur langsung biaya attention dan menguji teknik yang dipakai LLM modern untuk mengatasinya.
+
+**Attention** adalah bagian model yang membuat setiap token bisa memakai informasi dari token-token sebelumnya. Untuk setiap pasangan token, attention menghitung satu angka **skor** relevansi, mengubah skor itu menjadi bobot positif berjumlah 1 lewat **softmax**, lalu menjumlahkan informasi token-token sebelumnya sesuai bobot tersebut.
 
 Biayanya ditentukan oleh jumlah pasangan token. Dengan T token ada T × T skor. Contoh untuk T = 2.048 token (Rumus):
 
@@ -8,9 +10,9 @@ Biayanya ditentukan oleh jumlah pasangan token. Dengan T token ada T × T skor. 
 - model lab punya 6 head (attention dijalankan 6 kali secara paralel, masing-masing dengan tabel sendiri), dan pengukuran di modul ini memakai batch berisi 8 chunk teks, jadi ada 8 × 6 = 48 tabel;
 - dalam format bf16 (2 byte per angka), totalnya 4.194.304 × 48 × 2 byte = 402.653.184 byte = 384 MB, untuk satu layer saja.
 
-Kalau context length (jumlah token yang diproses sekaligus) digandakan menjadi 4.096, tabel itu menjadi 4 kali lebih besar: 1.536 MB. Pertumbuhan yang sebanding dengan kuadrat T ini ditulis **O(T²)**. Di GPU laptop 6 GB, biaya ini cepat menjadi batas.
+Jika context length (jumlah token yang diproses sekaligus) digandakan menjadi 4.096, tabel itu menjadi 4 kali lebih besar: 1.536 MB. Pertumbuhan yang sebanding dengan kuadrat T ini ditulis **O(T²)**. Di GPU laptop 6 GB, biaya ini cepat menjadi batas.
 
-[Modul 2B](modul2b.md) membandingkan empat cara memberi informasi posisi dan memilih RoPE (val loss 2,9034). Modul 3 memakai model RoPE itu dan bertanya: seberapa mahal attention saat context length naik, dan teknik apa yang dipakai LLM modern untuk mengatasinya? Teknik-teknik itu terbagi dua jenis:
+Teknik optimasi attention yang diuji di Modul 3 terbagi menjadi dua kelompok:
 
 | Jenis | Pertanyaannya | Berpengaruh ke | Di modul ini |
 |---|---|---|---|

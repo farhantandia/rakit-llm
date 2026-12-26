@@ -1,8 +1,8 @@
 # Modul 2B · Positional encoding
 
-**Positional encoding** adalah cara apa pun untuk memberi tahu model urutan token. Informasi ini harus dimasukkan secara khusus, karena attention, bagian inti Transformer, menghitung relevansi antar token hanya dari isi vektornya. Perhitungan itu tidak melihat urutan. Ambil dua kalimat "anjing menggigit orang" dan "orang menggigit anjing". Keduanya berisi tiga token yang sama. Tanpa informasi posisi, attention memberi skor yang sama untuk pasangan "anjing" dan "menggigit" di kedua kalimat, dan model tidak bisa tahu siapa menggigit siapa.
+Di [Modul 2A](modul2a.md), kita merakit GPT mini 12,3 juta parameter dengan tabel posisi yang dipelajari (*learned*, seperti GPT-2) dan mencapai val loss 2,993. Namun tabel posisi tetap punya satu keterbatasan: model langsung gagal saat diberi teks yang lebih panjang dari panjang training-nya. Modul 2B memperbaiki keterbatasan tersebut dengan membandingkan tabel posisi lama melawan tiga metode modern (Sinusoidal, RoPE, dan ALiBi) pada arsitektur, data, dan konfigurasi training yang persis sama; yang berubah hanya `GPTConfig(pos=...)`.
 
-Di [Modul 2A](modul2a.md) kita membangun GPT mini 12,3 juta parameter dengan cara paling sederhana: tabel posisi yang dipelajari (learned), seperti GPT-2, dengan val loss 2,993. Modul ini membandingkan cara itu dengan tiga cara lain yang dipakai model bahasa modern. Model, data, dan setting training-nya sama persis; yang berubah hanya `GPTConfig(pos=...)`.
+**Positional encoding** adalah mekanisme untuk memberi tahu model urutan token. Informasi ini wajib ditambahkan karena attention menghitung relevansi antar token hanya dari isi vektornya, tanpa mengenal urutan. Ambil dua kalimat "anjing menggigit orang" dan "orang menggigit anjing". Keduanya berisi tiga token yang sama. Tanpa informasi posisi, attention memberi skor yang sama untuk pasangan "anjing" dan "menggigit" di kedua kalimat, sehingga model tidak tahu siapa menggigit siapa.
 
 | Metode | Di mana posisi masuk | Dipelajari saat training? | Dipakai di (Literatur) |
 |---|---|---|---|

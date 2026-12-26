@@ -1,6 +1,8 @@
 # Modul 0 · GPU dan alat ukur
 
-Setiap modul di lab ini membandingkan dua hal: dua tokenizer, dua cara memberi informasi posisi, dua jenis attention. Perbandingan seperti itu hanya berarti kalau cara mengukurnya benar dan sama untuk kedua pihak. Modul 0 menyiapkan alat ukurnya. Sebelum menyentuh model apa pun, kita harus bisa menjawab tiga pertanyaan dengan angka yang benar: berapa lama sebuah operasi berjalan di GPU (Graphics Processing Unit), berapa memori GPU yang dipakai operasi itu, dan apakah hasilnya sama kalau eksperimen diulang.
+**Posisi dalam jalur lab:** Modul 0 adalah titik awal seluruh praktikum Rakit LLM. Sebelum merakit tokenizer ([Modul 1](modul1.md)) atau melatih GPT mini ([Modul 2A](modul2a.md)), kita perlu memastikan alat ukur kecepatan, memori, dan reproduksibilitas GPU benar-benar akurat.
+
+Setiap modul di lab ini membandingkan dua metode secara adil: dua tokenizer, dua metode posisi, atau dua jenis attention. Perbandingan tersebut hanya bermakna jika cara mengukurnya tepat dan konsisten. Sebelum menyentuh model apa pun, kita harus mampu menjawab tiga pertanyaan dengan angka yang benar: berapa lama sebuah operasi berjalan di GPU (*Graphics Processing Unit*), berapa memori GPU yang dipakai, dan apakah hasilnya identik ketika eksperimen diulang.
 
 Contohnya, perkalian dua matriks 4.096 × 4.096 di GPU laptop kita terukur 0,785 ms kalau diukur dengan cara yang salah, dan 27,201 ms kalau diukur dengan benar (Terukur). Selisihnya sekitar 35 kali. Kalau angka yang salah dipakai, semua kesimpulan tentang speed di modul berikutnya ikut salah.
 

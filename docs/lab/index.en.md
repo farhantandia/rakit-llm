@@ -16,7 +16,7 @@ Each module answers one concrete question through a small experiment on one GPU.
 | [Module 4 · Normalization](modul4.md) | LayerNorm or RMSNorm, and where inside the transformer block should normalization sit? | published |
 | [Module 5 · Feed-forward network](modul5.md) | Do SwiGLU and Mixture of Experts beat a standard GELU MLP, and what do they cost? | published |
 | [Module 6 · Training recipe](modul6.md) | What does training cost, and how do precision, learning rate, schedule, and model size affect results? | published |
-| [Module 7 · Wrap-up](modul7.md) | When all findings are combined, how far does a modern recipe beat the GPT-2 recipe? | published |
+| [Module 7 · Wrap-up](modul7.md) | When all findings are combined, how far does a modern architecture and configuration beat the GPT-2 architecture? | published |
 | [Module 8 · Evaluating LLMs and agents](modul8.md) | How do you measure output quality, judge bias, mini-agent performance, and the Pareto frontier locally? | published |
 | [Module 9 · Diffusion LLMs](modul9.md) | How does a Masked Diffusion LM compare directly against an autoregressive (AR) Modern GPT on the same data and compute budget? | published |
 

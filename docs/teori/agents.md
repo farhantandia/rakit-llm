@@ -36,6 +36,8 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 
 ## 1. Dua batas LLM dan kenapa prompt raksasa tidak cukup
 
+Setelah model dilatih dan dijalankan cepat di server (lihat [Sistem](sistem.md)), Bagian 1 memetakan dua batas dasar yang tetap dimiliki setiap LLM polos.
+
 **Pengertian sederhana:** LLM polos ibarat ensiklopedia cetak yang berhenti dicetak pada satu tanggal dan tidak punya tangan. Ia tidak tahu kejadian terbaru atau dokumen privat, dan tidak bisa menjalankan perintah di luar menulis teks.
 
 LLM dasar punya dua batas bawaan (Literatur, CME295 Lecture 6):
@@ -52,6 +54,8 @@ Langkah demi langkah apa yang terjadi jika kita mencoba menempelkan seluruh arsi
 Karena itu, kita cukup memasukkan potongan dokumen yang benar-benar relevan (**RAG**), lalu memberi model akses ke fungsi yang bisa dijalankan (**tool calling**).
 
 ## 2. RAG dua tahap: saring cepat dulu, urutkan teliti belakangan
+
+Bagian 1 menunjukkan bahwa menempelkan semua dokumen ke prompt akan gagal karena batas konteks, *context rot*, dan biaya. Bagian 2 (RAG dua tahap) memecahkan masalah itu dengan menyaring potongan relevan saja.
 
 **Pengertian sederhana:** **RAG** (*Retrieval-Augmented Generation*) adalah cara memberi contekan yang tepat sebelum LLM menjawab. Sistem mencari beberapa potongan dokumen paling relevan terlebih dahulu, lalu menempelkannya ke prompt.
 
@@ -118,6 +122,8 @@ flowchart LR
 
 ## 3. Mengukur mutu pencarian (retrieval)
 
+Bagian 2 membangun alur pencarian dua tahap, tetapi bagaimana kita tahu apakah hasilnya membaik setelah mengganti model? Bagian 3 melanjutkan ke metrik untuk mengukur mutu urutan pencarian secara objektif.
+
 **Pengertian sederhana:** Metrik retrieval mengukur apakah mesin pencari berhasil menemukan potongan dokumen yang benar dan menaruhnya di urutan paling atas.
 
 Jangan memilih model embedding atau re-ranker berdasarkan perasaan. Siapkan dulu kumpulan pertanyaan nyata beserta daftar chunk yang benar. Langkah demi langkah cara membaca 4 metrik utama pada $K$ hasil teratas (Literatur, CME295 Lecture 6):
@@ -151,6 +157,8 @@ Lihat tabelnya: `Recall@5` dan `Precision@5` memberi skor persis sama untuk kedu
 <div class="viz" data-viz="rag-react"></div>
 
 ## 4. Tool calling, konflik tool, dan router
+
+Bagian 2 dan 3 menutup batas pertama LLM (pengetahuan usang) lewat dokumen. Bagian 4 memecahkan batas kedua (tidak bisa bertindak) dengan memberi model akses ke fungsi program lewat tool calling.
 
 **Pengertian sederhana:** **Tool calling** adalah cara memberi LLM akses ke fungsi program luar (seperti kalkulator, pencarian web, atau database) agar model bisa mengambil data terbaru dan melakukan aksi nyata.
 
@@ -188,6 +196,8 @@ Langkah demi langkah kerja router:
 
 ## 5. MCP dan prompt caching
 
+Bagian 4 menunjukkan cara kerja tool calling dan router, tetapi di sistem produksi muncul dua kendala baru: integrasi tool yang ditulis berulang dan biaya pengiriman definisi tool yang panjang. Bagian 5 (MCP dan prompt caching) memecahkan keduanya.
+
 **Pengertian sederhana:** Bagian ini membahas dua pondasi produksi untuk sistem tool: **MCP** agar integrasi tool tidak ditulis berulang-ulang, dan **prompt caching** agar pengiriman definisi tool yang panjang tidak memboroskan biaya.
 
 ### Model Context Protocol (MCP)
@@ -223,6 +233,8 @@ Contoh hitungan biaya untuk 1.000 request per hari. Tiap request berisi 3.000 to
 
 ## 6. Agent, harness, loop ReAct, compaction, dan memori
 
+Bagian 2 sampai 5 memberi model dokumen (RAG) dan alat (tool calling) untuk satu giliran. Bagian 6 melanjutkan ke tahap berikutnya: menggabungkan keduanya dalam putaran multi-langkah bernama agent.
+
 **Pengertian sederhana:** **Agent** adalah gabungan **Model + Harness** yang bisa memecah tugas menjadi beberapa langkah, memanggil tool berulang kali, dan memeriksa hasilnya sampai tuntas. Jika model adalah mesin mobil, *harness* adalah badan mobil di sekelilingnya: daftar tool, urutan kerja, cara meringkas konteks, memori, dan aturan izin.
 
 Jantung kerja agent adalah putaran **ReAct** (*Reason + Act*, Yao dkk. 2023). Langkah demi langkah contoh tugas *"Cek jadwal rapat besok lalu kirim ringkasannya"*:
@@ -245,6 +257,8 @@ Tiga strategi compaction yang sering digabung pada tugas panjang:
 Untuk **memori**, isi jendela konteks berperan sebagai memori jangka pendek. Memori jangka panjang lintas sesi dibangun dengan dua cara: menjalankan RAG atas riwayat percakapan lama, atau memberi model *tool memori* khusus untuk mencatat fakta penting agar bisa dimuat lagi di sesi berikutnya.
 
 ## 7. Coding agents, sub-agent, dan protokol A2A
+
+Bagian 6 membahas arsitektur umum sebuah agent (ReAct, compaction, dan memori). Bagian 7 melanjutkan ke penerapan yang paling matang di praktik saat ini, yaitu coding agent, serta standar komunikasi antar-agent.
 
 **Pengertian sederhana:** **Coding agent** adalah agent khusus pemrograman yang langsung membaca file, menjalankan perintah terminal, dan mengecek hasil tes secara mandiri.
 

@@ -1,8 +1,8 @@
 # Modul 8 · Evaluasi LLM dan agent
 
-Di [Modul 0](modul0.md) sampai [Modul 7](modul7.md), seluruh keputusan arsitektur dan training diukur memakai `val_loss` dan `bpb` (*bits per byte*) pada data validasi Wikipedia bahasa Indonesia (IDWiki). Pada Modul 7, resep modern (`ckpt/modul7_modern.pt`, 10.979.328 parameter) mencapai `val_loss` 2,8546 dan `bpb` 1,2423 (Terukur), lebih baik daripada resep GPT-2 (`ckpt/modul7_gpt2.pt`, 12.256.512 parameter) dengan `val_loss` 2,9932 dan `bpb` 1,3027 (Terukur).
+[Modul 7](modul7.md) menutup tahap perancangan arsitektur dengan membandingkan dua paket arsitektur model (*resep* GPT-2 dan *resep* modern, yaitu susunan 5 komponen posisi, normalisasi, FFN, attention, dan QK-norm) memakai `val_loss` dan `bpb` (*bits per byte*) pada data validasi Wikipedia bahasa Indonesia (IDWiki). Paket arsitektur modern (`ckpt/modul7_modern.pt`, 10.979.328 parameter) mencapai `val_loss` 2,8546 dan `bpb` 1,2423 (Terukur), lebih baik daripada paket arsitektur GPT-2 (`ckpt/modul7_gpt2.pt`, 12.256.512 parameter) dengan `val_loss` 2,9932 dan `bpb` 1,3027 (Terukur).
 
-Angka `val_loss` berguna saat pretraining, tetapi belum menjawab apakah jawaban model benar, konsisten, atau hemat biaya ketika dipakai di aplikasi nyata. Modul ini mempraktikkan lima lapis evaluasi modern secara langsung di GPU RTX 4050 Laptop 6 GB memakai checkpoint dan data lab yang sudah ada. Penjelasan teori lengkapnya, termasuk rumus penurunan dan animasi interaktif, ada di [Teori: Evaluasi LLM dan agent](../teori/evaluasi.md).
+Modul 8 memecahkan keterbatasan yang tersisa dari Modul 7: angka `val_loss` hanya mengukur efisiensi kompresi saat pretraining, tetapi belum menjawab apakah jawaban model benar, konsisten, atau hemat biaya saat dipakai nyata. Modul ini mempraktikkan lima lapis evaluasi modern secara langsung di GPU RTX 4050 Laptop 6 GB memakai checkpoint dan data lab yang sudah ada. Penjelasan teori lengkapnya, termasuk rumus penurunan dan animasi interaktif, ada di [Teori: Evaluasi LLM dan agent](../teori/evaluasi.md).
 
 ## Tujuan modul
 

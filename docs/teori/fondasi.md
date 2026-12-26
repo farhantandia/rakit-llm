@@ -30,7 +30,7 @@ Klik bagian di bawah untuk langsung menuju pembahasannya:
 | [2. Sebelum transformer](#2-sebelum-transformer-perjalanan-dari-kata-ke-vektor) | Mengapa metode lama seperti one-hot, word2vec, dan RNN memiliki keterbatasan? |
 | [3. Self-attention](#3-self-attention-dan-transformer-encoder-decoder) | Bagaimana transformer menghubungkan semua kata secara bersamaan? |
 | [4. Tiga keluarga model](#4-tiga-keluarga-model-encoder-decoder-encoder-only-decoder-only) | Apa perbedaan BERT dan GPT, dan mengapa arsitektur GPT yang mendominasi? |
-| [5. Scaling](#5-scaling-kapan-memperbesar-model-sepadan) | Kapan memperbesar model sepadan dengan biayanya? |
+| [5. Scaling](#5-scaling-mengatur-ukuran-model-dan-data-agar-efisien) | Bagaimana mengatur ukuran model dan jumlah data agar *compute budget* efisien? |
 | [6. Mixture of Experts](#6-mixture-of-experts-moe) | Bagaimana model memiliki parameter besar tanpa biaya hitung per token ikut membesar? |
 | [7. Komponen modern](#7-komponen-yang-diganti-di-llm-modern) | Bagian apa dari arsitektur Transformer (2017) yang telah diperbarui? |
 | [8. Decoding](#8-decoding-cara-model-memilih-kata-berikutnya) | Bagaimana model memilih satu kata berikutnya? |
@@ -93,6 +93,8 @@ Dengan peta alur ini, bagian 1 sampai 9 akan membahas setiap komponen secara ber
 
 ## 1. Mengenal NLP dan cara mengukurnya
 
+Bagian 0 memperkenalkan alur dasar LLM dari teks menjadi token dan vektor. Bagian 1 melanjutkan dengan pertanyaan berikutnya: tugas apa saja yang dikerjakan sistem bahasa, dan bagaimana kita mengukur kinerjanya?
+
 Layanan sehari-hari seperti Google Translate, pemeriksa ejaan di ponsel, filter spam email, dan asisten AI semuanya termasuk dalam bidang **NLP** (*Natural Language Processing*). Singkatnya, NLP adalah bidang yang melatih komputer untuk memahami dan menghasilkan bahasa manusia.
 
 Hampir semua tugas NLP dapat dikelompokkan menjadi tiga kategori menurut bentuk keluarannya:
@@ -118,6 +120,8 @@ Untuk tugas generasi teks seperti terjemahan, penilaian lebih menantang karena b
 Sebaliknya, **perplexity** tidak membutuhkan teks referensi. Metrik ini mengukur tingkat ketidakpastian model terhadap suatu teks berdasarkan probabilitas yang dihasilkannya sendiri. Semakin rendah nilainya, semakin baik. Di lab, kita menggunakan ukuran serupa, yaitu *loss* dan *bits-per-byte* ([Modul 2A](../lab/modul2a.md)).
 
 ## 2. Sebelum transformer: perjalanan dari kata ke vektor
+
+Bagian 1 memetakan jenis tugas NLP dan cara mengukurnya. Bagian 2 melanjutkan ke tantangan intinya: bagaimana mengubah kata menjadi angka agar makna dan urutannya ikut tertangkap?
 
 ```mermaid
 flowchart TB
@@ -155,7 +159,7 @@ Pada 2013, Word2vec mengatasi masalah tersebut dengan melatih jaringan saraf sed
 
 Setelah latihan selesai, yang kita simpan bukanlah hasil tebakannya, melainkan bobot lapisan tersembunyi jaringan tersebut. Karena kata seperti `"kucing"` dan `"anjing"` sering muncul di lingkungan kalimat yang serupa (misalnya `"___ tidur di kasur"`), jaringan secara otomatis membentuk vektor bobot yang berdekatan untuk keduanya. Bobot inilah yang menjadi vektor *embedding* dengan dimensi d yang jauh lebih ringkas daripada ukuran kamus V.
 
-Hasilnya memperlihatkan bahwa hubungan makna ikut tertangkap: vektor `"king" − "man" + "woman"` mendarat paling dekat ke `"queen"` (Literatur, Mikolov dkk. 2013). Namun, Word2vec masih memiliki dua keterbatasan. Urutan kata tidak diperhitungkan, dan setiap kata hanya boleh memiliki satu vektor tetap. Kata `"bank"` pada *"tepi bank sungai"* dan *"menabung di bank"* terpaksa memakai vektor yang sama persis.
+Hasilnya memperlihatkan bahwa hubungan makna ikut tertangkap: vektor `"king" − "man" + "woman"` mendarat paling dekat ke `"queen"` (Literatur, Mikolov dkk. 2013). Namun, Word2vec masih memiliki dua keterbatasan. Urutan kata tidak diperhitungkan, dan setiap kata hanya boleh memiliki satu vektor tetap. Kata `"bisa"` pada *"ular itu memiliki **bisa** beracun"* dan *"model ini **bisa** menulis kode"* terpaksa memakai vektor yang sama persis, padahal maknanya jauh berbeda.
 
 ### RNN dan LSTM: urutan terbaca, tetapi memori cepat melemah
 
@@ -171,7 +175,9 @@ Selain itu, RNN berjalan lambat karena prosesnya sekuensial. Setiap langkah haru
 
 ## 3. Self-attention dan transformer encoder-decoder
 
-Ingat keterbatasan Word2vec tadi: vektor kata `"bank"` selalu tetap, tidak peduli kalimatnya membahas sungai atau keuangan. Untuk membedakan maknanya, kata `"bank"` harus melihat kata-kata lain di dalam kalimat yang sama, lalu memperbarui vektornya sesuai konteks. Mekanisme saling melihat antar kata dalam satu kalimat inilah yang disebut **self-attention**.
+Bagian 2 berakhir pada dua masalah besar: vektor Word2vec selalu tetap tanpa melihat konteks kalimat (kata `"bisa"` pada racun ular dan kemampuan selalu sama), sedangkan RNN berjalan lambat dan melupakan konteks jauh. Bagian 3 membahas **self-attention**, mekanisme yang memecahkan kedua masalah tersebut sekaligus.
+
+Agar maknanya jelas, kata `"bisa"` harus memeriksa kata-kata lain di dalam kalimat yang sama, lalu memperbarui vektornya sesuai konteks. Mekanisme saling memeriksa antar kata dalam satu kalimat inilah yang disebut **self-attention**.
 
 Pada 2017, paper *Attention Is All You Need* (Vaswani dkk. 2017) membuang RNN sepenuhnya dan membangun arsitektur **Transformer** hanya dari mekanisme attention ini. Agar setiap kata dapat bertukar informasi dengan tepat, vektor embedding X diubah menjadi tiga peran melalui perkalian matriks bobot (\(Q = XW_q\), \(K = XW_k\), dan \(V = XW_v\)):
 
@@ -183,9 +189,9 @@ Pada 2017, paper *Attention Is All You Need* (Vaswani dkk. 2017) membuang RNN se
 
 Proses self-attention berjalan dalam tiga langkah sederhana:
 
-1. **Hitung kecocokan (\(QK^\top\)):** bandingkan *Query* kata yang sedang diproses dengan *Key* seluruh kata di kalimat, menghasilkan tabel skor berukuran n × n. Pada kalimat *"pergi ke bank sungai"*, *Query* kata `"bank"` cocok kuat dengan *Key* kata `"sungai"`.
+1. **Hitung kecocokan (\(QK^\top\)):** bandingkan *Query* kata yang sedang diproses dengan *Key* seluruh kata di kalimat, menghasilkan tabel skor berukuran n × n. Pada kalimat *"ular itu memiliki bisa beracun"*, *Query* kata `"bisa"` cocok kuat dengan *Key* kata `"beracun"` dan `"ular"`.
 2. **Ubah skor menjadi bobot persentase (softmax):** bagi skor dengan \(\sqrt{d_k}\) (dengan \(d_k\) adalah panjang vektor *Query* dan *Key* pada tiap *head*) agar nilainya tidak membesar saat dimensi vektor besar (yang membuat gradien mengecil), lalu ubah menjadi bobot peluang yang berjumlah 1.
-3. **Gabungkan informasinya (\(\times V\)):** vektor baru kata `"bank"` adalah gabungan berbobot dari *Value* semua kata lain, sehingga maknanya kini bergeser menjadi *"tepi sungai"*.
+3. **Gabungkan informasinya (\(\times V\)):** vektor baru kata `"bisa"` adalah gabungan berbobot dari *Value* semua kata lain, sehingga maknanya kini bergeser menjadi *"racun ular"*, bukan *"mampu"*.
 
 Ketiga langkah tersebut diringkas dalam satu persamaan:
 
@@ -248,7 +254,7 @@ Dengan target yang lebih lunak ini, model tidak memusatkan seluruh probabilitas 
 
 ## 4. Tiga keluarga model: encoder-decoder, encoder-only, decoder-only
 
-Setelah arsitektur Transformer (2017) diperkenalkan, peneliti memecahnya menjadi tiga keluarga model sesuai kebutuhan tugasnya: ada yang fokus membaca teks secara utuh, ada yang fokus menulis teks, dan ada yang memakai keduanya.
+Bagian 3 membangun arsitektur lengkap Encoder-Decoder (Transformer 2017). Bagian 4 melanjutkan ke perkembangannya: mengapa peneliti memecah arsitektur tersebut menjadi tiga keluarga model sesuai kebutuhan tugasnya, dan mengapa keluarga GPT yang mendominasi LLM modern?
 
 | Keluarga | Bagian yang dipakai | Cara kerja | Contoh |
 |---|---|---|---|
@@ -300,16 +306,18 @@ Ambil contoh tugas klasifikasi sentimen dengan GPT:
 
 Decoder-only mendominasi LLM modern karena strukturnya paling sederhana. Cukup satu urutan teks, satu fungsi loss, dan mudah diskalakan. Seluruh praktikum di panduan ini menggunakan arsitektur decoder-only sejak [Modul 2A](../lab/modul2a.md).
 
-## 5. Scaling: kapan memperbesar model sepadan?
+## 5. Scaling: mengatur ukuran model dan data agar efisien
 
-**Scaling law** adalah aturan empiris yang menjelaskan hubungan antara ukuran model (jumlah parameter), jumlah data latih (token), dan anggaran komputasi terhadap tingkat kesalahan model (*loss*). Aturan ini membantu tim merencanakan ukuran model yang tepat sebelum menghabiskan biaya GPU yang besar.
+Setelah memilih arsitektur decoder-only di Bagian 4, Bagian 5 melanjutkan ke pertanyaan berikutnya: seberapa besar model dan jumlah data yang harus disiapkan agar *compute budget* (total daya hitung GPU yang tersedia) digunakan seefisien mungkin?
 
-Pada 2020, Kaplan dkk. menemukan bahwa loss menurun secara teratur saat parameter, data, dan komputasi dinaikkan, dan model lebih besar lebih hemat data untuk mencapai loss yang sama. Dua tahun kemudian, Hoffmann dkk. (2022) menemukan bahwa pada anggaran komputasi tetap, ukuran model dan jumlah data harus naik seimbang di sekitar **20 token training per parameter** (rasio optimal Chinchilla).
+**Scaling law** adalah aturan empiris yang menjelaskan hubungan antara ukuran model (jumlah parameter), jumlah data latih (token), dan *compute budget* terhadap tingkat kesalahan model (*loss*). Aturan ini membantu tim merencanakan ukuran model yang tepat sebelum menghabiskan biaya GPU yang besar.
+
+Pada 2020, Kaplan dkk. menemukan bahwa nilai kesalahannya (*loss*) turun secara konsisten dan dapat diprediksi setiap kali ukuran model, jumlah data, atau compute dinaikkan, dan model lebih besar lebih hemat data untuk mencapai loss yang sama. Dua tahun kemudian, Hoffmann dkk. (2022) menemukan bahwa pada *compute budget* tetap, ukuran model dan jumlah data harus naik seimbang di sekitar **20 token training per parameter** (rasio optimal Chinchilla).
 
 Cara menggunakan aturan Chinchilla dalam merencanakan training berjalan dalam tiga langkah:
 
-1. **Tentukan anggaran komputasi:** estimasikan total operasi hitung yang tersedia memakai rumus \(C \approx 6 \times N \times D\) FLOPs, dengan N jumlah parameter dan D jumlah token.
-2. **Seimbangkan ukuran model dan data:** alih-alih membuat model raksasa dengan data sedikit (*undertrained*), bagi anggaran agar rasio D mendekati 20 kali N. Sebagai bukti, model Chinchilla (70B parameter, 1,4 triliun token) mengungguli Gopher (280B parameter) pada anggaran komputasi yang sama (Literatur, paper Chinchilla).
+1. **Tentukan *compute budget*:** estimasikan total operasi hitung yang tersedia memakai rumus \(C \approx 6 \times N \times D\) FLOPs, dengan N jumlah parameter dan D jumlah token.
+2. **Seimbangkan ukuran model dan data:** alih-alih membuat model raksasa dengan data sedikit (*undertrained*), bagi *compute budget* agar rasio D mendekati 20 kali N. Sebagai bukti, model Chinchilla (70B parameter, 1,4 triliun token) mengungguli Gopher (280B parameter) pada *compute budget* yang sama (Literatur, paper Chinchilla).
 3. **Hitung contoh konkret:** model 1 miliar parameter pada rasio optimal Chinchilla memerlukan ±20 miliar token, dengan biaya \(C \approx 6 \times 10^9 \times 2 \times 10^{10} = 1{,}2 \times 10^{20}\) FLOPs (Rumus).
 
 $$C \approx 6 \times N \times D \text{ FLOPs}$$
@@ -321,7 +329,7 @@ Catatan penting: rasio optimal Chinchilla hanya meminimalkan biaya **training**.
 
 ## 6. Mixture of Experts (MoE)
 
-**Mixture of Experts (MoE)** adalah teknik memecah lapisan FFN yang besar menjadi beberapa jaringan kecil spesialis (*expert*), lalu hanya mengaktifkan sebagian kecilnya untuk setiap token. Prinsipnya mirip bertanya soal matematika kepada guru matematika saja, bukan seluruh guru di sekolah, sehingga total parameter bisa besar sementara biaya hitung per token tetap rendah.
+Bagian 5 menunjukkan bahwa memperbesar model dense selalu menaikkan biaya hitung setiap kali memproses satu token. Bagian 6 membahas **Mixture of Experts (MoE)** yang memecahkan masalah tersebut dengan memecah lapisan FFN besar menjadi beberapa jaringan kecil spesialis (*expert*), lalu hanya mengaktifkan sebagian kecilnya untuk setiap token. Prinsipnya mirip bertanya soal matematika kepada guru matematika saja, bukan seluruh guru di sekolah, sehingga total parameter bisa besar sementara biaya hitung per token tetap rendah.
 
 Cara kerja *sparse MoE* yang dipakai LLM modern berjalan dalam tiga langkah untuk setiap token:
 
@@ -379,7 +387,7 @@ Karena hukum Chinchilla diturunkan dari model dense, tim yang merancang MoE bias
 
 ## 7. Komponen yang diganti di LLM modern
 
-LLM modern masih mempertahankan kerangka dasar Transformer (2017), tetapi mengganti empat komponen internal agar training lebih stabil, konteks lebih panjang, dan memori lebih hemat:
+Bagian 3 hingga 6 memperkenalkan kerangka besar Transformer dan cara mengatur skalanya. Bagian 7 melanjutkan ke detail internalnya: empat komponen inti dari Transformer (2017) yang diganti pada LLM modern untuk mengatasi masalah stabilitas training, panjang konteks, dan pemakaian memori:
 
 | Komponen | Transformer 2017 | LLM sekarang | Dibahas di |
 |---|---|---|---|
@@ -387,6 +395,8 @@ LLM modern masih mempertahankan kerangka dasar Transformer (2017), tetapi mengga
 | Attention | full multi-head attention | GQA + sliding window | [Modul 3](../lab/modul3.md) |
 | Normalisasi | post-norm + LayerNorm | pre-norm + RMSNorm | [Modul 4](../lab/modul4.md) |
 | FFN | dense | dense atau MoE | [Modul 5](../lab/modul5.md) |
+
+<div class="viz" data-viz="modern-block"></div>
 
 **Posisi (RoPE).** Self-attention tidak mengenal urutan kata, sehingga informasi posisi harus ditambahkan. Metode lama menempelkannya di lapisan awal, sehingga terbawa ke FFN yang tidak membutuhkannya. **RoPE** menyuntikkan posisi langsung di dalam attention dengan memutar vektor Q dan K sesuai indeks kata, sehingga skor kecocokan otomatis bergantung pada jarak antar kata. Empat metode posisi dan ekstensi konteks YaRN diuji di [Modul 2B](../lab/modul2b.md).
 
@@ -409,7 +419,7 @@ Pengujian lengkap pre-norm, post-norm, dan RMSNorm tersedia di [Modul 4](../lab/
 
 ## 8. Decoding: cara model memilih kata berikutnya
 
-**Decoding** adalah aturan memilih 1 kata berikutnya dari daftar probabilitas seluruh kamus yang dihasilkan di ujung decoder. Tanpa aturan ini, model hanya memiliki skor mentah (*logit*) untuk ribuan kata, bukan satu kata terpilih.
+Setelah seluruh blok transformer pada Bagian 7 selesai menghitung peluang setiap kata di kamus, Bagian 8 melanjutkan ke tahap akhir saat inference: bagaimana model memilih satu kata berikutnya? **Decoding** adalah aturan memilih 1 kata berikutnya dari daftar probabilitas seluruh kamus yang dihasilkan di ujung decoder. Tanpa aturan ini, model hanya memiliki skor mentah (*logit*) untuk ribuan kata, bukan satu kata terpilih.
 
 Misalkan setelah softmax, 5 kata teratas memiliki peluang `[0,5; 0,2; 0,15; 0,1; 0,05]` (Rumus). Begini langkah pemilihan pada tiap strategi:
 
@@ -468,7 +478,7 @@ Langkah kerjanya sederhana:
 
 ## 9. Prompting dan jendela konteks
 
-**Prompting** adalah cara menyusun instruksi, contoh, dan dokumen pendukung di dalam **jendela konteks (*context window*)**, yaitu batas total token yang dapat dibaca model sekaligus (mencakup prompt sekaligus jawaban yang telah ditulis). Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, CME295 Lecture 2).
+Bagian 8 mengatur cara model memilih kata keluaran. Bagian 9 menutup fondasi ini dari sisi masukan: bagaimana menyusun instruksi dan konteks di dalam jendela konteks agar jawaban model tetap akurat? **Prompting** adalah cara menyusun instruksi, contoh, dan dokumen pendukung di dalam **jendela konteks (*context window*)**, yaitu batas total token yang dapat dibaca model sekaligus (mencakup prompt sekaligus jawaban yang telah ditulis). Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, CME295 Lecture 2).
 
 Patokan cepat untuk teks bahasa Inggris (Perkiraan, CME295 Lecture 2):
 
@@ -495,7 +505,9 @@ Secara praktis, pemilihan pola prompting dimulai dari yang paling sederhana lalu
 | Chain of thought | meminta model menuliskan langkah penalaran terlebih dahulu | meningkatkan akurasi; berkembang ke [model reasoning](rl.md) |
 | Self-consistency | menghasilkan beberapa jalur penalaran lalu memilih suara terbanyak | lebih stabil, biaya token berlipat |
 
-## Ringkasan: resep LLM modern
+## Ringkasan: arsitektur dan konfigurasi LLM modern
+
+Tabel berikut memisahkan dua hal yang sering disamakan: **arsitektur** (susunan komponen di dalam model: posisi, attention, normalisasi, FFN) dan **konfigurasi** (cara model dilatih dan memilih kata saat decoding):
 
 | Lapisan | Pilihan umum | Alasan |
 |---|---|---|
@@ -505,10 +517,10 @@ Secara praktis, pemilihan pola prompting dimulai dari yang paling sederhana lalu
 | Attention | GQA + campuran sliding window dan global | KV cache hemat, biaya lebih rendah |
 | Normalisasi | pre-norm + RMSNorm | gradien stabil dan hitungan ringan |
 | FFN | dense atau MoE | MoE memberi parameter besar dengan hitungan per token tetap kecil |
-| Training | ±20 token per parameter, atau lebih jika inference harus hemat | optimal untuk anggaran compute |
+| Training | ±20 token per parameter, atau lebih jika inference harus hemat | optimal untuk *compute budget* |
 | Decoding | sampling (temperature, top-p), guided decoding untuk format ketat | fleksibel namun terkendali |
 
-Seluruh resep modern ini dirakit dan dibandingkan dengan resep GPT-2 di [Modul 7 · Penutup](../lab/modul7.md). Untuk mempelajari tahap lanjutan seperti mid-training, SFT, LoRA, dan alignment, lanjutkan ke [Training bertahap](training.md).
+Seluruh arsitektur dan konfigurasi modern ini dirakit dan dibandingkan langsung dengan arsitektur GPT-2 di [Modul 7 · Penutup](../lab/modul7.md). Untuk mempelajari tahap lanjutan seperti mid-training, SFT, LoRA, dan alignment, lanjutkan ke [Training bertahap](training.md).
 
 ## Soal latihan
 

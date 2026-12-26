@@ -1,6 +1,8 @@
 # Module 1 · Tokenizer
 
-A language model such as GPT cannot read letters. Inside it there are only matrix multiplications, so all a model can take in is numbers. Before text enters the model, it has to be turned into a sequence of numbers, and when the model produces an answer, that sequence has to be turned back into text. The part that does both directions is called the **tokenizer**. A tokenizer cuts text into small pieces called **tokens**, then gives each token a number, the **token id**. The list of every token the tokenizer knows, with its number, is called the **vocabulary**.
+**Position in the lab track:** [Module 0](modul0.md) set up our timing, seed, and CSV logging tools. Module 1 continues to the first stage of language processing: turning raw text into integer sequences (tokens) ready for the mini GPT built in [Module 2A](modul2a.md).
+
+A language model such as GPT cannot read letters directly. Inside it only matrix multiplications run, so the model accepts numbers only. Before text enters the model, it is converted into integers, and when the model generates an answer, those integers are converted back to text. The component handling both directions is the **tokenizer**. It splits text into small units called **tokens**, then assigns each token an integer **token id** from a list called the **vocabulary**.
 
 ```mermaid
 flowchart LR

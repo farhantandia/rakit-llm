@@ -36,6 +36,8 @@ Click any section below to jump straight to it:
 
 ## 1. Two LLM limits and why giant prompts fall short
 
+Once a model is trained and served quickly (see [Systems](sistem.md)), Section 1 maps out the two basic limits every standalone LLM still faces.
+
 **Plain definition:** A standalone LLM is like a printed encyclopedia that stopped printing on one date and has no hands. It does not know recent events or private files, and it cannot take actions beyond writing text.
 
 A base LLM has two built-in limits (Literature, CME295 Lecture 6):
@@ -52,6 +54,8 @@ Step by step, here is what happens if we try pasting a full 10,000-page archive 
 Instead, we pull in only the passages that matter (**RAG**), and give the model access to runnable functions (**tool calling**).
 
 ## 2. Two-stage RAG: filter fast first, rank carefully second
+
+Section 1 showed that pasting every document into the prompt fails due to context limits, *context rot*, and cost. Section 2 (two-stage RAG) solves that problem by pulling in only the relevant passages.
 
 **Plain definition:** **RAG** (*Retrieval-Augmented Generation*) gives an LLM the right reference notes before it answers. The system searches for the most relevant document snippets first, then attaches them to the prompt.
 
@@ -118,6 +122,8 @@ flowchart LR
 
 ## 3. Measuring retrieval quality
 
+Section 2 built a two-stage search pipeline, yet how do we know whether results improved after swapping a model? Section 3 moves on to metrics that measure search ranking quality objectively.
+
 **Plain definition:** Retrieval metrics measure whether a search engine finds the right document chunks and places them at the very top of the list.
 
 Do not pick an embedding model or re-ranker by guesswork. Build a test set of real questions paired with their ground-truth chunks first. Step by step, here is how to read the 4 main metrics over the top $K$ results (Literature, CME295 Lecture 6):
@@ -151,6 +157,8 @@ Look at the table: `Recall@5` and `Precision@5` give both rankings the exact sam
 <div class="viz" data-viz="rag-react"></div>
 
 ## 4. Tool calling, tool conflicts, and routers
+
+Sections 2 and 3 closed the first LLM limit (stale knowledge) using documents. Section 4 solves the second limit (inability to act) by giving the model access to program functions through tool calling.
 
 **Plain definition:** **Tool calling** gives an LLM access to external program functions (such as a calculator, web search, or database) so it can fetch live data and take real actions.
 
@@ -188,6 +196,8 @@ Step by step, here is how a router works:
 
 ## 5. MCP and prompt caching
 
+Section 4 showed how tool calling and routers work, yet production systems hit two new hurdles: repeatedly rewriting tool connectors and paying repeatedly for long tool definitions. Section 5 (MCP and prompt caching) solves both.
+
 **Plain definition:** This section covers two production foundations for tool systems: **MCP** so tool integrations are not rewritten repeatedly, and **prompt caching** so long tool definitions do not inflate API bills.
 
 ### Model Context Protocol (MCP)
@@ -223,6 +233,8 @@ Here is a worked cost example for 1,000 requests per day. Each request has 3,000
 
 ## 6. Agents, harness, ReAct loop, compaction, and memory
 
+Sections 2 through 5 gave the model documents (RAG) and tools (tool calling) for a single turn. Section 6 moves to the next stage: combining both inside a multi-step loop called an agent.
+
 **Plain definition:** An **agent** combines a **Model + Harness** to break a task into multiple steps, call tools repeatedly, and check results until the job is done. If the model is a car engine, the *harness* is the rest of the car around it: tools, execution order, context trimming, memory, and permission rules.
 
 At the heart of an agent sits the **ReAct** loop (*Reason + Act*, Yao et al. 2023). Step by step, here is how it handles *"Check tomorrow's meetings and send a summary"*:
@@ -245,6 +257,8 @@ Three compaction methods are often combined on long tasks:
 For **memory**, the context window serves as short-term memory. Long-term memory across sessions is usually built in two ways: running RAG over past conversations, or giving the model a dedicated *memory tool* to save key facts for future sessions.
 
 ## 7. Coding agents, sub-agents, and the A2A protocol
+
+Section 6 covered the general architecture of an agent (ReAct, compaction, and memory). Section 7 moves on to the most mature real-world application today, coding agents, plus standards for agents to communicate with each other.
 
 **Plain definition:** A **coding agent** is a programming agent that reads files, runs terminal commands, and checks unit tests directly to solve software tasks.
 
