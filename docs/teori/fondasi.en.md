@@ -93,9 +93,7 @@ With this end-to-end map established, parts 1 through 9 examine each component i
 
 ## 1. What is NLP and how do we measure it?
 
-Part 0 introduced the basic LLM flow from text to tokens and vectors. Part 1 continues with the next question: what tasks do language systems solve, and how do we measure their performance?
-
-Everyday tools such as Google Translate, mobile spell-check, email spam filters, and AI assistants all belong to **NLP** (*Natural Language Processing*). In short, NLP is the field of training computers to understand and generate human language.
+With the token and vector flow from Part 0 in place, the next question is what kinds of language tasks these systems solve and how we measure their performance. Everyday tools such as Google Translate, mobile spell-check, email spam filters, and AI assistants all belong to **NLP** (*Natural Language Processing*), the field of training computers to understand and generate human language.
 
 Most NLP tasks fall into three categories based on their output format:
 
@@ -121,7 +119,7 @@ For text generation tasks such as translation, grading is harder because multipl
 
 ## 2. Before the transformer: the journey from words to vectors
 
-Part 1 mapped out NLP tasks and evaluation metrics. Part 2 continues to the core representation challenge: how do we turn words into numbers while preserving meaning and word order?
+Evaluating language systems (Part 1) only makes sense once we see how text is represented inside a model. Before the transformer arrived in 2017, three generations of word representations came first, and each one's limits explain why the transformer was built.
 
 ```mermaid
 flowchart TB
@@ -135,8 +133,6 @@ flowchart TB
   end
   C --> D
 ```
-
-Before the transformer appeared in 2017, researchers developed several generations of word representations. Understanding their limitations clarifies why the transformer was introduced.
 
 ### One-hot: every word sits at equal distance
 
@@ -175,9 +171,7 @@ RNNs are also slow because execution is sequential. Each step waits for the prio
 
 ## 3. Self-attention and the encoder-decoder transformer
 
-Part 2 ended with two major problems: Word2vec vectors stay fixed regardless of sentence context (`"bank"` in a river vs finance is identical), while RNNs run slowly and forget distant context. Part 3 introduces **self-attention**, the mechanism that solves both problems at once.
-
-To disambiguate its meaning, `"bank"` must inspect the other words in the same sentence and update its vector from context. This mechanism of words exchanging context within one sentence is **self-attention**.
+Part 2 left two bottlenecks: Word2vec vectors stay fixed regardless of sentence context (`"bank"` by a river vs finance is identical), while RNNs run sequentially and lose distant context. **Self-attention** addresses both at once by letting every word inspect other words in the same sentence and update its vector accordingly.
 
 In 2017, *Attention Is All You Need* (Vaswani et al. 2017) removed recurrence entirely and built the **Transformer** purely from attention. To let each word exchange the right information, input embeddings X are projected into three roles via learned weight matrices (\(Q = XW_q\), \(K = XW_k\), and \(V = XW_v\)):
 
@@ -203,7 +197,7 @@ In practice, the Transformer runs this in parallel across h viewpoints (*multi-h
 
 ### The encoder-decoder architecture
 
-The Transformer (2017) was originally designed to translate a sentence from one language to another. Like a human translator, it splits the job into two main parts:
+To translate a sentence from one language to another, the Transformer (2017) splits the job into two main parts:
 
 - **Encoder (the reader):** reads the entire source sentence at once, left and right, to build a full contextual representation.
 - **Decoder (the writer):** generates the translation one word at a time. It uses *masked self-attention* (attending only to already-written words on the left) and *cross-attention* (consulting the Encoder's output to focus on the most relevant source words).
@@ -254,7 +248,7 @@ With this softer target, the model avoids concentrating all probability mass on 
 
 ## 4. Three model families: encoder-decoder, encoder-only, decoder-only
 
-Part 3 built the complete Encoder-Decoder architecture (Transformer 2017). Part 4 continues to how it evolved: why researchers split it into three model families depending on task needs, and why the GPT family came to dominate modern LLMs.
+Not every language task needs both a reader and a writer like the Encoder-Decoder in Part 3. Subsequent research therefore split the Transformer (2017) into three model families based on task structure.
 
 | Family | Parts used | How it works | Examples |
 |---|---|---|---|
@@ -308,7 +302,7 @@ Decoder-only prevailed because of its simplicity. One sequence, one loss functio
 
 ## 5. Scaling: balancing model size and data efficiently
 
-Having chosen a decoder-only architecture in Part 4, Part 5 continues to the next question: how large should the model and dataset be to use a *compute budget* (total available GPU compute) as efficiently as possible?
+Choosing a decoder-only architecture (Part 4) settles the model's shape, not its size. Before spending a *compute budget* (total available GPU compute), we need to know how to size the model and dataset efficiently.
 
 A **scaling law** is an empirical rule linking model size (parameters), training data size (tokens), and *compute budget* to final prediction error (*loss*). It lets teams plan the right model size before committing large GPU budgets.
 
@@ -329,7 +323,7 @@ One key caveat: the Chinchilla optimal ratio minimizes **training** cost only. S
 
 ## 6. Mixture of Experts (MoE)
 
-Part 5 showed that scaling up a dense model always increases compute per token. Part 6 introduces **Mixture of Experts (MoE)**, which solves that trade-off by splitting a large FFN layer into several smaller specialist sub-networks (*experts*) and activating only a few per token. Just as consulting a math teacher for a math question is more efficient than calling the whole faculty, total parameters can scale large while compute per token stays low.
+In a dense model (Part 5), adding parameters always increases compute on every token. **Mixture of Experts (MoE)** breaks that link by splitting a large FFN layer into several smaller specialist sub-networks (*experts*) and activating only a few per token, letting total capacity grow without scaling per-token compute proportionally.
 
 *Sparse MoE* in modern LLMs operates in three steps per token:
 
@@ -387,7 +381,7 @@ Because Chinchilla laws were derived for dense models, teams designing MoE archi
 
 ## 7. Components replaced in modern LLMs
 
-Parts 3 through 6 introduced the core Transformer blueprint and how it scales. Part 7 continues inside the block: four core components from Transformer (2017) that modern LLMs replace to fix training stability, context length, and memory overhead:
+The high-level Transformer blueprint and scaling rules (Parts 3 through 6) still anchor modern LLMs, yet four internal components from the Transformer (2017) are almost always replaced to improve training stability, context length, and memory efficiency:
 
 | Component | Transformer 2017 | LLMs today | Covered in |
 |---|---|---|---|
@@ -419,7 +413,7 @@ Full tests of pre-norm, post-norm, and RMSNorm are in [Module 4](../lab/modul4.m
 
 ## 8. Decoding: how the model selects the next word
 
-Once the transformer blocks in Part 7 finish computing probabilities over the vocabulary, Part 8 continues to the final step at inference time: how does the model pick one next word? **Decoding** is the rule for picking 1 next word from the vocabulary probability list produced at the top of the decoder. Without it, the model only outputs raw scores (*logits*) for thousands of words rather than a single chosen word.
+Once the transformer blocks (Part 7) finish processing the input, their output is only a list of raw scores (*logits*) across thousands of vocabulary words, not a single chosen word. **Decoding** is the rule for picking 1 next word from that probability distribution.
 
 Suppose after softmax, the top 5 words have probabilities `[0.5, 0.2, 0.15, 0.1, 0.05]` (Formula). Each strategy selects a word in three steps:
 
@@ -478,7 +472,7 @@ It operates in three steps:
 
 ## 9. Prompting and the context window
 
-Part 8 governs how the model selects output words. Part 9 completes these foundations from the input side: how should instructions and context be structured inside the context window so answers stay accurate? **Prompting** is how instructions, examples, and supporting text are structured inside the **context window**, the model's total token limit covering both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
+While Part 8 governs how outputs are selected, the input side matters just as much: answer quality depends heavily on how instructions, examples, and supporting text are structured inside the **context window**, the model's total token limit covering both the prompt and the output generated so far. Large models today accept roughly 1 million input tokens and generate around 100 thousand output tokens (Literature, CME295 Lecture 2).
 
 Quick rules of thumb for English text (Estimate, CME295 Lecture 2):
 

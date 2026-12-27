@@ -5,7 +5,7 @@
 
 Across [Module 0](../lab/modul0.md) through [Module 7](../lab/modul7.md), we build **autoregressive (AR)** language models from scratch. The final Module 7 model has 10.98 million parameters (`ckpt/modul7_modern.pt`) with a 4,000-token vocabulary. Every one of those models works 1 way: writing text 1 token at a time from left to right.
 
-This page introduces a different approach from Stanford CME295 Lecture 8: **Diffusion LLMs**. Instead of typing word by word like a typewriter, a diffusion model works like filling in a crossword puzzle. It starts from a row of `[MASK]` blanks, then guesses and fills in many words at once over several rounds.
+This page introduces a different approach from Stanford CME295 Lecture 8: **Diffusion LLMs**. Instead of emitting text one token at a time from left to right, a diffusion model starts from a sequence of `[MASK]` blanks and fills in many positions in parallel over several refinement rounds.
 
 !!! note "Companion Mini-Lab"
     This page focuses on the ideas and worked calculations. To run the hands-on lab on your own machine (training a Masked Diffusion LM on the same dataset as Module 7, comparing speed, and testing middle-of-sentence infilling), open [Module 9 · Diffusion LLMs](../lab/modul9.md).
@@ -75,9 +75,7 @@ With $S = 32$ steps, forward passes drop 8× compared to AR. Keep in mind that e
 
 ## 2. Image diffusion (continuous) vs text diffusion (discrete)
 
-Section 1 showed why writing 1 token per step hits speed and direction limits. Section 2 introduces the alternative, **diffusion**, and explains why image diffusion must be adapted to work on text.
-
-**Diffusion** is a method where an AI learns to reverse data corruption, turning fully corrupted data back into clean output. Image models use smooth noise (continuous), while text models use blank `[MASK]` slots (discrete).
+Because writing 1 token per step runs into speed and direction limits, we need a generation mechanism that can fill multiple positions at once. **Diffusion** offers that alternative by training a model to reverse data corruption, turning fully corrupted data back into clean output. Image models use smooth noise (continuous), while text models use blank `[MASK]` slots (discrete).
 
 In image AI (like Stable Diffusion), pixel colors are decimal numbers that can shift slightly up or down. Adding random noise (*Gaussian noise*) makes a photo blurry, then turns it into pure random noise. The AI then learns to remove the noise.
 
@@ -101,7 +99,7 @@ The fix is **Discrete Diffusion**, especially **Masked Diffusion**. Here, adding
 
 ## 3. Masked Diffusion Language Models
 
-Section 2 established that text diffusion works by replacing tokens with `[MASK]`. Section 3 moves on to the full **Masked Diffusion** mechanism, a language model that generates text by filling in many `[MASK]` blanks in parallel over several rounds. It uses 2 opposite processes controlled by a time value $t \in [0, 1]$ representing the corruption level.
+Using `[MASK]` as the corruption mechanism for text leads directly to **Masked Diffusion**, a language model that generates text by filling in many `[MASK]` blanks in parallel over several rounds. It uses 2 opposite processes controlled by a time value $t \in [0, 1]$ representing the corruption level.
 
 Before looking at equations, trace `"Jakarta adalah ibu kota Indonesia"` in 4 concrete steps:
 
@@ -153,7 +151,7 @@ This approach has scaled well in research and real products (Literature):
 
 ## 4. The ELBO training objective and 1/t weight
 
-Section 3 showed how the model masks text and predicts missing tokens from both sides. Section 4 moves to the next technical question: how do we measure training error (*loss*)? The answer is **ELBO** (*Evidence Lower Bound*). We need it because 1 sentence can be unmasked in millions of different orders, making exact AR-style probability calculation impossible.
+Once we know how the model masks text and predicts missing tokens from both sides, the next technical question is how to measure training error (*loss*). The answer is **ELBO** (*Evidence Lower Bound*). We need it because 1 sentence can be unmasked in millions of different orders, making exact AR-style probability calculation impossible.
 
 Computing the ELBO on 1 sentence follows 3 core steps:
 
@@ -214,7 +212,7 @@ Compare that with another step where $t = 0.25$ and only 1 token is masked with 
 
 ## 5. Training Masked Diffusion vs BERT
 
-With the $1/t$-weighted ELBO loss in hand from Section 4, Section 5 puts the full training loop together and compares it with **BERT**. Masked Diffusion training resembles BERT (an older model that also predicts `[MASK]` words), except it trains across every mask rate from 0% to 100% so it can generate text from scratch.
+With the $1/t$-weighted ELBO loss established, the full training loop becomes concise and easy to compare directly against **BERT**. Masked Diffusion training resembles BERT (an older model that also predicts `[MASK]` words), except it trains across every mask rate from 0% to 100% so it can generate text from scratch.
 
 One Masked Diffusion training step needs just 5 simple steps:
 
@@ -241,7 +239,7 @@ A useful finding from MDLM and LLaDA is that you do not even need to feed the nu
 
 ## 6. Inference, remasking strategies, and Block Diffusion
 
-Section 5 finished training the model to predict `[MASK]` across every corruption level. Section 6 moves to real-world text generation (**diffusion inference**), starting from a full row of `[MASK]` tokens over $S$ rounds, and fixes 2 practical limits of full diffusion using Block Diffusion.
+Once the model is trained to predict `[MASK]` across every corruption level, we move to real-world text generation (**diffusion inference**): starting from a full row of `[MASK]` tokens over $S$ rounds, and addressing 2 practical limits of full diffusion with Block Diffusion.
 
 We start from `[MASK]` tokens of length $L$ (leaving any prompt words visible), then walk backward from $t = 1$ to $t = 0$ in steps of $\Delta t = 1/S$.
 

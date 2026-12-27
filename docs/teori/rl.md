@@ -35,9 +35,9 @@ Tabel berikut merangkum istilah utama *reinforcement learning* yang dipakai pada
 
 ## 1. Memetakan RL ke LLM dan merancang reward
 
-Melanjutkan halaman [Training bertahap](training.md) di mana SFT hanya meniru contoh, Bagian 1 memetakan bagaimana RL melatih LLM lewat umpan balik terukur. **Reinforcement learning (RL) untuk LLM** adalah metode latihan di mana model menulis jawabannya sendiri, menerima skor (**reward**), lalu memperkuat pola jawaban yang bernilai tinggi. Berbeda dari SFT yang hanya menyalin kunci jawaban, RL melatih model memperbaiki caranya lewat percobaan nyata.
+Pada halaman [Training bertahap](training.md), SFT hanya melatih model meniru contoh jawaban yang sudah ada. **Reinforcement learning (RL) untuk LLM** melangkah lebih jauh: model menulis jawabannya sendiri, menerima skor (**reward**), lalu memperkuat pola jawaban yang bernilai tinggi melalui umpan balik langsung.
 
-Begini alur satu putaran RL pada satu soal matematika:
+Pada satu soal matematika, satu putaran RL berjalan sebagai berikut:
 
 1. Model menerima soal masukan \(x\) (disebut *state*).
 2. Model menulis urutan kata jawaban \(y\) satu per satu (disebut *action* atau *rollout*).
@@ -65,7 +65,7 @@ Masalahnya, nilai biasanya baru keluar di akhir jawaban (*outcome reward*). Akib
 
 ## 2. Policy gradient, REINFORCE, importance sampling, dan baseline
 
-Bagian 1 menjelaskan peran reward, tetapi reward diskret tidak bisa langsung masuk backpropagation biasa. Bagian 2 memecahkan hambatan tersebut lewat policy gradient, REINFORCE, importance sampling, dan baseline. **Policy gradient** adalah keluarga metode yang mengubah skor reward menjadi arah pembaruan bobot LLM. Targetnya sederhana: memaksimalkan rata-rata nilai dari semua jawaban yang mungkin ditulis model.
+Skor reward yang bersifat diskret (seperti lulus atau gagal tes) tidak bisa langsung masuk ke *backpropagation* biasa. Keluarga metode **policy gradient** memecahkan hambatan ini dengan mengubah skor reward menjadi arah pembaruan bobot LLM, dengan target memaksimalkan rata-rata nilai dari semua jawaban yang mungkin ditulis model.
 
 $$J(\theta) = \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}\!\left[R(x, y)\right] = \sum_y \pi_\theta(y \mid x) \cdot R(x, y)$$
 
@@ -75,7 +75,7 @@ Catatan simbol: \(J(\theta)\) adalah skor yang **dimaksimalkan**, sedangkan loss
 
 **REINFORCE** adalah algoritma policy gradient paling dasar yang memanfaatkan sampel jawaban (*rollout*) untuk menaksir arah pembaruan bobot. Cara ini memecahkan dua hambatan: jumlah semua kemungkinan kalimat terlalu besar untuk dijumlahkan, dan reward diskret (lulus atau gagal *unit test*) tidak memiliki turunan.
 
-Begini cara kerja REINFORCE dalam 3 langkah:
+Secara operasional, REINFORCE berjalan dalam 3 tahap:
 
 1. Minta model menulis \(N\) contoh jawaban untuk soal yang sama.
 2. Beri nilai \(R(x, y^{(i)})\) pada tiap jawaban.
@@ -87,7 +87,7 @@ $$\nabla_\theta J(\theta) \approx \frac{1}{N} \sum_{i=1}^{N} \left[ R(x, y^{(i)}
 
 **Importance sampling** adalah teknik koreksi bobot yang memungkinkan satu batch jawaban lama dipakai ulang untuk beberapa kali pembaruan bobot. Tujuannya menghemat waktu, karena menulis jawaban token demi token memakan 70–85% waktu training RL (Literatur, CME295 Lecture 4).
 
-Begini langkah kerjanya:
+Urutan koreksinya adalah sebagai berikut:
 
 1. Kumpulkan satu batch jawaban memakai versi model sebelum diperbarui (\(\pi_\text{old}\)).
 2. Lakukan pembaruan bobot pertama sehingga model berubah menjadi \(\pi_\theta\).
@@ -100,7 +100,7 @@ $$\mathbb{E}_{y \sim \pi_\theta}[f(y)] = \mathbb{E}_{y \sim \pi_\text{old}}\!\le
 
 **Baseline** adalah nilai patokan rata-rata \(b(x)\) yang dikurangkan dari reward \(R\) agar gradien tidak bergejolak liar. Tanpa baseline, REINFORCE polos jarang dipakai karena tiga masalah: varians gradien sangat tinggi, satu skor disebar rata ke semua token, dan rasio \(\rho\) bisa melonjak ekstrem saat model bergeser jauh.
 
-Begini cara baseline memisahkan jawaban bagus dan kurang bagus (Rumus):
+Peran baseline terlihat jelas pada contoh angka berikut (Rumus):
 
 1. Misalkan untuk satu soal, jawaban A mendapat nilai 101 dan jawaban B mendapat 100.
 2. Tanpa baseline, A didorong naik dengan bobot +101 dan B juga didorong naik dengan bobot +100, sehingga selisih keduanya tenggelam.
@@ -108,13 +108,13 @@ Begini cara baseline memisahkan jawaban bagus dan kurang bagus (Rumus):
 
 ## 3. PPO dan koneksi matematis ke DPO
 
-REINFORCE di Bagian 2 masih rawan guncangan gradien dan lonjakan pembaruan bobot. Bagian 3 memperbaiki masalah stabilitas tersebut dengan PPO, lalu menunjukkan bagaimana DPO menyederhanakannya secara aljabar. **PPO (Proximal Policy Optimization)** adalah algoritma RL yang menjaga latihan tetap stabil lewat empat komponen: advantage per token, rasio importance sampling, pemotong rasio (*clipping*), dan penalti KL.
+REINFORCE polos masih rentan terhadap guncangan gradien dan lonjakan pembaruan bobot. **PPO (Proximal Policy Optimization)** menstabilkan latihan lewat empat komponen: advantage per token, rasio importance sampling, pemotong rasio (*clipping*), dan penalti KL.
 
 ### Value model dan Advantage per token
 
-**Value Model (Critic)** \(V_\phi(s_t)\) adalah jaringan tambahan yang menebak berapa perkiraan nilai akhir dari potongan teks sampai token ke-\(t\). Selisih hasil nyata terhadap tebakan ini disebut **advantage** per token, sehingga pujian atau koreksi jatuh tepat pada token yang mengubah keadaan.
+**Value Model (Critic)** \(V_\phi(s_t)\) adalah jaringan tambahan yang menebak berapa perkiraan nilai akhir dari potongan teks sampai token ke-\(t\). Selisih hasil nyata terhadap tebakan ini disebut **advantage** per token, sehingga koreksi jatuh tepat pada token yang mengubah arah jawaban.
 
-Begini cara kerjanya dalam 3 langkah:
+Perhitungannya melewati 3 tahap:
 
 1. Sebelum token ke-\(t\) dipilih, Value Model memprediksi peluang berhasil dari teks sejauh ini, misalnya 0,60.
 2. Model memilih token \(a_t\) yang tepat, sehingga perkiraan peluang berhasil sesudah memilih token itu, yaitu \(Q(s_t, a_t)\), melonjak menjadi 0,85.
@@ -126,7 +126,7 @@ $$A_t = Q(s_t, a_t) - V(s_t)$$
 
 **Ratio clipping** membatasi seberapa jauh peluang token boleh berubah dalam satu pembaruan bobot. Tujuannya mencegah satu batch ekstrem merusak bobot bahasa yang sudah dilatih mahal.
 
-Begini cara kerjanya pada batas \(\varepsilon = 0{,}2\) (rentang aman 0,8 sampai 1,2):
+Pada batas \(\varepsilon = 0{,}2\) (rentang aman 0,8 sampai 1,2), mekanismenya berjalan sebagai berikut:
 
 1. Hitung rasio peluang baru dibanding lama: \(\rho_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_\text{old}(a_t \mid s_t)}\).
 2. Potong rasio tersebut agar tidak keluar dari rentang \([1 - \varepsilon, 1 + \varepsilon]\).
@@ -146,7 +146,7 @@ Selain rem antar-langkah tadi, PPO memasang penalti KL terhadap model SFT awal (
 
 ### Koneksi PPO ke DPO
 
-Rumus **DPO** di [Training bertahap](training.md) sebenarnya diturunkan langsung secara aljabar dari objektif RLHF tanpa perlu loop RL. Begini jembatan 3 langkahnya:
+Rumus **DPO** di [Training bertahap](training.md) sebenarnya diturunkan langsung secara aljabar dari objektif RLHF tanpa perlu loop RL. Penurunannya melewati 3 tahap:
 
 1. Objektif RLHF dengan penalti KL memiliki solusi optimal bentuk tertutup (*closed-form*), dengan \(Z(x)\) sebagai faktor penormal agar total peluang seluruh kemungkinan jawaban sama dengan 1:
 
@@ -159,7 +159,7 @@ Di DPO, angka \(\beta\) harus dipilih hati-hati. Misalkan selisih log-rasio \(\D
 
 ## 4. GRPO, Dr. GRPO, dan DAPO
 
-PPO di Bagian 3 stabil, tetapi harus memuat 4 model besar di memori GPU sekaligus. Bagian 4 memperbaiki beban memori tersebut lewat GRPO, lalu menutup tiga bias tersembunyinya lewat Dr. GRPO dan DAPO. **GRPO (Group Relative Policy Optimization)** adalah algoritma RL dari DeepSeekMath dan DeepSeek-R1 yang membuang Value Model sepenuhnya. Dengan mengganti Value Model memakai perbandingan antar jawaban dalam satu kelompok, GRPO memangkas kebutuhan memori GPU sekitar 50% dibanding PPO penuh (Perkiraan).
+PPO menjaga latihan tetap stabil, tetapi harus memuat 4 model besar di memori GPU sekaligus. **GRPO (Group Relative Policy Optimization)** dari DeepSeekMath dan DeepSeek-R1 memecahkan beban memori tersebut dengan membuang Value Model sepenuhnya, lalu menggantinya dengan perbandingan antar jawaban dalam satu kelompok. Cara ini memangkas kebutuhan memori GPU sekitar 50% dibanding PPO penuh (Perkiraan).
 
 Ambil contoh satu soal sederhana: *"12 × 13 = ?"* dengan ukuran kelompok \(G = 4\) jawaban (Rumus):
 
@@ -201,14 +201,14 @@ $$J_\text{GRPO}(\theta) = \mathbb{E}\!\left[ \frac{1}{G} \sum_{i=1}^{G} \frac{1}
 
 ## 5. On-policy distillation (OPD): sinyal padat per token
 
-GRPO di Bagian 4 hemat memori, tetapi masih hanya memberi satu skor akhir untuk ratusan token. Bagian 5 memperbaiki masalah sinyal jarang tersebut dengan On-Policy Distillation. **On-Policy Distillation (OPD)** adalah metode di mana model murid menulis jawabannya sendiri (*on-policy*), lalu model guru menilai peluang setiap token di jawaban tersebut (*dense signal*). Tujuannya menggabungkan kelebihan RL (belajar dari kesalahan sendiri) dan kelebihan SFT (koreksi tepat di tiap token).
+GRPO memang hemat memori, tetapi tetap hanya memberi satu skor akhir untuk ratusan token. **On-Policy Distillation (OPD)** memperbaiki masalah sinyal jarang tersebut: model murid menulis jawabannya sendiri (*on-policy*), lalu model guru menilai peluang setiap token di jawaban itu (*dense signal*). Pendekatan ini menggabungkan kelebihan RL (belajar dari kesalahan sendiri) dan kelebihan SFT (koreksi tepat di tiap token).
 
-Begini cara kerja OPD pada jawaban 4 kata di mana murid salah di kata ke-3:
+Pada jawaban 4 kata di mana murid meleset di kata ke-3, proses OPD berjalan sebagai berikut:
 
 1. Murid \(\pi_\theta\) menulis jawabannya sendiri dari awal sampai selesai.
 2. Jawaban tersebut dikirim ke model guru \(\pi_\text{teacher}\) dalam satu langkah paralel.
 3. Guru menilai peluang tiap kata: kata ke-1, ke-2, dan ke-4 wajar, tetapi kata ke-3 dianggap sangat keliru oleh guru.
-4. Hanya kata ke-3 yang menerima penalti besar, sedangkan kata yang benar tidak ikut dihukum. Analogi sederhananya, guru mengoreksi tugas baris per baris, bukan hanya memberi satu nilai akhir.
+4. Hanya kata ke-3 yang menerima penalti besar, sedangkan kata yang benar tidak ikut dikenai penalti. Koreksi jatuh tepat pada titik kesalahan, bukan merata ke seluruh kalimat.
 
 Jika seluruh metode post-training dipetakan ke dalam tabel berikut, terlihat satu kombinasi yang sebelumnya belum terisi:
 
@@ -245,7 +245,7 @@ Bandingkan keduanya pada satu token halusinasi (Rumus):
 
 ## 6. Varian modern: OPSD dan MOPD
 
-OPD di Bagian 5 mengandalkan satu guru eksternal yang lebih pintar di semua bidang. Bagian 6 melanjutkan ke dua varian modern saat guru eksternal tidak tersedia (**OPSD**) atau saat keahlian terpecah di beberapa model spesialis (**MOPD**).
+OPD dasar mengandalkan satu guru eksternal yang lebih pintar di semua bidang. Dua varian modern memperluas pendekatan ini ketika guru eksternal tidak tersedia (**OPSD**) atau ketika keahlian terpecah di beberapa model spesialis (**MOPD**).
 
 1. **OPSD (On-Policy Self-Distillation):** satu model yang sama memainkan dua peran sekaligus. Langkahnya: (a) sisi murid \(\pi_\theta(y \mid x)\) hanya menerima soal \(x\) tanpa kunci lalu menulis jawaban \(y\); (b) sisi guru \(\pi_\theta(y \mid x, c^*)\) memakai bobot yang persis sama tetapi diberi konteks kunci \(c^*\) (kunci solusi atau log *unit test*); (c) sisi guru mendeteksi token yang mulai melenceng lalu mengirim koreksi Reverse KL ke sisi murid. Model belajar mengubah kemampuan "paham saat melihat kunci" menjadi "mampu menjawab tanpa kunci".
 2. **MOPD (Multi-Teacher On-Policy Distillation):** melatih banyak keahlian sekaligus dalam satu loop RL sering membuat reward saling tarik-menarik. Langkahnya: (a) latih tiap guru spesialis (matematika, coding, keamanan) terpisah dengan RL sampai puncak; (b) gunakan seluruh guru spesialis tersebut untuk mengawasi satu model murid serbaguna lewat OPD sesuai topik soalnya. Satu model menguasai banyak bidang tanpa melupakan ilmu lamanya (*catastrophic forgetting*).

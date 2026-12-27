@@ -80,7 +80,7 @@ Misalkan 2 penilai memeriksa $N = 50$ jawaban AI dalam bahasa Indonesia. Setiap 
 | **Buruk** | 6 | 12 | 18 |
 | **Total B** | 34 | 16 | **50** |
 
-Mari kita hitung langkah demi langkah (Rumus).
+Perhitungannya sebagai berikut (Rumus):
 
 Pertama, hitung seberapa sering mereka sepakat ($p_o$). Keduanya sepakat Baik di 28 soal dan sepakat Buruk di 12 soal:
 
@@ -110,7 +110,7 @@ Sekilas mereka terlihat kompak di 80% soal ($p_o = 0,8000$). Namun setelah dikur
 
 ## 2. Metrik berbasis aturan dan otomatis
 
-Bagian 1 mengandalkan penilai manusia yang akurat tetapi mahal dan lambat. Bagian 2 memperbaiki hambatan biaya dan kecepatan tersebut untuk tugas yang punya kebenaran objektif, seperti kode program atau soal matematika, dengan memakai **metrik berbasis aturan** (program atau rumus pasti tanpa juri manusia).
+Penilaian manusia akurat untuk teks bebas, tetapi mahal dan lambat saat kita harus menguji ratusan perubahan prompt setiap minggu. Untuk tugas yang memiliki kebenaran objektif, seperti kode program atau soal matematika, **metrik berbasis aturan** memecahkan hambatan itu memakai program atau rumus pasti tanpa juri manusia.
 
 Karena dinilai langsung oleh komputer, hasilnya jauh lebih cepat, murah, dan selalu konsisten setiap kali dijalankan.
 
@@ -202,7 +202,7 @@ $$\text{METEOR} = 0,6780 \times (1 - 0,0078) = 0,6727$$
 
 ## 3. LLM-as-a-Judge
 
-Bagian 2 cepat dan murah, tetapi metrik hitung kata seperti ROUGE gagal menilai jawaban esai terbuka atau ketepatan fakta. Bagian 3 memecahkan celah di antara penilai manusia (Bagian 1) dan rumus kata (Bagian 2) dengan **LLM-as-a-Judge**, yaitu memakai model AI yang lebih kuat sebagai juri otomatis (Literatur, Zheng dkk. 2023).
+Metrik berbasis aturan berjalan cepat dan murah, tetapi hitung kata seperti ROUGE gagal menilai jawaban esai terbuka atau ketepatan fakta. Di antara penilai manusia yang mahal dan rumus kata yang kaku, **LLM-as-a-Judge** menawarkan jalan tengah dengan memakai model AI yang lebih kuat sebagai juri otomatis (Literatur, Zheng dkk. 2023).
 
 ### a. Dua cara menilai: Pointwise vs Pairwise
 
@@ -281,7 +281,7 @@ Dari sini, **flip rate** (tingkat berubah pikiran) adalah $6 / 20 = 30\%$ (Rumus
 
 ## 4. Evaluasi agent
 
-Bagian 1 sampai 3 menilai jawaban AI dalam 1 kali balas. Bagian 4 melanjutkan ke sistem yang lebih kompleks: **evaluasi agent**, yaitu cara menguji AI yang bekerja dalam beberapa langkah dan memakai alat bantu seperti mesin pencari atau kalkulator. Evaluasi tanya-jawab biasa tidak cukup karena kesalahan sering terjadi di tengah rangkaian langkah.
+Seluruh metode sebelumnya menilai jawaban AI dalam 1 kali balas. Begitu model dihubungkan ke alat bantu seperti mesin pencari atau kalkulator, kita membutuhkan **evaluasi agent** untuk menguji kinerja lintas langkah. Evaluasi tanya-jawab biasa tidak cukup karena kegagalan sering terjadi di tengah rangkaian aksi.
 
 Bayangkan agen diminta menjawab: *"Berapa pajak 11% dari harga produk X di katalog?"* Alur kerjanya melewati 3 langkah:
 
@@ -317,7 +317,7 @@ Agen Reflektif memang menuntaskan 15 tugas lebih banyak. Namun, biaya nyata untu
 
 ## 5. Benchmark publik, soal bocor, benchmaxxing, dan Pareto frontier
 
-Setelah mengetahui cara mengukur kualitas teks (Bagian 1 sampai 3) dan kinerja agen (Bagian 4), Bagian 5 melanjutkan ke keputusan akhir sebelum model dipakai di produksi: bagaimana membaca hasil perbandingan model di **benchmark publik** secara kritis tanpa tertipu skor tinggi.
+Setelah mengetahui cara menilai kualitas teks dan keandalan agen secara internal, keputusan terakhir sebelum model dipakai di produksi adalah memilih kandidat dari luar. Di sinilah kita perlu membaca hasil perbandingan model di **benchmark publik** secara kritis agar tidak tertipu skor tinggi.
 
 **Benchmark** publik adalah ujian standar untuk membandingkan banyak AI sekaligus. Ada ujian pengetahuan umum (MMLU, GPQA), matematika (AIME), coding agen (SWE-bench), *leaderboard* suara manusia (Chatbot Arena / LMArena), serta situs seperti **Artificial Analysis** yang membandingkan kualitas, kecepatan (`tok/s`), dan harga (Literatur).
 

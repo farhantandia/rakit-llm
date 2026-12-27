@@ -93,9 +93,7 @@ Dengan peta alur ini, bagian 1 sampai 9 akan membahas setiap komponen secara ber
 
 ## 1. Mengenal NLP dan cara mengukurnya
 
-Bagian 0 memperkenalkan alur dasar LLM dari teks menjadi token dan vektor. Bagian 1 melanjutkan dengan pertanyaan berikutnya: tugas apa saja yang dikerjakan sistem bahasa, dan bagaimana kita mengukur kinerjanya?
-
-Layanan sehari-hari seperti Google Translate, pemeriksa ejaan di ponsel, filter spam email, dan asisten AI semuanya termasuk dalam bidang **NLP** (*Natural Language Processing*). Singkatnya, NLP adalah bidang yang melatih komputer untuk memahami dan menghasilkan bahasa manusia.
+Dengan alur dasar token dan vektor di Bagian 0, pertanyaan berikutnya adalah jenis pekerjaan bahasa apa saja yang diselesaikan sistem AI dan bagaimana kinerjanya diukur. Layanan sehari-hari seperti Google Translate, pemeriksa ejaan di ponsel, filter spam email, dan asisten AI semuanya termasuk dalam bidang **NLP** (*Natural Language Processing*), yaitu bidang yang melatih komputer untuk memahami dan menghasilkan bahasa manusia.
 
 Hampir semua tugas NLP dapat dikelompokkan menjadi tiga kategori menurut bentuk keluarannya:
 
@@ -121,7 +119,7 @@ Sebaliknya, **perplexity** tidak membutuhkan teks referensi. Metrik ini mengukur
 
 ## 2. Sebelum transformer: perjalanan dari kata ke vektor
 
-Bagian 1 memetakan jenis tugas NLP dan cara mengukurnya. Bagian 2 melanjutkan ke tantangan intinya: bagaimana mengubah kata menjadi angka agar makna dan urutannya ikut tertangkap?
+Menilai sistem bahasa (Bagian 1) baru berarti jika kita tahu bagaimana teks direpresentasikan di dalam model. Sebelum arsitektur transformer diperkenalkan pada 2017, ada tiga generasi cara mengubah kata menjadi angka, dan keterbatasan tiap generasi menjelaskan mengapa transformer lahir.
 
 ```mermaid
 flowchart TB
@@ -135,8 +133,6 @@ flowchart TB
   end
   C --> D
 ```
-
-Sebelum transformer diperkenalkan pada 2017, peneliti telah mengembangkan beberapa generasi metode representasi kata. Memahami keterbatasan metode lama ini menjelaskan alasan lahirnya transformer.
 
 ### One-hot: semua kata memiliki jarak yang sama
 
@@ -175,9 +171,7 @@ Selain itu, RNN berjalan lambat karena prosesnya sekuensial. Setiap langkah haru
 
 ## 3. Self-attention dan transformer encoder-decoder
 
-Bagian 2 berakhir pada dua masalah besar: vektor Word2vec selalu tetap tanpa melihat konteks kalimat (kata `"bisa"` pada racun ular dan kemampuan selalu sama), sedangkan RNN berjalan lambat dan melupakan konteks jauh. Bagian 3 membahas **self-attention**, mekanisme yang memecahkan kedua masalah tersebut sekaligus.
-
-Agar maknanya jelas, kata `"bisa"` harus memeriksa kata-kata lain di dalam kalimat yang sama, lalu memperbarui vektornya sesuai konteks. Mekanisme saling memeriksa antar kata dalam satu kalimat inilah yang disebut **self-attention**.
+Dua kebuntuan dari Bagian 2 adalah vektor Word2vec yang tetap tanpa melihat konteks kalimat (kata `"bisa"` pada racun ular dan kemampuan selalu identik) serta RNN yang lambat dan kehilangan konteks jauh. **Self-attention** memecahkan keduanya sekaligus: setiap kata memeriksa kata lain di kalimat yang sama, lalu memperbarui vektornya sesuai konteks.
 
 Pada 2017, paper *Attention Is All You Need* (Vaswani dkk. 2017) membuang RNN sepenuhnya dan membangun arsitektur **Transformer** hanya dari mekanisme attention ini. Agar setiap kata dapat bertukar informasi dengan tepat, vektor embedding X diubah menjadi tiga peran melalui perkalian matriks bobot (\(Q = XW_q\), \(K = XW_k\), dan \(V = XW_v\)):
 
@@ -203,7 +197,7 @@ Dalam praktiknya, Transformer menjalankan proses ini secara paralel pada h sudut
 
 ### Arsitektur encoder-decoder
 
-Arsitektur Transformer (2017) awalnya dirancang untuk menerjemahkan kalimat dari satu bahasa ke bahasa lain. Cara kerjanya menyerupai penerjemah manusia dan dibagi menjadi dua bagian utama:
+Untuk menerjemahkan kalimat dari satu bahasa ke bahasa lain, Transformer (2017) membagi proses menjadi dua bagian utama:
 
 - **Encoder (bagian pembaca):** membaca seluruh kalimat sumber sekaligus, baik dari kiri maupun kanan, untuk membangun pemahaman konteks yang utuh.
 - **Decoder (bagian penulis):** menulis kalimat terjemahan satu kata demi satu kata. Bagian ini memakai *masked self-attention* (hanya boleh melihat kata terjemahan yang sudah ditulis di kiri) dan *cross-attention* (merujuk hasil bacaan Encoder untuk mencari kata sumber yang paling relevan).
@@ -254,7 +248,7 @@ Dengan target yang lebih lunak ini, model tidak memusatkan seluruh probabilitas 
 
 ## 4. Tiga keluarga model: encoder-decoder, encoder-only, decoder-only
 
-Bagian 3 membangun arsitektur lengkap Encoder-Decoder (Transformer 2017). Bagian 4 melanjutkan ke perkembangannya: mengapa peneliti memecah arsitektur tersebut menjadi tiga keluarga model sesuai kebutuhan tugasnya, dan mengapa keluarga GPT yang mendominasi LLM modern?
+Tidak semua tugas bahasa membutuhkan pembaca dan penulis sekaligus seperti arsitektur Encoder-Decoder pada Bagian 3. Karena itu, penelitian berikutnya memecah Transformer (2017) menjadi tiga keluarga model sesuai kebutuhan tugasnya.
 
 | Keluarga | Bagian yang dipakai | Cara kerja | Contoh |
 |---|---|---|---|
@@ -308,7 +302,7 @@ Decoder-only mendominasi LLM modern karena strukturnya paling sederhana. Cukup s
 
 ## 5. Scaling: mengatur ukuran model dan data agar efisien
 
-Setelah memilih arsitektur decoder-only di Bagian 4, Bagian 5 melanjutkan ke pertanyaan berikutnya: seberapa besar model dan jumlah data yang harus disiapkan agar *compute budget* (total daya hitung GPU yang tersedia) digunakan seefisien mungkin?
+Memilih arsitektur decoder-only (Bagian 4) baru menjawab bentuk modelnya, belum ukurannya. Sebelum mengalokasikan *compute budget* (total daya hitung GPU yang tersedia), kita perlu tahu seberapa besar model dan jumlah data yang paling efisien.
 
 **Scaling law** adalah aturan empiris yang menjelaskan hubungan antara ukuran model (jumlah parameter), jumlah data latih (token), dan *compute budget* terhadap tingkat kesalahan model (*loss*). Aturan ini membantu tim merencanakan ukuran model yang tepat sebelum menghabiskan biaya GPU yang besar.
 
@@ -329,7 +323,7 @@ Catatan penting: rasio optimal Chinchilla hanya meminimalkan biaya **training**.
 
 ## 6. Mixture of Experts (MoE)
 
-Bagian 5 menunjukkan bahwa memperbesar model dense selalu menaikkan biaya hitung setiap kali memproses satu token. Bagian 6 membahas **Mixture of Experts (MoE)** yang memecahkan masalah tersebut dengan memecah lapisan FFN besar menjadi beberapa jaringan kecil spesialis (*expert*), lalu hanya mengaktifkan sebagian kecilnya untuk setiap token. Prinsipnya mirip bertanya soal matematika kepada guru matematika saja, bukan seluruh guru di sekolah, sehingga total parameter bisa besar sementara biaya hitung per token tetap rendah.
+Pada model dense (Bagian 5), memperbesar jumlah parameter selalu menaikkan biaya hitung pada setiap token. **Mixture of Experts (MoE)** memutus ikatan tersebut dengan memecah lapisan FFN besar menjadi beberapa sub-jaringan spesialis (*expert*), lalu hanya mengaktifkan sebagian kecilnya per token sehingga kapasitas parameter tumbuh tanpa menaikkan biaya hitung per token secara proporsional.
 
 Cara kerja *sparse MoE* yang dipakai LLM modern berjalan dalam tiga langkah untuk setiap token:
 
@@ -387,7 +381,7 @@ Karena hukum Chinchilla diturunkan dari model dense, tim yang merancang MoE bias
 
 ## 7. Komponen yang diganti di LLM modern
 
-Bagian 3 hingga 6 memperkenalkan kerangka besar Transformer dan cara mengatur skalanya. Bagian 7 melanjutkan ke detail internalnya: empat komponen inti dari Transformer (2017) yang diganti pada LLM modern untuk mengatasi masalah stabilitas training, panjang konteks, dan pemakaian memori:
+Kerangka besar Transformer dan skalanya (Bagian 3 hingga 6) tetap menjadi dasar LLM modern, tetapi empat komponen internal dari Transformer (2017) hampir selalu diganti untuk memperbaiki stabilitas training, panjang konteks, dan pemakaian memori:
 
 | Komponen | Transformer 2017 | LLM sekarang | Dibahas di |
 |---|---|---|---|
@@ -419,7 +413,7 @@ Pengujian lengkap pre-norm, post-norm, dan RMSNorm tersedia di [Modul 4](../lab/
 
 ## 8. Decoding: cara model memilih kata berikutnya
 
-Setelah seluruh blok transformer pada Bagian 7 selesai menghitung peluang setiap kata di kamus, Bagian 8 melanjutkan ke tahap akhir saat inference: bagaimana model memilih satu kata berikutnya? **Decoding** adalah aturan memilih 1 kata berikutnya dari daftar probabilitas seluruh kamus yang dihasilkan di ujung decoder. Tanpa aturan ini, model hanya memiliki skor mentah (*logit*) untuk ribuan kata, bukan satu kata terpilih.
+Ketika seluruh blok transformer (Bagian 7) selesai memproses input, keluaran akhirnya barulah skor mentah (*logit*) untuk ribuan kata di kamus, bukan satu kata terpilih. **Decoding** adalah aturan memilih 1 kata berikutnya dari distribusi probabilitas tersebut.
 
 Misalkan setelah softmax, 5 kata teratas memiliki peluang `[0,5; 0,2; 0,15; 0,1; 0,05]` (Rumus). Begini langkah pemilihan pada tiap strategi:
 
@@ -478,7 +472,7 @@ Langkah kerjanya sederhana:
 
 ## 9. Prompting dan jendela konteks
 
-Bagian 8 mengatur cara model memilih kata keluaran. Bagian 9 menutup fondasi ini dari sisi masukan: bagaimana menyusun instruksi dan konteks di dalam jendela konteks agar jawaban model tetap akurat? **Prompting** adalah cara menyusun instruksi, contoh, dan dokumen pendukung di dalam **jendela konteks (*context window*)**, yaitu batas total token yang dapat dibaca model sekaligus (mencakup prompt sekaligus jawaban yang telah ditulis). Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, CME295 Lecture 2).
+Jika Bagian 8 mengatur cara model memilih kata keluaran, sisi masukan sama menentukannya: kualitas jawaban sangat bergantung pada bagaimana instruksi, contoh, dan dokumen pendukung disusun di dalam **jendela konteks (*context window*)**, yaitu batas total token yang dapat dibaca model sekaligus (mencakup prompt sekaligus jawaban yang telah ditulis). Model besar saat ini menerima sekitar 1 juta token input dan menghasilkan sekitar 100 ribu token output (Literatur, CME295 Lecture 2).
 
 Patokan cepat untuk teks bahasa Inggris (Perkiraan, CME295 Lecture 2):
 

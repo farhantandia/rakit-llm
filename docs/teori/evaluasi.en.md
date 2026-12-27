@@ -80,7 +80,7 @@ Suppose 2 graders review $N = 50$ AI answers in Indonesian. Each answer gets a *
 | **Bad** | 6 | 12 | 18 |
 | **Total B** | 34 | 16 | **50** |
 
-Let us calculate it step by step (Formula).
+Here is the calculation (Formula):
 
 First, find how often they agreed ($p_o$). Both agreed Good on 28 items and agreed Bad on 12 items:
 
@@ -110,7 +110,7 @@ At first glance they agreed on 80% of items ($p_o = 0.8000$). After adjusting fo
 
 ## 2. Rule-based and automatic metrics
 
-Section 1 relies on human graders, who are accurate but slow and costly. Section 2 solves that speed and cost bottleneck for tasks with an objective right answer, such as runnable code or math problems, by using **rule-based metrics** (deterministic programs or formulas without human judges).
+Human grading is accurate for free-form text, yet slow and expensive when testing hundreds of prompt changes every week. For tasks with an objective right answer, such as runnable code or math problems, **rule-based metrics** remove that bottleneck by using deterministic programs or formulas without human judges.
 
 Because a computer grades them directly, the process is far faster, cheaper, and gives the exact same result on every run.
 
@@ -202,7 +202,7 @@ $$\text{METEOR} = 0.6780 \times (1 - 0.0078) = 0.6727$$
 
 ## 3. LLM-as-a-Judge
 
-Section 2 is fast and cheap, yet surface overlap metrics like ROUGE cannot judge open-ended essays or factual accuracy. Section 3 bridges the gap between human graders (Section 1) and word formulas (Section 2) using **LLM-as-a-Judge**, where a stronger AI model acts as an automated grader (Literature, Zheng et al. 2023).
+Rule-based metrics are fast and cheap, yet surface overlap formulas like ROUGE cannot judge open-ended essays or factual accuracy. Sitting between costly human graders and rigid word formulas, **LLM-as-a-Judge** offers a practical middle ground by using a stronger AI model as an automated grader (Literature, Zheng et al. 2023).
 
 ### a. Two grading styles: Pointwise vs Pairwise
 
@@ -281,7 +281,7 @@ That gives a **flip rate** of $6 / 20 = 30\%$ (Formula). Without swapping positi
 
 ## 4. Agent evaluation
 
-Sections 1 through 3 evaluate AI answers in 1 single turn. Section 4 moves to a harder setup: **agent evaluation**, which tests an AI that works across multiple steps using tools like search engines or calculators. Single-turn grading is not enough because failures often happen midway through the chain of actions.
+All of the methods above evaluate AI answers in 1 single turn. Once a model is connected to tools like search engines or calculators, we need **agent evaluation** to test reliability across multiple steps. Single-turn grading is not enough because failures often happen midway through the chain of actions.
 
 Imagine an agent is asked: *"What is the 11% tax on product X from the catalog?"* Its workflow runs through 3 steps:
 
@@ -317,7 +317,7 @@ The Reflective Agent solves 15 more tasks. However, the real cost for every 1 so
 
 ## 5. Public benchmarks, leaked exams, benchmaxxing, and the Pareto frontier
 
-After covering how to grade text quality (Sections 1 through 3) and agent reliability (Section 4), Section 5 moves to the final decision before production deployment: how to read **public benchmarks** critically without being misled by inflated scores.
+Once you know how to evaluate text quality and agent reliability internally, the final step before production deployment is comparing external candidate models. That requires reading **public benchmarks** critically so inflated scores do not distort model selection.
 
 Public **benchmarks** are standard exams for comparing many AI models at once. There are general knowledge tests (MMLU, GPQA), math contests (AIME), coding agents (SWE-bench), human voting boards (Chatbot Arena / LMArena), and sites like **Artificial Analysis** that compare quality, speed (`tok/s`), and price (Literature).
 
