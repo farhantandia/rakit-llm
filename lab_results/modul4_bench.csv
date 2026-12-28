@@ -1,0 +1,5 @@
+waktu,norm,params,dtype_out,fwd_us,fwd_bwd_us,fwd_gbs
+2026-12-25T10:52:02,LayerNorm (gamma + beta),768,torch.float32,298.7,1652.4,63.2
+2026-12-25T10:52:02,LayerNorm tanpa bias,384,torch.float32,356.4,1574.7,53.0
+2026-12-25T10:52:02,RMSNorm (nn.RMSNorm),384,torch.float32,377.1,1584.9,50.0
+2026-12-25T10:52:03,RMSNorm manual,384,torch.bfloat16,443.6,2455.2,28.4
