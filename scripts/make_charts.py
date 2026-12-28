@@ -50,7 +50,7 @@ def load_series(spec: ChartSpec, results: Path) -> dict[str, list[tuple]]:
     ys = spec.y if isinstance(spec.y, list) else [spec.y]
     series: dict[str, list[tuple]] = {}
     for r in rows:
-        x = r[spec.x] if spec.kind == "bar" else _num(r[spec.x])
+        x = r[spec.x] if spec.kind in ("bar", "dot") else _num(r[spec.x])
         for col in ys:
             if not r.get(col):
                 continue
@@ -75,6 +75,19 @@ def render(spec: ChartSpec, lang: str, out_dir: Path, results: Path = Path("lab_
                         ha="center", va="bottom", fontsize=9)
         if len(cats) > 4:
             plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
+    elif spec.kind == "dot":                     # position, not length, shows the value: the axis need not start at 0
+        (pts,) = series.values()
+        base = dict(pts)[spec.baseline]
+        ax.axvspan(base - spec.noise, base + spec.noise, color="#9e9e9e", alpha=0.25, lw=0, label=lab["noise"])
+        ax.axvline(base, color="#616161", ls="--", lw=1.2, label=lab["base"])
+        ax.scatter([y for _, y in pts], range(len(pts)), s=70, color="#3f51b5", zorder=3)
+        for i, (_, y) in enumerate(pts):
+            ax.annotate(fmt(y, lang, spec.decimals), (y, i), xytext=(0, 8), textcoords="offset points",
+                        ha="center", fontsize=10)
+        ax.set_yticks(range(len(pts)), [show(x) for x, _ in pts])
+        ax.set_ylim(len(pts) - 0.5, -0.7)        # first row on top
+        ax.margins(x=0.12)
+        ax.legend(loc="lower right", fontsize=9)
     else:
         for key, pts in series.items():
             ax.plot([x for x, _ in pts], [y for _, y in pts], marker="o", label=show(key))
@@ -87,11 +100,13 @@ def render(spec: ChartSpec, lang: str, out_dir: Path, results: Path = Path("lab_
         ax.legend()
     if spec.log_y:
         ax.set_yscale("log")
+    elif spec.kind == "dot":
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt(round(v, 4), lang)))
     else:
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: fmt(round(v, 4), lang)))
     ax.set_title(lab["title"])
-    ax.set_xlabel(lab["x"])
-    ax.set_ylabel(lab["y"])
+    ax.set_xlabel(lab["y"] if spec.kind == "dot" else lab["x"])
+    ax.set_ylabel(lab["x"] if spec.kind == "dot" else lab["y"])
     ax.grid(alpha=0.3)
     fig.tight_layout()
     out_dir.mkdir(parents=True, exist_ok=True)

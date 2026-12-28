@@ -9,7 +9,7 @@ from typing import Literal
 class ChartSpec:
     name: str
     csv: str
-    kind: Literal["bar", "line"]
+    kind: Literal["bar", "line", "dot"]
     x: str
     y: str | list[str]                     # a list draws one series per column
     group: str | None = None               # line charts: one series per value of this column
@@ -19,7 +19,9 @@ class ChartSpec:
     extra: list[tuple[str, dict[str, object]]] = field(default_factory=list)  # rows from other CSVs
     log_y: bool = False
     log_x: bool = False
-    decimals: int | None = None          # fixed digits for bar labels
+    decimals: int | None = None          # fixed digits for bar and dot labels
+    baseline: str | None = None          # dot charts: raw category drawn as the reference line
+    noise: float = 0.0                   # dot charts: half width of the seed-variation band
 
 
 CHARTS: list[ChartSpec] = [
@@ -82,12 +84,14 @@ CHARTS: list[ChartSpec] = [
                          "en": {"manual_mb": "manual", "flash_mb": "flash"}},
     ),
     ChartSpec(
-        "modul3_kv", "modul3.csv", "bar", x="nama", y="val_loss", decimals=3,
+        "modul3_kv", "modul3.csv", "dot", x="nama", y="val_loss", decimals=3, baseline="rope", noise=0.02,
         extra=[("modul2.csv", {"nama": "rope"})],
-        labels={"id": {"title": "Val loss: MHA, GQA/MQA, sliding window, dan QK-norm", "x": "varian", "y": "val loss"},
-                "en": {"title": "Val loss: MHA, GQA/MQA, sliding window and QK-norm", "x": "variant", "y": "val loss"}},
+        labels={"id": {"title": "Val loss varian attention (makin kiri makin baik)", "x": "", "y": "val loss",
+                       "base": "patokan MHA", "noise": "variasi seed ±0,02"},
+                "en": {"title": "Val loss of attention variants (further left is better)", "x": "", "y": "val loss",
+                       "base": "MHA baseline", "noise": "seed variation ±0.02"}},
         category_labels={lang: {"rope": "MHA", "gqa2": "GQA-2", "mqa": "MQA", "window64": "window 64", "hybrid64": "hybrid 64",
-                                "qknorm": "QK-norm"}
+                                "qknorm": "MHA + QK-norm"}
                          for lang in ("id", "en")},
     ),
     ChartSpec(

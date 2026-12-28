@@ -1218,9 +1218,9 @@ Speed generate di sel yang sama tidak bisa dipercaya untuk MHA. Output tersimpan
 | GQA-2 | 2 | 10.978.560 | 2,8961 | 1,2604 | −0,0073 | 116.795 tok/s | 1.315 MB | 3,0 KB |
 | MQA | 1 | 10.683.648 | 2,8944 | 1,2597 | −0,0090 | 119.912 tok/s | 1.297 MB | 1,5 KB |
 
-![Val loss: MHA, GQA, MQA, sliding window, dan QK-norm](../assets/charts/modul3_kv.svg)
+![Val loss varian attention: MHA, GQA, MQA, sliding window, hybrid, dan MHA dengan QK-norm](../assets/charts/modul3_kv.svg)
 
-Grafik ini memuat val loss semua varian yang di-train di modul ini; varian sliding window dibahas di Langkah 5 dan QK-norm di Langkah 6.
+Grafik ini memuat val loss semua varian yang di-train di modul ini. Garis putus-putus adalah patokan MHA, dan titik di dalam pita abu-abu (±0,02) dianggap seri dengannya. QK-norm adalah tambahan di dalam attention, di sini diuji di atas MHA. Varian sliding window dibahas di Langkah 5 dan QK-norm di Langkah 6.
 
 **Cara membaca hasil:**
 

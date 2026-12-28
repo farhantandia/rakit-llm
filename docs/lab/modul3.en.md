@@ -1218,9 +1218,9 @@ The generation speed from the same cell cannot be trusted for MHA. The saved out
 | GQA-2 | 2 | 10,978,560 | 2.8961 | 1.2604 | −0.0073 | 116,795 tok/s | 1,315 MB | 3.0 KB |
 | MQA | 1 | 10,683,648 | 2.8944 | 1.2597 | −0.0090 | 119,912 tok/s | 1,297 MB | 1.5 KB |
 
-![Val loss: MHA, GQA, MQA, sliding window, and QK-norm](../assets/charts/modul3_kv.svg)
+![Val loss of the attention variants: MHA, GQA, MQA, sliding window, hybrid, and MHA with QK-norm](../assets/charts/modul3_kv.svg)
 
-This chart shows the val loss of every variant trained in this module; the sliding window variants are covered in Step 5 and QK-norm in Step 6.
+This chart shows the val loss of every variant trained in this module. The dashed line is the MHA baseline, and a dot inside the grey band (±0.02) counts as a tie with it. QK-norm is an addition inside attention, tested here on top of MHA. The sliding window variants are covered in Step 5 and QK-norm in Step 6.
 
 **How to read the result:**
 
