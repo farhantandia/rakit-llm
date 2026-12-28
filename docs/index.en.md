@@ -110,6 +110,13 @@ Every number in this guide carries a label indicating its source:
 - **[Theory](teori/index.md):** 7 complete theory pages from transformer foundations to Diffusion LLMs, compiled from Stanford CME295 Lectures 1 through 8.
 - **[News](news/index.md):** monthly summaries of selected LLM papers.
 
-## Author and licence
+## Contributor and licence
 
-Written by M Farhan Tandia. Text and notebooks are licensed under CC BY 4.0 and may be reused with author attribution. Helper scripts in this repository use the MIT licence.
+<div class="contributors">
+  <a class="contributor" href="https://github.com/farhantandia" target="_blank" rel="noopener noreferrer" title="M Farhan Tandia on GitHub">
+    <img src="https://github.com/farhantandia.png" alt="M Farhan Tandia" loading="lazy">
+    <span>M Farhan Tandia</span>
+  </a>
+</div>
+
+Text and notebooks are licensed under CC BY 4.0 and may be reused with author attribution. Helper scripts in this repository use the MIT licence.

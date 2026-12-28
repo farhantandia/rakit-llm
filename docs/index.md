@@ -110,6 +110,13 @@ Setiap angka di panduan ini diberi label agar asal-usulnya transparan:
 - **[Teori](teori/index.md):** 7 halaman teori lengkap dari fondasi transformer sampai Diffusion LLM, disusun dari kuliah Stanford CME295 Lecture 1 sampai Lecture 8.
 - **[News](news/index.md):** ringkasan bulanan paper LLM pilihan.
 
-## Penulis dan lisensi
+## Contributor dan lisensi
 
-Ditulis oleh M Farhan Tandia. Teks dan notebook menggunakan lisensi CC BY 4.0, sehingga dapat digunakan kembali dengan mencantumkan nama penulis. Script pembantu di repositori ini menggunakan lisensi MIT.
+<div class="contributors">
+  <a class="contributor" href="https://github.com/farhantandia" target="_blank" rel="noopener noreferrer" title="M Farhan Tandia di GitHub">
+    <img src="https://github.com/farhantandia.png" alt="M Farhan Tandia" loading="lazy">
+    <span>M Farhan Tandia</span>
+  </a>
+</div>
+
+Teks dan notebook menggunakan lisensi CC BY 4.0, sehingga dapat digunakan kembali dengan mencantumkan nama penulis. Script pembantu di repositori ini menggunakan lisensi MIT.

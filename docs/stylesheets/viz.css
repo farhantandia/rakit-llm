@@ -149,3 +149,39 @@
     margin-right: 1.4rem;
   }
 }
+
+/* Daftar contributor di beranda. */
+.contributors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.8rem 0 1rem;
+}
+.md-typeset a.contributor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.85rem 0.3rem 0.3rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 999px;
+  background: var(--md-code-bg-color);
+  color: var(--md-default-fg-color);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.md-typeset a.contributor:hover,
+.md-typeset a.contributor:focus-visible {
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-fg-color);
+  transform: translateY(-1px);
+}
+.md-typeset a.contributor img {
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
