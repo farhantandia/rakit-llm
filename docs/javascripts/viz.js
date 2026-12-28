@@ -869,41 +869,51 @@
         title: "QK-norm: panjang q dan k dikunci",
         caption: "Skor = |q|·|k|·cos(sudut) / √64. Saat training dengan learning rate tinggi, panjang q dan k bisa terus membesar, skor ikut membesar, dan softmax hampir hanya memilih satu token. QK-norm menormalkan q dan k dengan RMSNorm, jadi panjangnya ±8 dikali gamma yang dipelajari. Arah (cos) di sini contoh. Terukur di lab Modul 3, learning rate 0,03: skor maks 44.160,6 tanpa QK-norm dan 19,5 dengan QK-norm.",
         len: "panjang |q| = |k|", on: "dengan QK-norm", off: "tanpa QK-norm",
+        raw: "panjang asli", used: "dipakai di skor",
         info: (mx, w) => `skor maks ${mx} · bobot terbesar ${w}`,
       },
       en: {
         title: "QK-norm: the length of q and k is locked",
         caption: "Score = |q|·|k|·cos(angle) / √64. When training with a high learning rate, the length of q and k can keep growing, the scores grow with it, and softmax almost only picks one token. QK-norm normalizes q and k with RMSNorm, so their length is ±8 times a learned gamma. The directions (cos) here are made up. Measured in the Module 3 lab at learning rate 0.03: max score 44,160.6 without QK-norm and 19.5 with QK-norm.",
         len: "length |q| = |k|", on: "with QK-norm", off: "without QK-norm",
+        raw: "original length", used: "used in score",
         info: (mx, w) => `max score ${mx} · largest weight ${w}`,
       },
     }[lang()];
     const COS = [0.9, 0.6, 0.3, 0.1, -0.2, -0.5];
     const L0 = 4;
     let L = L0, norm = false;
-    const GAMMA_LEN = 12;
+    const GAMMA_LEN = 8;                           // √64 × gamma, with gamma at its initial value 1
     const narrow = isNarrow(root);
     const { stage, controls, info } = frame(root, T.title, T.caption);
-    const svg = svgBox(narrow ? 380 : 760, 205, T.title, narrow);
+    const LMAX = 40, TOP = 62;                     // TOP: room for the two length bars
+    const svg = svgBox(narrow ? 380 : 760, 205 + TOP, T.title, narrow);
     stage.append(svg);
     function draw() {
       clear(svg);
       const len = norm ? GAMMA_LEN : L;
+      // The original length keeps moving with QK-norm on; only the length used in the score is locked.
+      [[T.raw, L, ""], [T.used, len, " is-accent"]].forEach(([label, v, cls], i) => {
+        const y = 8 + i * 24, bx = narrow ? 135 : 210, full = narrow ? 200 : 455;
+        svg.append(s("text", { x: narrow ? 24 : 90, y: y + 12, class: "viz__small" }, label),
+          s("rect", { x: bx, y, width: full, height: 14, rx: 4, class: "viz__track" }),
+          s("rect", { x: bx, y, width: (full * v) / LMAX, height: 14, rx: 4, class: "viz__fill" + cls }),
+          s("text", { x: bx + full + 8, y: y + 12, class: "viz__small" }, v));
+      });
       const sc = COS.map((c) => (len * len * c) / 8);
       const w = softmax(sc);
       w.forEach((v, i) => {
         const bw = narrow ? 46 : 70, x = narrow ? 24 + i * 58 : 90 + i * 105;
-        svg.append(s("rect", { x, y: 170 - 140 * v, width: bw, height: Math.max(2, 140 * v), rx: 5, class: "viz__bar" }),
-          s("text", { x: x + bw / 2, y: 192, "text-anchor": "middle", class: "viz__small" }, `k${i + 1}`),
-          s("text", { x: x + bw / 2, y: 162 - 140 * v, "text-anchor": "middle", class: "viz__small" }, pct(v)));
+        svg.append(s("rect", { x, y: TOP + 170 - 140 * v, width: bw, height: Math.max(2, 140 * v), rx: 5, class: "viz__bar" }),
+          s("text", { x: x + bw / 2, y: TOP + 192, "text-anchor": "middle", class: "viz__small" }, `k${i + 1}`),
+          s("text", { x: x + bw / 2, y: TOP + 162 - 140 * v, "text-anchor": "middle", class: "viz__small" }, pct(v)));
       });
       info.textContent = T.info(fmt(Math.max(...sc), 1), pct(Math.max(...w)));
-      sl.input.disabled = norm;
     }
-    const sl = slider(T.len, 2, 40, 1, L, (v) => { L = v; draw(); });
+    const sl = slider(T.len, 2, LMAX, 1, L, (v) => { L = v; draw(); });
     controls.append(choice([["off", T.off], ["on", T.on]], "off", (v) => { norm = v === "on"; draw(); }), sl.el);
     player(root, controls, {
-      step: () => { if (norm || L >= 40) return false; L += 2; sl.input.value = L; sl.out.textContent = L; draw(); },
+      step: () => { if (L >= LMAX) return false; L = Math.min(LMAX, L + 2); sl.input.value = L; sl.out.textContent = L; draw(); },
       reset: () => { L = L0; sl.input.value = L; sl.out.textContent = L; draw(); }, interval: 450,
     });
     draw();
