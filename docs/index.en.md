@@ -28,11 +28,11 @@ Three core concepts summarize how an LLM operates:
 - **Token:** computers process numbers rather than letters. Text is split into small units called tokens, and each unit receives an integer ID. For example, `"cats sleep"` may split into `["cats", " sleep"]` with IDs `[412, 908]`.
 - **Vector (embedding):** an integer ID alone carries no meaning. To represent that *cat* is closer to *dog* than to *table*, each ID maps to a list of numbers. These numbers act like map coordinates: words with related meanings occupy nearby regions.
 - **End-to-end flow:** whenever a prompt is submitted, the LLM repeats these 5 steps:
-  1. **Tokenization:** the text is split into tokens and converted into integer IDs.
-  2. **Vectors + position:** each ID retrieves its meaning vector and receives a position marker.
-  3. **Transformer blocks:** here the model reads context. Tokens exchange information so each representation reflects the full sentence.
-  4. **Probabilities:** the final vector is converted into a probability distribution over the model's vocabulary.
-  5. **Select 1 token, then repeat:** the model selects 1 next token and appends it to the sequence. The cycle then repeats until the response is complete.
+    1. **Tokenization:** the text is split into tokens and converted into integer IDs.
+    2. **Vectors + position:** each ID retrieves its meaning vector and receives a position marker.
+    3. **Transformer blocks:** here the model reads context. Tokens exchange information so each representation reflects the full sentence.
+    4. **Probabilities:** the final vector is converted into a probability distribution over the model's vocabulary.
+    5. **Select 1 token, then repeat:** the model selects 1 next token and appends it to the sequence. The cycle then repeats until the response is complete.
 
 The central mechanism explored in Rakit LLM operates inside the Transformer block. Each token attends to other tokens to gather relevant context. Select a word below to inspect its attention weights.
 

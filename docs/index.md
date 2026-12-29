@@ -28,11 +28,11 @@ Tiga konsep dasar berikut merangkum alur kerja sebuah LLM:
 - **Token:** komputer hanya memproses angka, bukan huruf. Teks dipotong menjadi kepingan kecil bernama token, lalu masing-masing diberi nomor ID. Sebagai contoh, `"kucing tidur"` dapat dipecah menjadi `["kucing", " tidur"]` dengan nomor ID `[412, 908]`.
 - **Vektor (embedding):** nomor ID saja belum memuat makna. Agar model mengenali bahwa *kucing* lebih dekat ke *anjing* daripada ke *meja*, setiap ID dipetakan menjadi daftar angka. Daftar angka ini bekerja seperti koordinat peta: kata bermakna mirip berada di area yang berdekatan.
 - **Alur utuh (flow):** setiap kali prompt dikirim, LLM menjalankan 5 langkah ini secara berulang:
-  1. **Tokenisasi:** teks dipotong menjadi urutan token, lalu diubah menjadi nomor ID.
-  2. **Vektor + posisi:** setiap ID diambil vektor maknanya, lalu diberi penanda urutan posisi.
-  3. **Blok Transformer:** di tahap ini model membaca konteks. Setiap token bertukar informasi dengan token lain agar maknanya sesuai dengan keseluruhan kalimat.
-  4. **Probabilitas:** vektor terakhir diubah menjadi daftar peluang bagi seluruh kata di kamus model.
-  5. **Pilih 1 token, lalu ulangi:** model memilih 1 token berikutnya dan menambahkannya di akhir teks. Seluruh langkah kemudian diulang hingga jawaban selesai.
+    1. **Tokenisasi:** teks dipotong menjadi urutan token, lalu diubah menjadi nomor ID.
+    2. **Vektor + posisi:** setiap ID diambil vektor maknanya, lalu diberi penanda urutan posisi.
+    3. **Blok Transformer:** di tahap ini model membaca konteks. Setiap token bertukar informasi dengan token lain agar maknanya sesuai dengan keseluruhan kalimat.
+    4. **Probabilitas:** vektor terakhir diubah menjadi daftar peluang bagi seluruh kata di kamus model.
+    5. **Pilih 1 token, lalu ulangi:** model memilih 1 token berikutnya dan menambahkannya di akhir teks. Seluruh langkah kemudian diulang hingga jawaban selesai.
 
 Di dalam Blok Transformer itulah mekanisme inti LLM bekerja. Setiap token merujuk token lain untuk mengambil konteks yang paling relevan. Klik salah satu kata di bawah untuk melihat distribusi bobot attention-nya.
 
